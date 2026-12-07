@@ -22,14 +22,20 @@ public class JiraCatalogController : Controller
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly AppModeInfo _mode;
     private readonly IDesktopJiraService _desktopJira;
+    private readonly JiraCatalogProgress _progress;
+    private readonly ICurrentUserService _currentUser;
 
     public JiraCatalogController(
         IJiraAuthService jiraAuth,
         IJiraCatalogService catalogs,
         IStringLocalizer<SharedResource> localizer,
         AppModeInfo mode,
-        IDesktopJiraService desktopJira)
+        IDesktopJiraService desktopJira,
+        JiraCatalogProgress progress,
+        ICurrentUserService currentUser)
     {
+        _progress = progress;
+        _currentUser = currentUser;
         _jiraAuth = jiraAuth;
         _catalogs = catalogs;
         _localizer = localizer;
@@ -78,6 +84,14 @@ public class JiraCatalogController : Controller
         }
 
         return Json(JiraApiResponse<object>.Ok(await _catalogs.SyncAsync(session, request, HttpContext.RequestAborted)));
+    }
+
+    /// <summary>How far the running Workflow sync is (projects asked / projects), or null when none runs.</summary>
+    [HttpGet("/JiraCatalog/Progress")]
+    public IActionResult Progress()
+    {
+        var progress = _progress.Get(_currentUser.UserId);
+        return Json(JiraApiResponse<object?>.Ok(progress is { } p ? new { done = p.Done, total = p.Total } : null));
     }
 
     [HttpPost("/JiraCatalog/Settings")]

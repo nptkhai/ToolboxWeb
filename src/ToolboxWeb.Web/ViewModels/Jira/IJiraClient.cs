@@ -25,6 +25,15 @@ public interface IJiraClient : IDisposable
 
     Task<List<JiraCatalogVersion>> GetVersionsAsync(string projectKey, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The project's workflow scheme (/rest/projectconfig/1/workflowscheme/{key}, Jira's own
+    /// project administration API); null when this account does not administer the project.
+    /// </summary>
+    Task<JiraWorkflowSchemeInfo?> GetWorkflowSchemeAsync(string projectKey, CancellationToken cancellationToken = default);
+
+    /// <summary>A workflow's statuses and steps (/rest/projectconfig/1/workflow), read through a project that uses it; null when Jira does not show it.</summary>
+    Task<JiraWorkflowInfo?> GetWorkflowAsync(string workflowName, string projectKey, CancellationToken cancellationToken = default);
+
     /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
     Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);
 }

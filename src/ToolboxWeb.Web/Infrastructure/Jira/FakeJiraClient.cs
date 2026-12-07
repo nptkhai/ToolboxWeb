@@ -265,6 +265,107 @@ public sealed partial class FakeJiraClient : IJiraClient
             .ToList());
     }
 
+    // Sample workflows (names as on the real server): one scheme shared by most projects, read
+    // through the projects this account administers (VLUM, HUFI), and one of its own for PSRL.
+    private const string MainSchemeId = "10213";
+    private static readonly string[] AdministeredProjects = ["VLUM", "HUFI", "PSRL"];
+
+    private static readonly (string Name, string[] Steps)[] SampleWorkflows =
+    [
+        ("Bug Workflow ver1.0",
+        [
+            "Open>In Analysis:Analyse", "Open>Rejected:Reject", "In Analysis>Ready to Develop:Ready", "In Analysis>Rejected:Reject",
+            "Ready to Develop>In Developing:Start developing", "In Developing>Review Code:Send to review",
+            "Review Code>In Developing:Request changes", "Review Code>Ready To Test:Pass review", "Ready To Test>In Testing:Start testing",
+            "In Testing>In Developing:Fail", "In Testing>Ready To Verify:Pass", "Ready To Verify>In Verifying:Verify",
+            "In Verifying>Closed:Close", "In Verifying>Reopened:Reopen", "Closed>Reopened:Reopen", "Reopened>In Developing:Start developing"
+        ]),
+        ("Us Ongoing Workflow v1.0",
+        [
+            "To Do>In Analysis:Analyse", "In Analysis>Review US:Send to review", "Review US>In Analysis:Request changes",
+            "Review US>Approved:Approve", "Approved>In Progress:Start", "In Progress>IN BE:Back end", "In Progress>IN FE:Front end",
+            "IN BE>In Review:Review", "IN FE>In Review:Review", "In Review>Ready to Release:Pass", "Ready to Release>Done:Release",
+            "To Do>Pending:Hold", "Pending>To Do:Resume", "To Do>Cancelled:Cancel", "In Progress>Cancelled:Cancel"
+        ]),
+        ("Task & Sub Task Workflow ver1.0",
+        [
+            "To Do>In Progress:Start", "In Progress>Pending:Hold", "Pending>In Progress:Resume", "In Progress>Done:Done", "Done>In Progress:Reopen"
+        ]),
+        ("Support Workflow ver1.0",
+        [
+            "Open>Waiting for support:Assign", "Waiting for support>In Following Up:Follow up", "In Following Up>Waiting for customer:Ask customer",
+            "Waiting for customer>In Following Up:Customer answered", "In Following Up>Escalated:Escalate", "Escalated>In Following Up:Back",
+            "In Following Up>Closed:Close"
+        ]),
+        ("Build Release Workflow ver1.0",
+        [
+            "To Do>In Progress:Start", "In Progress>Waiting for approval:Ask approval", "Waiting for approval>Ready to Release:Approve",
+            "Waiting for approval>In Progress:Reject", "Ready to Release>Done:Release"
+        ]),
+        ("Epic Wbs Workflow ver1.0", ["To Do>In Progress:Start", "In Progress>Done:Done", "Done>In Progress:Reopen"])
+    ];
+
+    public Task<JiraWorkflowSchemeInfo?> GetWorkflowSchemeAsync(string projectKey, CancellationToken cancellationToken = default)
+    {
+        if (!AdministeredProjects.Contains(projectKey, StringComparer.OrdinalIgnoreCase))
+        {
+            return Task.FromResult<JiraWorkflowSchemeInfo?>(null);
+        }
+
+        if (string.Equals(projectKey, "PSRL", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult<JiraWorkflowSchemeInfo?>(new JiraWorkflowSchemeInfo(
+                "10300", "PS Release Workflow Scheme", 1, [], [new JiraWorkflowSchemeMapping("Build Release Workflow ver1.0", true, [])]));
+        }
+
+        return Task.FromResult<JiraWorkflowSchemeInfo?>(new JiraWorkflowSchemeInfo(
+            MainSchemeId,
+            "ABO: Project Management Workflow Scheme",
+            257,
+            ["DNTUM", "DTHUM", "GDUM", "HHTM", "HITUM", "HIUM", "HUCEM", "NTTM", "STHCM", "TBUM", "VLUM", "HUFI", "IUH02"],
+            [
+                new JiraWorkflowSchemeMapping("Bug Workflow ver1.0", true, ["10102", "10202"]),
+                new JiraWorkflowSchemeMapping("Us Ongoing Workflow v1.0", false, ["10001"]),
+                new JiraWorkflowSchemeMapping("Task & Sub Task Workflow ver1.0", false, ["10100", "10101"]),
+                new JiraWorkflowSchemeMapping("Support Workflow ver1.0", false, ["10203"]),
+                new JiraWorkflowSchemeMapping("Build Release Workflow ver1.0", false, ["10201"]),
+                new JiraWorkflowSchemeMapping("Epic Wbs Workflow ver1.0", false, ["10000", "10200"])
+            ]));
+    }
+
+    public Task<JiraWorkflowInfo?> GetWorkflowAsync(string workflowName, string projectKey, CancellationToken cancellationToken = default)
+    {
+        var sample = SampleWorkflows.FirstOrDefault(x => x.Name == workflowName);
+        if (sample.Name is null)
+        {
+            return Task.FromResult<JiraWorkflowInfo?>(null);
+        }
+
+        JiraCatalogStatus Status(string name)
+        {
+            var found = SampleStatuses.First(x => x.Name == name);
+            return new JiraCatalogStatus(found.Id, found.Name, found.Category);
+        }
+
+        var statuses = new List<JiraCatalogStatus>();
+        var transitions = new List<JiraWorkflowTransition>();
+        foreach (var step in sample.Steps)
+        {
+            var arrow = step.IndexOf('>');
+            var colon = step.IndexOf(':');
+            var from = Status(step[..arrow]);
+            var to = Status(step[(arrow + 1)..colon]);
+            foreach (var status in new[] { from, to }.Where(s => statuses.All(x => x.Id != s.Id)))
+            {
+                statuses.Add(status);
+            }
+
+            transitions.Add(new JiraWorkflowTransition(from.Id, to.Id, step[(colon + 1)..]));
+        }
+
+        return Task.FromResult<JiraWorkflowInfo?>(new JiraWorkflowInfo(sample.Name, null, sample.Name, string.Empty, statuses, transitions));
+    }
+
     private List<JiraIssue> BuildSampleIssues(DateTime today)
     {
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));

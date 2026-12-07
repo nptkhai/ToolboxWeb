@@ -12,15 +12,18 @@ public static class JiraCatalogKinds
     public const string Filters = "filters";
     public const string Users = "users";
     public const string Versions = "versions";
+
+    /// <summary>Workflow schemes, workflows and their steps (Services/JiraWorkflowReader.cs); never in the first sync.</summary>
+    public const string Workflows = "workflows";
     public const string Config = "config";
 
     /// <summary>Not a catalog: the user's settings, stored next to them.</summary>
     public const string Settings = "settings";
 
     public static readonly IReadOnlyList<string> All =
-        [Projects, Statuses, IssueTypes, SubTaskTypes, Priorities, Resolutions, Filters, Users, Versions, Config];
+        [Projects, Statuses, IssueTypes, SubTaskTypes, Priorities, Resolutions, Filters, Users, Versions, Workflows, Config];
 
-    /// <summary>What the first, automatic sync reads: everything but versions, which need chosen projects.</summary>
+    /// <summary>What the first, automatic sync reads: everything but versions (they need chosen projects) and workflows (every project is asked).</summary>
     public static readonly IReadOnlyList<string> FirstSync =
         [Projects, Statuses, IssueTypes, SubTaskTypes, Priorities, Resolutions, Filters, Users, Config];
 

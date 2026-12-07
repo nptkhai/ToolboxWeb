@@ -31,6 +31,25 @@ public interface IJiraCatalogService
 
     /// <summary>The synced users, or null when there is no Users catalog on the server (not synced yet, or the web copy).</summary>
     Task<IReadOnlyList<JiraUser>?> GetUsersAsync(string baseUrl, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lookups over the Workflow catalog (which workflow a project and issue type follow, the
+    /// steps from a status), or null when it was not synced or on the web copy (the browser keeps
+    /// it there: use ToolboxJiraCatalog.workflowFor in the page).
+    /// </summary>
+    Task<JiraWorkflowLookup?> GetWorkflowsAsync(string baseUrl, CancellationToken cancellationToken = default);
+}
+
+/// <summary>How far the running Workflow sync is, per user (GET /JiraCatalog/Progress).</summary>
+public sealed class JiraCatalogProgress
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Done, int Total)> _running = new(StringComparer.Ordinal);
+
+    public void Set(string userId, int done, int total) => _running[userId] = (done, total);
+
+    public void Clear(string userId) => _running.TryRemove(userId, out _);
+
+    public (int Done, int Total)? Get(string userId) => _running.TryGetValue(userId, out var value) ? value : null;
 }
 
 public sealed class JiraCatalogService : IJiraCatalogService
@@ -50,6 +69,7 @@ public sealed class JiraCatalogService : IJiraCatalogService
     private readonly IHttpContextAccessor _http;
     private readonly IActivityLogService _activityLog;
     private readonly IStringLocalizer<SharedResource> _localizer;
+    private readonly JiraCatalogProgress _progress;
 
     public JiraCatalogService(
         ApplicationDbContext db,
@@ -57,8 +77,10 @@ public sealed class JiraCatalogService : IJiraCatalogService
         AppModeInfo mode,
         IHttpContextAccessor http,
         IActivityLogService activityLog,
-        IStringLocalizer<SharedResource> localizer)
+        IStringLocalizer<SharedResource> localizer,
+        JiraCatalogProgress progress)
     {
+        _progress = progress;
         _db = db;
         _currentUser = currentUser;
         _mode = mode;
@@ -102,8 +124,14 @@ public sealed class JiraCatalogService : IJiraCatalogService
         {
             try
             {
-                var (data, count) = await ReadAsync(session.Client, kind, settings.VersionProjects, cancellationToken);
+                var (data, count) = kind == JiraCatalogKinds.Workflows
+                    ? await ReadWorkflowsAsync(session.Client, cancellationToken)
+                    : await ReadAsync(session.Client, kind, settings.VersionProjects, cancellationToken);
                 read[kind] = new JiraCatalogEntryState { Count = count, SyncedAt = now, Data = data };
+            }
+            catch (JiraWorkflowReader.NoSchemeException)
+            {
+                read[kind] = new JiraCatalogEntryState { Error = _localizer["JiraCatalog.WorkflowsNoAdmin"].Value };
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -249,6 +277,50 @@ public sealed class JiraCatalogService : IJiraCatalogService
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    public async Task<JiraWorkflowLookup?> GetWorkflowsAsync(string baseUrl, CancellationToken cancellationToken = default)
+    {
+        if (_mode.IsWeb)
+        {
+            return null;
+        }
+
+        var key = NormalizeBaseUrl(baseUrl);
+        var data = await Rows(key)
+            .Where(x => x.Kind == JiraCatalogKinds.Workflows)
+            .Select(x => x.Data)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+        if (data is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var catalog = JsonSerializer.Deserialize<JiraWorkflowCatalog>(data, Json);
+            return catalog is null ? null : new JiraWorkflowLookup(catalog);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // Every project is asked for its scheme: the page shows how far it is (GET /JiraCatalog/Progress).
+    private async Task<(JsonNode Data, int Count)> ReadWorkflowsAsync(IJiraClient client, CancellationToken ct)
+    {
+        var userId = _currentUser.UserId;
+        try
+        {
+            var catalog = await JiraWorkflowReader.ReadAsync(client, (done, total) => _progress.Set(userId, done, total), ct);
+            return (JsonSerializer.SerializeToNode(catalog, Json)!, catalog.Workflows.Count);
+        }
+        finally
+        {
+            _progress.Clear(userId);
         }
     }
 

@@ -7,6 +7,11 @@
 //   sign-in or on page load by itself.
 // - sync(kinds): POST /JiraCatalog/Sync for the chosen catalogs.
 // - saveSettings(settings): waiting statuses and the projects of the Versions catalog.
+// - progress(): how far a running Workflow sync is ({ done, total } projects, or null).
+// - workflowFor(projectKey, issueType), statusesOf(workflow), stepsFrom(workflow, status): answers
+//   over the Workflow catalog, the same as Services/JiraWorkflowLookup.cs on the server. Issue
+//   types and statuses by Jira id or name. Steps carry no Jira id: to move an issue, read its
+//   steps from Jira at that moment (/rest/api/2/issue/{key}/transitions) and match the name.
 // Every change fires the "toolbox:jira-catalog" event on window with the new state.
 (function (window, document) {
     'use strict';
@@ -211,6 +216,81 @@
         }
     }
 
+    // ------------------------------------------------------------------ workflows
+
+    function workflowCatalog(state) {
+        const value = data(state, 'workflows');
+        return value && !Array.isArray(value) ? value : null;
+    }
+
+    function statusById(catalog, id) {
+        return (catalog?.statuses || []).find((s) => s.id === id) || { id: id, name: id, category: 'undefined' };
+    }
+
+    function workflowByName(catalog, name) {
+        return (catalog?.workflows || []).find((w) => w.name === name) || null;
+    }
+
+    /** The project of an issue key ("VLUM-900" → "VLUM"). */
+    function projectOf(issueKey) {
+        const key = String(issueKey || '');
+        const dash = key.lastIndexOf('-');
+        return dash > 0 ? key.slice(0, dash) : key;
+    }
+
+    /**
+     * The workflow an issue of this project and issue type follows: { workflow, scheme, source }
+     * with source "mapped" (the scheme names it), "default" (the scheme's default) or "unknown"
+     * (the project's scheme was not read, or nothing synced yet).
+     */
+    function workflowFor(projectKey, issueType, state) {
+        const catalog = workflowCatalog(state);
+        const projects = catalog?.projects || {};
+        const wanted = String(projectKey || '').trim().toUpperCase();
+        const schemeId = Object.keys(projects).filter((key) => key.toUpperCase() === wanted).map((key) => projects[key])[0];
+        const scheme = (catalog?.schemes || []).find((s) => s.id === schemeId) || null;
+        if (!scheme) return { workflow: null, scheme: null, source: 'unknown' };
+
+        const value = String(issueType ?? '').trim();
+        const types = catalog.issueTypes || [];
+        const type = types.find((t) => t.id === value) || types.find((t) => t.name.toLowerCase() === value.toLowerCase());
+        const typeId = type ? type.id : (/^\d+$/.test(value) ? value : null);
+        const mapped = typeId ? scheme.issueTypes?.[typeId] : null;
+        if (mapped) return { workflow: workflowByName(catalog, mapped), scheme: scheme, source: 'mapped' };
+        return scheme.defaultWorkflow
+            ? { workflow: workflowByName(catalog, scheme.defaultWorkflow), scheme: scheme, source: 'default' }
+            : { workflow: null, scheme: scheme, source: 'unknown' };
+    }
+
+    function nameOf(workflow) {
+        return typeof workflow === 'string' ? workflow : workflow?.name;
+    }
+
+    /** The workflow's statuses ({ id, name, category }) in Jira's order. */
+    function statusesOf(workflow, state) {
+        const catalog = workflowCatalog(state);
+        const found = workflowByName(catalog, nameOf(workflow));
+        return found ? found.statuses.map((id) => statusById(catalog, id)) : [];
+    }
+
+    /** The steps ({ name, to: { id, name, category } }) an issue in this status (id or name) can take. */
+    function stepsFrom(workflow, status, state) {
+        const catalog = workflowCatalog(state);
+        const found = workflowByName(catalog, nameOf(workflow));
+        if (!found) return [];
+        const value = String(status ?? '').trim();
+        const from = found.statuses.includes(value)
+            ? value
+            : found.statuses.find((id) => statusById(catalog, id).name.toLowerCase() === value.toLowerCase());
+        return from
+            ? found.transitions.filter((t) => t.from === from).map((t) => ({ name: t.name, to: statusById(catalog, t.to) }))
+            : [];
+    }
+
+    async function progress() {
+        return config.progressUrl ? request(config.progressUrl) : null;
+    }
+
     window.ToolboxJiraCatalog = {
         config: config,
         load: load,
@@ -221,6 +301,11 @@
         items: items,
         data: data,
         storedBytes: storedBytes,
+        progress: progress,
+        projectOf: projectOf,
+        workflowFor: workflowFor,
+        statusesOf: statusesOf,
+        stepsFrom: stepsFrom,
         get state() { return current; }
     };
 })(window, document);

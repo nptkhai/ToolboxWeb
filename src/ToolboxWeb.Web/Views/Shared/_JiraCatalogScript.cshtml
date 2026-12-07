@@ -22,6 +22,7 @@
         stateUrl = Url.Action("State", "JiraCatalog"),
         syncUrl = Url.Action("Sync", "JiraCatalog"),
         settingsUrl = Url.Action("Settings", "JiraCatalog"),
+        progressUrl = Url.Action("Progress", "JiraCatalog"),
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         firstSync = JiraCatalogKinds.FirstSync,
