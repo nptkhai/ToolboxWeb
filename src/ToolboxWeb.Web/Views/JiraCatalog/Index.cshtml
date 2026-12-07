@@ -23,6 +23,7 @@
         [JiraCatalogKinds.Filters] = "search",
         [JiraCatalogKinds.Users] = "user",
         [JiraCatalogKinds.Versions] = "history",
+        [JiraCatalogKinds.Workflows] = "workflow",
         [JiraCatalogKinds.Config] = "settings"
     };
     string[] keys =
@@ -32,7 +33,10 @@
         "Settings.NeedProjects", "Col.Key", "Col.Name", "Col.Category", "Col.Lead", "Col.Group", "Col.Subtask", "Col.Jql",
         "Col.Username", "Col.Project", "Col.Released", "Col.ReleaseDate", "Col.Item", "Col.Value", "Category.new",
         "Category.indeterminate", "Category.done", "Category.undefined", "Config.hoursPerDay", "Config.daysPerWeek",
-        "Config.version", "Config.title", "Config.subTaskTypeField", "Config.timeFormat", "Config.defaultUnit", "Yes", "No"
+        "Config.version", "Config.title", "Config.subTaskTypeField", "Config.timeFormat", "Config.defaultUnit", "Yes", "No",
+        "Progress", "Wf.Summary", "Wf.TypesTitle", "Wf.WorkflowsTitle", "Wf.Scheme", "Wf.IssueType", "Wf.Workflow", "Wf.Source",
+        "Wf.Mapped", "Wf.Default", "Wf.UsedBy", "Wf.From", "Wf.Step", "Wf.To", "Wf.Statuses", "Wf.NoSteps", "Wf.Missing",
+        "Wf.SchemeProjects", "Wf.Unused"
     ];
     var text = keys.ToDictionary(k => k, k => Text("JiraCatalog." + k));
     foreach (var kind in kinds)

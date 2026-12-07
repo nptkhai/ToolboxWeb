@@ -184,3 +184,50 @@
         margin-right: 0;
     }
 }
+
+/* Workflow catalog view */
+.jc-wf-title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: var(--space-4) 0 var(--space-2);
+}
+
+.jc-wf-schemes {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: var(--space-1) 0 0;
+    overflow-wrap: anywhere;
+    padding-left: var(--space-4);
+}
+
+.jc-wf-item {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+}
+
+.jc-wf-name {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: 0 0 var(--space-1);
+}
+
+.jc-wf-used,
+.jc-wf-label {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0 0 var(--space-2);
+}
+
+.jc-wf-statuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+}
+
+    /* Step names break between words only; a narrow window scrolls the table instead. */
+    .jc-wf-item .jc-table td {
+        overflow-wrap: normal;
+    }

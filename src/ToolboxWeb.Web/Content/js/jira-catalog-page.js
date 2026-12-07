@@ -123,9 +123,27 @@
         if (on) els.summary.textContent = text.Syncing;
     }
 
+    // The Workflow sync asks every project: show how far it is while it runs.
+    function watchProgress() {
+        let stopped = false;
+        const tick = async () => {
+            if (stopped) return;
+            try {
+                const p = await catalog.progress();
+                if (!stopped && p && p.total) els.summary.textContent = fmt(text.Progress, number(p.done), number(p.total));
+            } catch (error) {
+                // Only a hint: the sync itself reports errors.
+            }
+            if (!stopped) timer = window.setTimeout(tick, 1000);
+        };
+        let timer = window.setTimeout(tick, 800);
+        return () => { stopped = true; window.clearTimeout(timer); };
+    }
+
     async function run(list) {
         if (busy) return;
         setBusy(true, list.length === 1 ? list[0] : null);
+        const stopProgress = list.includes('workflows') ? watchProgress() : null;
         try {
             const state = await catalog.sync(list);
             const failed = list.filter((kind) => state.catalogs?.[kind]?.error);
@@ -135,6 +153,7 @@
         } catch (error) {
             notify(error?.message || text.SyncFailed, 'error');
         } finally {
+            stopProgress?.();
             setBusy(false);
             render(catalog.state);
         }
@@ -235,8 +254,80 @@
         return Array.isArray(data) ? data : [];
     }
 
+    // ------------------------------------------------------------------ workflows view
+
+    function pill(status) {
+        const tone = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[status.category] || 'is-neutral';
+        return `<span class="tbx-pill ${tone}">${escapeHtml(status.name)}</span>`;
+    }
+
+    function table(headers, rows) {
+        return '<div class="jc-table-wrap"><table class="jc-table"><thead><tr>'
+            + headers.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>'
+            + rows.map((cells) => '<tr>' + cells.map((c) => `<td>${c}</td>`).join('') + '</tr>').join('')
+            + '</tbody></table></div>';
+    }
+
+    function renderWorkflows() {
+        const data = catalog.data(catalog.state, 'workflows') || {};
+        const query = els.viewSearch.value.trim().toLowerCase();
+        const has = (...values) => !query || values.some((v) => String(v ?? '').toLowerCase().includes(query));
+        const statuses = new Map((data.statuses || []).map((s) => [s.id, s]));
+        const status = (id) => statuses.get(id) || { id: id, name: id, category: 'undefined' };
+        const types = data.issueTypes || [];
+        const schemes = data.schemes || [];
+        const workflows = data.workflows || [];
+
+        // Issue type → workflow, per scheme (the scheme's own mapping, else its default).
+        const typeRows = [];
+        const usedBy = new Map();
+        schemes.forEach((scheme) => {
+            types.forEach((type) => {
+                const mapped = scheme.issueTypes?.[type.id];
+                const workflow = mapped || scheme.defaultWorkflow;
+                if (!workflow) return;
+                const list = usedBy.get(workflow) || [];
+                if (!list.includes(type.name)) list.push(type.name);
+                usedBy.set(workflow, list);
+                if (has(scheme.name, type.name, workflow)) {
+                    typeRows.push([escapeHtml(scheme.name), escapeHtml(type.name), escapeHtml(workflow), escapeHtml(mapped ? text['Wf.Mapped'] : text['Wf.Default'])]);
+                }
+            });
+        });
+
+        const summary = fmt(text['Wf.Summary'], number(schemes.length), number(workflows.length), number(data.projectsRead || 0),
+            number(data.projectsTotal || 0), number(Object.keys(data.projects || {}).length));
+        const schemeNotes = schemes.map((s) => `<li>${escapeHtml(fmt(text['Wf.SchemeProjects'], s.name, number(s.totalProjects ?? s.projects.length), s.projects.join(', ')))}</li>`).join('');
+
+        const sections = workflows
+            .filter((w) => has(w.name, w.displayName, ...(usedBy.get(w.name) || []), ...w.statuses.map((id) => status(id).name), ...w.transitions.map((t) => t.name)))
+            .map((w) => {
+                const steps = w.transitions.map((t) => [pill(status(t.from)), escapeHtml(t.name), pill(status(t.to))]);
+                const used = usedBy.get(w.name) || [];
+                return `<section class="jc-wf-item"><h4 class="jc-wf-name">${escapeHtml(w.displayName || w.name)}</h4>`
+                    + `<p class="jc-wf-used">${escapeHtml(used.length ? fmt(text['Wf.UsedBy'], used.join(', ')) : text['Wf.Unused'])}</p>`
+                    + (w.description ? `<p class="jc-wf-used">${escapeHtml(w.description)}</p>` : '')
+                    + `<p class="jc-wf-label">${escapeHtml(text['Wf.Statuses'])}</p><div class="jc-wf-statuses">${w.statuses.map((id) => pill(status(id))).join('')}</div>`
+                    + (steps.length ? table([text['Wf.From'], text['Wf.Step'], text['Wf.To']], steps) : `<p class="jc-wf-used">${escapeHtml(text['Wf.NoSteps'])}</p>`)
+                    + '</section>';
+            });
+
+        const missing = (data.missing || []).length ? `<p class="jc-view-note">${escapeHtml(fmt(text['Wf.Missing'], data.missing.join(', ')))}</p>` : '';
+        els.viewTitle.textContent = fmt(text.ViewTitle, kindName('workflows'), number(workflows.length));
+        els.viewBody.innerHTML = `<p class="jc-note">${escapeHtml(summary)}</p><ul class="jc-wf-schemes">${schemeNotes}</ul>${missing}`
+            + `<h3 class="jc-wf-title">${escapeHtml(text['Wf.TypesTitle'])}</h3>`
+            + (typeRows.length ? table([text['Wf.Scheme'], text['Wf.IssueType'], text['Wf.Workflow'], text['Wf.Source']], typeRows) : `<p class="jc-wf-used">${escapeHtml(text.SearchEmpty)}</p>`)
+            + `<h3 class="jc-wf-title">${escapeHtml(text['Wf.WorkflowsTitle'])}</h3>`
+            + (sections.length ? sections.join('') : `<p class="jc-wf-used">${escapeHtml(text.SearchEmpty)}</p>`);
+        els.viewNote.textContent = '';
+    }
+
     function renderView() {
         if (!viewing) return;
+        if (viewing === 'workflows') {
+            renderWorkflows();
+            return;
+        }
         const cols = columns(viewing);
         const query = els.viewSearch.value.trim().toLowerCase();
         const all = rowsOf(viewing);

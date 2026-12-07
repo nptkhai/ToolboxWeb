@@ -436,6 +436,149 @@ public sealed class JiraClient : IJiraClient
             .ToList();
     }
 
+    public async Task<JiraWorkflowSchemeInfo?> GetWorkflowSchemeAsync(string projectKey, CancellationToken cancellationToken = default)
+    {
+        var body = await GetIfShownAsync("/rest/projectconfig/1/workflowscheme/" + Uri.EscapeDataString(projectKey), cancellationToken);
+        if (body is null)
+        {
+            return null;
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        var id = ReadString(root, "id");
+        if (root.ValueKind != JsonValueKind.Object || string.IsNullOrEmpty(id))
+        {
+            return null;
+        }
+
+        int? total = null;
+        var shared = new List<string>();
+        if (root.TryGetProperty("shared", out var share) && share.ValueKind == JsonValueKind.Object)
+        {
+            if (share.TryGetProperty("totalProjectsCount", out var count) && count.TryGetInt32(out var n))
+            {
+                total = n;
+            }
+
+            if (share.TryGetProperty("sharedWithProjects", out var projects) && projects.ValueKind == JsonValueKind.Array)
+            {
+                shared.AddRange(projects.EnumerateArray().Select(p => ReadString(p, "key")).OfType<string>().Where(k => k.Length > 0));
+            }
+        }
+
+        var mappings = new List<JiraWorkflowSchemeMapping>();
+        if (root.TryGetProperty("mappings", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var mapping in list.EnumerateArray())
+            {
+                var name = ReadString(mapping, "name");
+                if (string.IsNullOrEmpty(name))
+                {
+                    continue;
+                }
+
+                var types = mapping.TryGetProperty("issueTypes", out var it) && it.ValueKind == JsonValueKind.Array
+                    ? it.EnumerateArray().Select(IdText).Where(x => x.Length > 0).ToList()
+                    : [];
+                mappings.Add(new JiraWorkflowSchemeMapping(name, mapping.TryGetProperty("default", out var d) && d.ValueKind == JsonValueKind.True, types));
+            }
+        }
+
+        return new JiraWorkflowSchemeInfo(id, ReadString(root, "name") ?? id, total, shared, mappings);
+    }
+
+    public async Task<JiraWorkflowInfo?> GetWorkflowAsync(string workflowName, string projectKey, CancellationToken cancellationToken = default)
+    {
+        var body = await GetIfShownAsync(
+            "/rest/projectconfig/1/workflow?workflowName=" + Uri.EscapeDataString(workflowName) + "&projectKey=" + Uri.EscapeDataString(projectKey),
+            cancellationToken);
+        if (body is null)
+        {
+            return null;
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        // Statuses in the order they first appear; Jira lists the sources in the workflow's order.
+        var statuses = new List<JiraCatalogStatus>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        JiraCatalogStatus? Status(JsonElement element)
+        {
+            var id = ReadString(element, "id");
+            if (string.IsNullOrEmpty(id))
+            {
+                return null;
+            }
+
+            var category = element.TryGetProperty("statusCategory", out var c) ? ReadString(c, "key") : null;
+            var status = new JiraCatalogStatus(id, ReadString(element, "name") ?? id, string.IsNullOrEmpty(category) ? "undefined" : category);
+            if (seen.Add(id))
+            {
+                statuses.Add(status);
+            }
+
+            return status;
+        }
+
+        var transitions = new List<JiraWorkflowTransition>();
+        if (root.TryGetProperty("sources", out var sources) && sources.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var source in sources.EnumerateArray())
+            {
+                var from = source.TryGetProperty("fromStatus", out var f) ? Status(f) : null;
+                if (from is null || !source.TryGetProperty("targets", out var targets) || targets.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var target in targets.EnumerateArray())
+                {
+                    var to = target.TryGetProperty("toStatus", out var t) ? Status(t) : null;
+                    if (to is not null)
+                    {
+                        transitions.Add(new JiraWorkflowTransition(from.Id, to.Id, ReadString(target, "transitionName") ?? string.Empty));
+                    }
+                }
+            }
+        }
+
+        var name = ReadString(root, "name") ?? workflowName;
+        return new JiraWorkflowInfo(
+            name,
+            ReadString(root, "id"),
+            ReadString(root, "displayName") ?? name,
+            ReadString(root, "description") ?? string.Empty,
+            statuses,
+            transitions);
+    }
+
+    // The project administration API answers 404 (or 401/403) for a project this account does
+    // not administer: that is "not shown", not a failure.
+    private async Task<string?> GetIfShownAsync(string path, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, Url(path)), cancellationToken);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+        {
+            return null;
+        }
+
+        return await ReadSuccessAsync(response);
+    }
+
+    private static string IdText(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString() ?? string.Empty,
+        JsonValueKind.Number => element.GetRawText(),
+        JsonValueKind.Object => ReadString(element, "id") ?? string.Empty,
+        _ => string.Empty
+    };
+
     // The id of the "Sub-task Type" custom field differs per Jira server; read once per client.
     private async Task<string?> ResolveSubTaskTypeFieldAsync(CancellationToken cancellationToken)
     {
