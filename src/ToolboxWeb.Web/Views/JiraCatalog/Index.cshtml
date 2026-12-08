@@ -36,7 +36,8 @@
         "Config.version", "Config.title", "Config.subTaskTypeField", "Config.timeFormat", "Config.defaultUnit", "Yes", "No",
         "Progress", "Wf.Summary", "Wf.TypesTitle", "Wf.WorkflowsTitle", "Wf.Scheme", "Wf.IssueType", "Wf.Workflow", "Wf.Source",
         "Wf.Mapped", "Wf.Default", "Wf.UsedBy", "Wf.From", "Wf.Step", "Wf.To", "Wf.Statuses", "Wf.NoSteps", "Wf.Missing",
-        "Wf.SchemeProjects", "Wf.Unused"
+        "Wf.SchemeProjects", "Wf.Unused", "Wf.ViewAs", "Wf.Diagram", "Wf.Table", "Wf.ZoomIn", "Wf.ZoomOut", "Wf.Fit",
+        "Wf.SavePng", "Wf.PickStatus", "Wf.StepsFrom", "Wf.NoStepsFrom", "Wf.DiagramFailed", "Wf.PngFailed"
     ];
     var text = keys.ToDictionary(k => k, k => Text("JiraCatalog." + k));
     foreach (var kind in kinds)
@@ -44,7 +45,7 @@
         text["Kind." + kind] = Text("JiraCatalog.Kind." + kind);
     }
 
-    var pageConfig = new { kinds, defaultWaiting = JiraRules.DefaultWaitingStatuses, text };
+    var pageConfig = new { kinds, defaultWaiting = JiraRules.DefaultWaitingStatuses, echartsUrl = Url.Content("~/vendor/echarts/js/echarts.min.js"), text };
 }
 
 @section Styles {
@@ -147,5 +148,7 @@
 @section Scripts {
     <partial name="_KendoScripts" />
     <partial name="_JiraCatalogScript" model="Model" />
+    @* ECharts itself loads only when a workflow diagram is shown (jira-catalog-page.js). *@
+    <script src="~/js/charts.js" asp-append-version="true"></script>
     <script src="~/js/jira-catalog-page.js" asp-append-version="true"></script>
 }

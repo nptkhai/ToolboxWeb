@@ -539,6 +539,7 @@ Lưu ý:
 | JCAT-07 | Cách tính dùng chung (`JiraRules`): trạng thái lấy theo nhóm trạng thái của Jira (Cancelled, Rejected là xong), trạng thái chờ không trễ hạn, giờ tính từ giây, "1d" theo số giờ/ngày của Jira, ngày giờ đổi sang giờ Việt Nam | | |
 | JCAT-08 | Danh mục **Workflow**: dò workflow scheme của mọi dự án qua API quản trị dự án của Jira (`/rest/projectconfig/1/workflowscheme/{key}`; chỉ đọc được dự án tài khoản quản trị, dự án Jira báo dùng chung scheme thì không hỏi lại), rồi đọc mỗi workflow một lần (`/rest/projectconfig/1/workflow`): scheme, loại issue → workflow (gán riêng hoặc theo mặc định), trạng thái theo thứ tự, bước chuyển (từ, tên, đến). Trang hiện tiến độ khi đang dò; không có trong lần tự đồng bộ đầu tiên | | |
 | JCAT-09 | Tra cứu workflow dùng chung: máy chủ `IJiraCatalogService.GetWorkflowsAsync` → `JiraWorkflowLookup` (`WorkflowFor`, `StatusesOf`, `StepsFrom`), trình duyệt `ToolboxJiraCatalog.workflowFor / statusesOf / stepsFrom / projectOf`. Loại issue và trạng thái nhận id hoặc tên | | |
+| JCAT-10 | Sơ đồ workflow trong hộp thoại Xem: tự sắp xếp từ trên xuống (Jira không cho đọc vị trí ô nếu không phải quản trị Jira), màu theo nhóm trạng thái, tên bước trên mũi tên; chuyển Sơ đồ / Bảng (nhớ trong trình duyệt); phóng to / thu nhỏ / về cỡ ban đầu, kéo để di chuyển; bấm một trạng thái (trên sơ đồ hoặc danh sách) để tô các bước đi được từ đó; lưu sơ đồ thành ảnh PNG | | |
 
 ### Đã biết / chưa kiểm tra
 
