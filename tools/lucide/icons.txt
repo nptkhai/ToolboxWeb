@@ -121,3 +121,5 @@ user-x
 wand-sparkles
 workflow
 x
+zoom-in
+zoom-out

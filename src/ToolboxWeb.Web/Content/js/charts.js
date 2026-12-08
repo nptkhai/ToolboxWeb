@@ -27,11 +27,16 @@
             surface: color('--surface'),
             surface2: color('--surface-2'),
             accent: color('--accent'),
+            accentStrong: color('--accent-strong'),
+            accentTint: color('--accent-tint'),
+            successTint: color('--success-tint'),
             accentBrand: color('--accent-brand'),
             success: color('--success'),
             warning: color('--warning'),
             danger: color('--danger'),
-            font: getComputedStyle(document.body).fontFamily,
+            // Single quotes: ECharts writes the font into an SVG style attribute without escaping,
+            // and a double-quoted name ("Segoe UI") would break the exported image.
+            font: getComputedStyle(document.body).fontFamily.replace(/"/g, "'"),
             fontSize: 12
         };
     }
@@ -78,6 +83,8 @@
         draw();
 
         return {
+            /** The ECharts instance, for events (click on a node) and export. */
+            instance: instance,
             update: function (nextBuild) {
                 entry.build = nextBuild || entry.build;
                 draw();
@@ -97,5 +104,38 @@
     new MutationObserver(redrawAll).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', redrawAll);
 
-    window.ToolboxCharts = { create, tokens };
+    /**
+     * The chart as a PNG data URL (charts draw as SVG, so it is painted onto a canvas). The
+     * background is the page surface; text uses a system font when the web font cannot load
+     * inside the image. Resolves to null when the browser cannot paint it.
+     */
+    function toPng(chart, options) {
+        const scale = options?.pixelRatio || 2;
+        const el = chart?.instance?.getDom();
+        if (!el) return Promise.resolve(null);
+        const svg = chart.instance.getDataURL({ type: 'svg' });
+        const width = el.clientWidth;
+        const height = el.clientHeight;
+        return new Promise(function (resolve) {
+            const image = new Image();
+            image.onload = function () {
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(width * scale);
+                canvas.height = Math.round(height * scale);
+                const context = canvas.getContext('2d');
+                context.fillStyle = color('--surface');
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                try {
+                    resolve(canvas.toDataURL('image/png'));
+                } catch (error) {
+                    resolve(null);
+                }
+            };
+            image.onerror = function () { resolve(null); };
+            image.src = svg;
+        });
+    }
+
+    window.ToolboxCharts = { create, tokens, toPng };
 })(window, document);

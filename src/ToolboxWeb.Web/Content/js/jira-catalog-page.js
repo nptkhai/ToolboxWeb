@@ -261,14 +261,269 @@
         return `<span class="tbx-pill ${tone}">${escapeHtml(status.name)}</span>`;
     }
 
-    function table(headers, rows) {
+    function table(headers, rows, from) {
         return '<div class="jc-table-wrap"><table class="jc-table"><thead><tr>'
             + headers.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>'
-            + rows.map((cells) => '<tr>' + cells.map((c) => `<td>${c}</td>`).join('') + '</tr>').join('')
+            + rows.map((cells, i) => `<tr${from ? ` data-wf-from="${escapeHtml(from[i])}"` : ''}>` + cells.map((c) => `<td>${c}</td>`).join('') + '</tr>').join('')
             + '</tbody></table></div>';
     }
 
+    function statusButton(status) {
+        const tone = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[status.category] || 'is-neutral';
+        return `<button type="button" class="tbx-pill ${tone} jc-wf-status" data-wf-status="${escapeHtml(status.id)}" aria-pressed="false">${escapeHtml(status.name)}</button>`;
+    }
+
+    // ------------------------------------------------------------------ workflow diagrams
+
+    const VIEW_KEY = 'toolbox.jiraCatalog.wfView.v1';
+    // Top to bottom: one row per step away from the start, statuses side by side within a row.
+    const COL = 190;
+    const ROW = 88;
+    let wfView = readView();
+    let wfStates = [];
+    let echartsLoading = null;
+
+    function readView() {
+        try {
+            return window.localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'diagram';
+        } catch (error) {
+            return 'diagram';
+        }
+    }
+
+    function saveView(value) {
+        wfView = value;
+        try { window.localStorage.setItem(VIEW_KEY, value); } catch (error) { /* only a preference */ }
+    }
+
+    function loadEcharts() {
+        if (window.echarts) return Promise.resolve();
+        if (!echartsLoading) {
+            echartsLoading = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = config.echartsUrl;
+                script.onload = () => resolve();
+                script.onerror = () => { script.remove(); echartsLoading = null; reject(new Error('echarts')); };
+                document.body.appendChild(script);
+            });
+        }
+        return echartsLoading;
+    }
+
+    // Rows by distance from the first status (Jira lists the start first), Jira's order within a row.
+    function layoutOf(workflow) {
+        const ids = workflow.statuses;
+        const next = new Map(ids.map((id) => [id, []]));
+        workflow.transitions.forEach((t) => next.get(t.from)?.push(t.to));
+        const column = new Map();
+        ids.forEach((start) => {
+            if (column.has(start)) return;
+            const first = column.size ? Math.max(...column.values()) + 1 : 0;
+            const queue = [start];
+            column.set(start, first);
+            while (queue.length) {
+                const id = queue.shift();
+                (next.get(id) || []).forEach((to) => {
+                    if (!column.has(to) && next.has(to)) {
+                        column.set(to, column.get(id) + 1);
+                        queue.push(to);
+                    }
+                });
+            }
+        });
+        const columns = [];
+        ids.forEach((id) => { (columns[column.get(id)] = columns[column.get(id)] || []).push(id); });
+        const place = new Map();
+        columns.forEach((list, y) => (list || []).forEach((id, i) => place.set(id, { x: (i - (list.length - 1) / 2) * COL, y: y * ROW, column: y })));
+        return { place, levels: columns.length, across: Math.max(1, ...columns.map((list) => (list || []).length)) };
+    }
+
+    function buildDiagram(index) {
+        const entry = wfStates[index];
+        const data = catalog.data(catalog.state, 'workflows') || {};
+        const statuses = new Map((data.statuses || []).map((s) => [s.id, s]));
+        const status = (id) => statuses.get(id) || { id: id, name: id, category: 'undefined' };
+        const w = entry.workflow;
+        const picked = entry.picked;
+        const targets = new Set(w.transitions.filter((t) => t.from === picked).map((t) => t.to));
+
+        // One arrow per pair of statuses; several steps between the same pair share it.
+        const pairs = new Map();
+        w.transitions.forEach((t) => {
+            const key = t.from + '>' + t.to;
+            const pair = pairs.get(key) || { from: t.from, to: t.to, names: [] };
+            if (!pair.names.includes(t.name)) pair.names.push(t.name);
+            pairs.set(key, pair);
+        });
+
+        return (t) => {
+            const tone = (category) => ({
+                new: { fill: t.surface2, border: t.muted, text: t.text },
+                indeterminate: { fill: t.accentTint, border: t.accent, text: t.accentStrong },
+                done: { fill: t.successTint, border: t.success, text: t.success }
+            }[category] || { fill: t.surface2, border: t.muted, text: t.text });
+            const nodes = w.statuses.map((id) => {
+                const s = status(id);
+                const p = entry.layout.place.get(id);
+                const c = tone(s.category);
+                const dim = picked && id !== picked && !targets.has(id);
+                return {
+                    id: id,
+                    name: s.name,
+                    x: p.x,
+                    y: p.y,
+                    symbol: 'roundRect',
+                    symbolSize: [Math.max(96, s.name.length * 7.5 + 28), 34],
+                    itemStyle: { color: c.fill, borderColor: id === picked ? t.accent : c.border, borderWidth: id === picked ? 3 : (targets.has(id) ? 2 : 1), opacity: dim ? 0.35 : 1 },
+                    label: { show: true, color: c.text, fontSize: 12, fontWeight: id === picked ? 600 : 500 }
+                };
+            });
+            const links = Array.from(pairs.values()).map((pair) => {
+                const from = entry.layout.place.get(pair.from);
+                const to = entry.layout.place.get(pair.to);
+                const back = pairs.has(pair.to + '>' + pair.from);
+                const backward = !to || !from || to.column <= from.column;
+                const mine = picked && pair.from === picked;
+                return {
+                    source: pair.from,
+                    target: pair.to,
+                    name: pair.names.join(' / '),
+                    lineStyle: {
+                        color: mine ? t.accent : t.muted,
+                        width: mine ? 2 : 1,
+                        opacity: picked ? (mine ? 1 : 0.15) : 0.7,
+                        curveness: back || backward ? 0.3 : 0
+                    },
+                    label: { show: !picked || mine, color: mine ? t.accentStrong : t.muted }
+                };
+            });
+            return {
+                tooltip: { show: false },
+                series: [{
+                    type: 'graph',
+                    layout: 'none',
+                    roam: 'move',
+                    zoom: entry.zoom,
+                    edgeSymbol: ['none', 'arrow'],
+                    edgeSymbolSize: 9,
+                    emphasis: { disabled: true },
+                    edgeLabel: { show: true, fontSize: 12, formatter: (p) => p.data.name, backgroundColor: t.surface, padding: [1, 3] },
+                    data: nodes,
+                    links: links
+                }]
+            };
+        };
+    }
+
+    function disposeDiagrams() {
+        wfStates.forEach((entry) => entry?.chart?.dispose());
+        wfStates = [];
+    }
+
+    function pickStatus(section, index, id) {
+        const entry = wfStates[index];
+        if (!entry) return;
+        entry.picked = entry.picked === id ? null : id;
+        section.querySelectorAll('[data-wf-status]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wfStatus === entry.picked)));
+        section.querySelectorAll('tr[data-wf-from]').forEach((row) => row.classList.toggle('is-picked', Boolean(entry.picked) && row.dataset.wfFrom === entry.picked));
+        const note = section.querySelector('[data-wf-steps]');
+        if (!entry.picked) {
+            note.textContent = text['Wf.PickStatus'];
+        } else {
+            const name = section.querySelector(`[data-wf-status="${CSS.escape(entry.picked)}"]`)?.textContent || entry.picked;
+            const steps = catalog.stepsFrom(entry.workflow.name, entry.picked).map((s) => `${s.name} → ${s.to.name}`);
+            note.textContent = steps.length ? fmt(text['Wf.StepsFrom'], name, steps.join('; ')) : fmt(text['Wf.NoStepsFrom'], name);
+        }
+        if (entry.chart) {
+            entry.chart.update(buildDiagram(index));
+            entry.chart.instance.setOption({ series: [{ zoom: entry.zoom }] });
+        }
+    }
+
+    async function drawDiagrams() {
+        if (wfView !== 'diagram' || !wfStates.length) return;
+        try {
+            await loadEcharts();
+        } catch (error) {
+            notify(text['Wf.DiagramFailed'], 'warning');
+            setWorkflowView('table');
+            return;
+        }
+        els.viewBody.querySelectorAll('[data-wf-index]').forEach((section) => {
+            const index = Number(section.dataset.wfIndex);
+            const entry = wfStates[index];
+            if (!entry || entry.chart) return;
+            const el = section.querySelector('[data-wf-chart]');
+            el.style.height = Math.max(200, entry.layout.levels * ROW + 40) + 'px';
+            el.style.minWidth = Math.max(300, entry.layout.across * COL + 20) + 'px';
+            entry.chart = window.ToolboxCharts?.create(el, buildDiagram(index));
+            if (!entry.chart) return;
+            entry.chart.instance.on('click', (p) => {
+                if (p.dataType === 'node') pickStatus(section, index, p.data.id);
+            });
+            entry.chart.instance.getZr().on('click', (event) => {
+                if (!event.target && entry.picked) pickStatus(section, index, entry.picked);
+            });
+        });
+    }
+
+    function setWorkflowView(value) {
+        saveView(value);
+        const diagram = value === 'diagram';
+        els.viewBody.querySelectorAll('[data-wf-index]').forEach((section) => {
+            section.querySelectorAll('[data-wf-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wfView === value)));
+            section.querySelectorAll('.jc-wf-tool').forEach((b) => { b.hidden = !diagram; });
+            section.querySelector('[data-wf-diagram]').hidden = !diagram;
+            section.querySelector('[data-wf-table]').hidden = diagram;
+        });
+        drawDiagrams();
+    }
+
+    async function savePng(section, index) {
+        const entry = wfStates[index];
+        const url = entry?.chart && window.ToolboxCharts?.toPng ? await window.ToolboxCharts.toPng(entry.chart) : null;
+        if (!url) {
+            notify(text['Wf.PngFailed'], 'error');
+            return;
+        }
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'workflow-' + entry.workflow.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase() + '.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    }
+
+    els.viewBody.addEventListener('click', (event) => {
+        const section = event.target.closest('[data-wf-index]');
+        if (!section) return;
+        const index = Number(section.dataset.wfIndex);
+        const view = event.target.closest('[data-wf-view]');
+        const statusButtonEl = event.target.closest('[data-wf-status]');
+        const zoom = event.target.closest('[data-wf-zoom]');
+        if (view) {
+            setWorkflowView(view.dataset.wfView);
+        } else if (statusButtonEl) {
+            pickStatus(section, index, statusButtonEl.dataset.wfStatus);
+        } else if (zoom) {
+            const entry = wfStates[index];
+            if (!entry?.chart) return;
+            if (zoom.dataset.wfZoom === 'fit') {
+                entry.zoom = 1;
+                entry.chart.update(buildDiagram(index));
+            } else {
+                entry.zoom = Math.min(3, Math.max(0.4, entry.zoom * (zoom.dataset.wfZoom === 'in' ? 1.25 : 0.8)));
+                entry.chart.instance.setOption({ series: [{ zoom: entry.zoom }] });
+            }
+        } else if (event.target.closest('[data-wf-png]')) {
+            savePng(section, index);
+        }
+    });
+
+    els.modal?.addEventListener('hidden.bs.modal', disposeDiagrams);
+
     function renderWorkflows() {
+        disposeDiagrams();
         const data = catalog.data(catalog.state, 'workflows') || {};
         const query = els.viewSearch.value.trim().toLowerCase();
         const has = (...values) => !query || values.some((v) => String(v ?? '').toLowerCase().includes(query));
@@ -299,27 +554,46 @@
             number(data.projectsTotal || 0), number(Object.keys(data.projects || {}).length));
         const schemeNotes = schemes.map((s) => `<li>${escapeHtml(fmt(text['Wf.SchemeProjects'], s.name, number(s.totalProjects ?? s.projects.length), s.projects.join(', ')))}</li>`).join('');
 
-        const sections = workflows
-            .filter((w) => has(w.name, w.displayName, ...(usedBy.get(w.name) || []), ...w.statuses.map((id) => status(id).name), ...w.transitions.map((t) => t.name)))
-            .map((w) => {
-                const steps = w.transitions.map((t) => [pill(status(t.from)), escapeHtml(t.name), pill(status(t.to))]);
-                const used = usedBy.get(w.name) || [];
-                return `<section class="jc-wf-item"><h4 class="jc-wf-name">${escapeHtml(w.displayName || w.name)}</h4>`
-                    + `<p class="jc-wf-used">${escapeHtml(used.length ? fmt(text['Wf.UsedBy'], used.join(', ')) : text['Wf.Unused'])}</p>`
-                    + (w.description ? `<p class="jc-wf-used">${escapeHtml(w.description)}</p>` : '')
-                    + `<p class="jc-wf-label">${escapeHtml(text['Wf.Statuses'])}</p><div class="jc-wf-statuses">${w.statuses.map((id) => pill(status(id))).join('')}</div>`
-                    + (steps.length ? table([text['Wf.From'], text['Wf.Step'], text['Wf.To']], steps) : `<p class="jc-wf-used">${escapeHtml(text['Wf.NoSteps'])}</p>`)
-                    + '</section>';
-            });
+        const shown = workflows
+            .filter((w) => has(w.name, w.displayName, ...(usedBy.get(w.name) || []), ...w.statuses.map((id) => status(id).name), ...w.transitions.map((t) => t.name)));
+        const diagram = wfView === 'diagram';
+        const sections = shown.map((w, index) => {
+            const steps = w.transitions.map((t) => [pill(status(t.from)), escapeHtml(t.name), pill(status(t.to))]);
+            const used = usedBy.get(w.name) || [];
+            const icon = (name) => (window.Toolbox?.icon ? window.Toolbox.icon(name, 16) : '');
+            const tool = (attr, name, label) => `<button type="button" class="btn btn-outline-secondary btn-sm jc-wf-tool" ${attr} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" ${diagram ? '' : 'hidden'}>${icon(name)}</button>`;
+            return `<section class="jc-wf-item" data-wf-index="${index}">`
+                + '<div class="jc-wf-head">'
+                + `<div><h4 class="jc-wf-name">${escapeHtml(w.displayName || w.name)}</h4>`
+                + `<p class="jc-wf-used">${escapeHtml(used.length ? fmt(text['Wf.UsedBy'], used.join(', ')) : text['Wf.Unused'])}</p>`
+                + (w.description ? `<p class="jc-wf-used">${escapeHtml(w.description)}</p>` : '') + '</div>'
+                + '<div class="jc-wf-tools">'
+                + `<div class="btn-group btn-group-sm" role="group" aria-label="${escapeHtml(text['Wf.ViewAs'])}">`
+                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="diagram" aria-pressed="${diagram}">${icon('workflow')}<span>${escapeHtml(text['Wf.Diagram'])}</span></button>`
+                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="table" aria-pressed="${!diagram}">${icon('table')}<span>${escapeHtml(text['Wf.Table'])}</span></button>`
+                + '</div>'
+                + tool('data-wf-zoom="in"', 'zoom-in', text['Wf.ZoomIn']) + tool('data-wf-zoom="out"', 'zoom-out', text['Wf.ZoomOut'])
+                + tool('data-wf-zoom="fit"', 'maximize', text['Wf.Fit']) + tool('data-wf-png', 'download', text['Wf.SavePng'])
+                + '</div></div>'
+                + `<p class="jc-wf-label">${escapeHtml(text['Wf.Statuses'])}</p><div class="jc-wf-statuses">`
+                + w.statuses.map((id) => statusButton(status(id))).join('') + '</div>'
+                + `<p class="jc-wf-steps-note" data-wf-steps aria-live="polite">${escapeHtml(text['Wf.PickStatus'])}</p>`
+                + `<div class="jc-wf-diagram-wrap" data-wf-diagram ${diagram ? '' : 'hidden'}><div class="jc-wf-diagram" data-wf-chart></div></div>`
+                + `<div data-wf-table ${diagram ? 'hidden' : ''}>`
+                + (steps.length ? table([text['Wf.From'], text['Wf.Step'], text['Wf.To']], steps, w.transitions.map((t) => t.from)) : `<p class="jc-wf-used">${escapeHtml(text['Wf.NoSteps'])}</p>`)
+                + '</div></section>';
+        });
 
         const missing = (data.missing || []).length ? `<p class="jc-view-note">${escapeHtml(fmt(text['Wf.Missing'], data.missing.join(', ')))}</p>` : '';
         els.viewTitle.textContent = fmt(text.ViewTitle, kindName('workflows'), number(workflows.length));
-        els.viewBody.innerHTML = `<p class="jc-note">${escapeHtml(summary)}</p><ul class="jc-wf-schemes">${schemeNotes}</ul>${missing}`
+        els.viewBody.innerHTML = `<div class="jc-wf"><p class="jc-note">${escapeHtml(summary)}</p><ul class="jc-wf-schemes">${schemeNotes}</ul>${missing}`
             + `<h3 class="jc-wf-title">${escapeHtml(text['Wf.TypesTitle'])}</h3>`
             + (typeRows.length ? table([text['Wf.Scheme'], text['Wf.IssueType'], text['Wf.Workflow'], text['Wf.Source']], typeRows) : `<p class="jc-wf-used">${escapeHtml(text.SearchEmpty)}</p>`)
             + `<h3 class="jc-wf-title">${escapeHtml(text['Wf.WorkflowsTitle'])}</h3>`
-            + (sections.length ? sections.join('') : `<p class="jc-wf-used">${escapeHtml(text.SearchEmpty)}</p>`);
+            + (sections.length ? sections.join('') : `<p class="jc-wf-used">${escapeHtml(text.SearchEmpty)}</p>`) + '</div>';
         els.viewNote.textContent = '';
+        wfStates = shown.map((w) => ({ workflow: w, layout: layoutOf(w), zoom: 1, picked: null, chart: null }));
+        drawDiagrams();
     }
 
     function renderView() {
