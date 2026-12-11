@@ -275,25 +275,34 @@
 
     // ------------------------------------------------------------------ workflow diagrams
 
-    const VIEW_KEY = 'toolbox.jiraCatalog.wfView.v1';
     // Top to bottom: one row per step away from the start, statuses side by side within a row.
     const COL = 190;
     const ROW = 88;
-    let wfView = readView();
+    // Opens on the matrix (owner's choice); a switch holds while the page stays open.
+    let wfView = 'matrix';
     let wfStates = [];
     let echartsLoading = null;
 
-    function readView() {
-        try {
-            return window.localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'diagram';
-        } catch (error) {
-            return 'diagram';
-        }
-    }
-
-    function saveView(value) {
-        wfView = value;
-        try { window.localStorage.setItem(VIEW_KEY, value); } catch (error) { /* only a preference */ }
+    // From × To: one row per status a step leaves, one column per status it reaches, the step
+    // names in the cell. Readable for any number of steps, unlike a drawing.
+    function matrix(w, status) {
+        const cells = new Map();
+        w.transitions.forEach((t) => {
+            const key = t.from + '>' + t.to;
+            const names = cells.get(key) || [];
+            if (!names.includes(t.name)) names.push(t.name);
+            cells.set(key, names);
+        });
+        const head = `<th scope="col" class="jc-wf-corner">${escapeHtml(text['Wf.MatrixCorner'])}</th>`
+            + w.statuses.map((id) => `<th scope="col">${pill(status(id))}</th>`).join('');
+        const rows = w.statuses.map((from) => `<tr data-wf-from="${escapeHtml(from)}"><th scope="row">${statusButton(status(from))}</th>`
+            + w.statuses.map((to) => {
+                const names = cells.get(from + '>' + to) || [];
+                const self = from === to ? ' is-self' : '';
+                return `<td class="jc-wf-cell${self}${names.length ? ' has-step' : ''}" data-wf-to="${escapeHtml(to)}">`
+                    + names.map((n) => `<span>${escapeHtml(n)}</span>`).join('') + '</td>';
+            }).join('') + '</tr>').join('');
+        return `<div class="jc-table-wrap jc-wf-matrix-wrap"><table class="jc-table jc-wf-matrix"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
     }
 
     function loadEcharts() {
@@ -426,6 +435,7 @@
         entry.picked = entry.picked === id ? null : id;
         section.querySelectorAll('[data-wf-status]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wfStatus === entry.picked)));
         section.querySelectorAll('tr[data-wf-from]').forEach((row) => row.classList.toggle('is-picked', Boolean(entry.picked) && row.dataset.wfFrom === entry.picked));
+        section.querySelectorAll('td[data-wf-to]').forEach((cell) => cell.classList.toggle('is-into', Boolean(entry.picked) && cell.dataset.wfTo === entry.picked && cell.classList.contains('has-step')));
         const note = section.querySelector('[data-wf-steps]');
         if (!entry.picked) {
             note.textContent = text['Wf.PickStatus'];
@@ -468,13 +478,14 @@
     }
 
     function setWorkflowView(value) {
-        saveView(value);
+        wfView = value;
         const diagram = value === 'diagram';
         els.viewBody.querySelectorAll('[data-wf-index]').forEach((section) => {
             section.querySelectorAll('[data-wf-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wfView === value)));
             section.querySelectorAll('.jc-wf-tool').forEach((b) => { b.hidden = !diagram; });
             section.querySelector('[data-wf-diagram]').hidden = !diagram;
-            section.querySelector('[data-wf-table]').hidden = diagram;
+            section.querySelector('[data-wf-table]').hidden = value !== 'table';
+            section.querySelector('[data-wf-matrix]').hidden = value !== 'matrix';
         });
         drawDiagrams();
     }
@@ -569,8 +580,9 @@
                 + (w.description ? `<p class="jc-wf-used">${escapeHtml(w.description)}</p>` : '') + '</div>'
                 + '<div class="jc-wf-tools">'
                 + `<div class="btn-group btn-group-sm" role="group" aria-label="${escapeHtml(text['Wf.ViewAs'])}">`
+                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="matrix" aria-pressed="${wfView === 'matrix'}">${icon('layout-grid')}<span>${escapeHtml(text['Wf.Matrix'])}</span></button>`
                 + `<button type="button" class="btn btn-outline-secondary" data-wf-view="diagram" aria-pressed="${diagram}">${icon('workflow')}<span>${escapeHtml(text['Wf.Diagram'])}</span></button>`
-                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="table" aria-pressed="${!diagram}">${icon('table')}<span>${escapeHtml(text['Wf.Table'])}</span></button>`
+                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="table" aria-pressed="${wfView === 'table'}">${icon('list')}<span>${escapeHtml(text['Wf.Table'])}</span></button>`
                 + '</div>'
                 + tool('data-wf-zoom="in"', 'zoom-in', text['Wf.ZoomIn']) + tool('data-wf-zoom="out"', 'zoom-out', text['Wf.ZoomOut'])
                 + tool('data-wf-zoom="fit"', 'maximize', text['Wf.Fit']) + tool('data-wf-png', 'download', text['Wf.SavePng'])
@@ -579,7 +591,8 @@
                 + w.statuses.map((id) => statusButton(status(id))).join('') + '</div>'
                 + `<p class="jc-wf-steps-note" data-wf-steps aria-live="polite">${escapeHtml(text['Wf.PickStatus'])}</p>`
                 + `<div class="jc-wf-diagram-wrap" data-wf-diagram ${diagram ? '' : 'hidden'}><div class="jc-wf-diagram" data-wf-chart></div></div>`
-                + `<div data-wf-table ${diagram ? 'hidden' : ''}>`
+                + `<div data-wf-matrix ${wfView === 'matrix' ? '' : 'hidden'}>${w.transitions.length ? matrix(w, status) : `<p class="jc-wf-used">${escapeHtml(text['Wf.NoSteps'])}</p>`}</div>`
+                + `<div data-wf-table ${wfView === 'table' ? '' : 'hidden'}>`
                 + (steps.length ? table([text['Wf.From'], text['Wf.Step'], text['Wf.To']], steps, w.transitions.map((t) => t.from)) : `<p class="jc-wf-used">${escapeHtml(text['Wf.NoSteps'])}</p>`)
                 + '</div></section>';
         });

@@ -306,3 +306,70 @@
 .jc-table tr.is-picked td {
     background: var(--accent-tint);
 }
+
+/* Matrix: from (rows) × to (columns), step names in the cells; the row heads stay in view while
+   a wide matrix scrolls sideways. */
+.jc-wf-matrix {
+    width: auto;
+}
+
+    .jc-wf-matrix th,
+    .jc-wf-matrix td {
+        border: 1px solid var(--line);
+    }
+
+    .jc-wf-matrix thead th {
+        background: var(--surface-2);
+        min-width: 104px;
+        vertical-align: bottom;
+    }
+
+    .jc-wf-matrix .jc-wf-corner {
+        color: var(--muted);
+        font-weight: var(--weight-medium);
+        white-space: nowrap;
+    }
+
+    .jc-wf-matrix th[scope="row"] {
+        background: var(--surface);
+        left: 0;
+        padding: var(--space-1) var(--space-2);
+        position: sticky;
+        text-align: left;
+        white-space: nowrap;
+        z-index: 1;
+    }
+
+    .jc-wf-matrix thead .jc-wf-corner {
+        left: 0;
+        position: sticky;
+        z-index: 2;
+    }
+
+.jc-wf-cell {
+    font-size: var(--text-xs);
+    min-width: 104px;
+}
+
+    .jc-wf-cell span {
+        display: block;
+    }
+
+    .jc-wf-cell.is-self {
+        background: var(--surface-2);
+    }
+
+    .jc-wf-cell.has-step {
+        color: var(--text);
+    }
+
+.jc-wf-matrix tr.is-picked td.has-step {
+    background: var(--accent-tint);
+    color: var(--accent-strong);
+    font-weight: var(--weight-medium);
+}
+
+.jc-wf-matrix td.is-into {
+    background: var(--success-tint);
+    color: var(--success);
+}

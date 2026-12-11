@@ -540,6 +540,7 @@ Lưu ý:
 | JCAT-08 | Danh mục **Workflow**: dò workflow scheme của mọi dự án qua API quản trị dự án của Jira (`/rest/projectconfig/1/workflowscheme/{key}`; chỉ đọc được dự án tài khoản quản trị, dự án Jira báo dùng chung scheme thì không hỏi lại), rồi đọc mỗi workflow một lần (`/rest/projectconfig/1/workflow`): scheme, loại issue → workflow (gán riêng hoặc theo mặc định), trạng thái theo thứ tự, bước chuyển (từ, tên, đến). Trang hiện tiến độ khi đang dò; không có trong lần tự đồng bộ đầu tiên | | |
 | JCAT-09 | Tra cứu workflow dùng chung: máy chủ `IJiraCatalogService.GetWorkflowsAsync` → `JiraWorkflowLookup` (`WorkflowFor`, `StatusesOf`, `StepsFrom`), trình duyệt `ToolboxJiraCatalog.workflowFor / statusesOf / stepsFrom / projectOf`. Loại issue và trạng thái nhận id hoặc tên | | |
 | JCAT-10 | Sơ đồ workflow trong hộp thoại Xem: tự sắp xếp từ trên xuống (Jira không cho đọc vị trí ô nếu không phải quản trị Jira), màu theo nhóm trạng thái, tên bước trên mũi tên; chuyển Sơ đồ / Bảng (nhớ trong trình duyệt); phóng to / thu nhỏ / về cỡ ban đầu, kéo để di chuyển; bấm một trạng thái (trên sơ đồ hoặc danh sách) để tô các bước đi được từ đó; lưu sơ đồ thành ảnh PNG | | |
+| JCAT-11 | Ma trận Từ × Đến (cách xem mặc định khi mở hộp thoại Workflow, quyết định của chủ dự án 11/12/2026): hàng là trạng thái đi, cột là trạng thái đến, ô ghi tên bước; cột đầu đứng yên khi cuộn ngang; chọn một trạng thái thì tô hàng (bước đi ra) và các ô trong cột của nó (bước đi vào). Chuyển Ma trận / Sơ đồ / Bảng giữ trong lúc trang còn mở | | |
 
 ### Đã biết / chưa kiểm tra
 
