@@ -1,0 +1,92 @@
+using System.Globalization;
+using ToolboxWeb.Web.Infrastructure.Time;
+using ToolboxWeb.Web.ViewModels.Jira;
+
+namespace ToolboxWeb.Web.Services;
+
+/// <summary>
+/// Reads for the Workflow screen (/workflow.html). The page builds one query per workflow tab from
+/// the Workflow catalog and asks only for the tab that is open; the other tabs are only counted.
+/// Tones, waiting statuses and late days follow <see cref="JiraRules"/>, like every Jira screen.
+/// </summary>
+public interface IJiraWorkService
+{
+    Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, CancellationToken cancellationToken = default);
+
+    /// <summary>One total per query, in the same order; null where Jira refused the query.</summary>
+    Task<List<int?>> CountAsync(JiraSession session, IReadOnlyList<string> jqls, CancellationToken cancellationToken = default);
+
+    Task<JiraIssueDetail> GetIssueAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default);
+}
+
+public sealed class JiraWorkService : IJiraWorkService
+{
+    /// <summary>The most issues one tab reads; the page says so when there are more.</summary>
+    public const int MaxIssuesPerTab = 1000;
+
+    /// <summary>The most queries one count request takes (one per tab).</summary>
+    public const int MaxCounts = 40;
+
+    /// <summary>Longer queries are refused before reaching Jira.</summary>
+    public const int MaxJqlLength = 60000;
+
+    private const int CountsAtOnce = 4;
+
+    private readonly IJiraCatalogService _catalogs;
+
+    public JiraWorkService(IJiraCatalogService catalogs)
+    {
+        _catalogs = catalogs;
+    }
+
+    public static bool IsValidJql(string? jql) => !string.IsNullOrWhiteSpace(jql) && jql.Length <= MaxJqlLength;
+
+    public static bool IsValidKey(string? key) =>
+        !string.IsNullOrWhiteSpace(key) && key.Length <= 64 && key.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
+
+    public async Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, CancellationToken cancellationToken = default)
+    {
+        var rules = await _catalogs.GetRulesAsync(session.BaseUrl, cancellationToken);
+        var result = await session.Client.SearchWorkAsync(jql, MaxIssuesPerTab, cancellationToken);
+        var today = AppClock.Today;
+        foreach (var issue in result.Issues)
+        {
+            issue.StatusTone = JiraStatus.Tone(issue.Status, issue.StatusCategory);
+            issue.IsWaiting = rules.IsWaiting(issue.Status);
+            issue.EstimateHours = issue.EstimateSeconds is > 0 ? Math.Round(issue.EstimateSeconds.Value / 3600m, 2) : null;
+            issue.DaysLate = issue.StatusTone == JiraStatus.Done || issue.IsWaiting
+                || !DateTime.TryParseExact(issue.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)
+                ? 0
+                : Math.Max(0, (today - due.Date).Days);
+        }
+
+        return result;
+    }
+
+    public async Task<List<int?>> CountAsync(JiraSession session, IReadOnlyList<string> jqls, CancellationToken cancellationToken = default)
+    {
+        var totals = new int?[jqls.Count];
+        using var gate = new SemaphoreSlim(CountsAtOnce);
+        await Task.WhenAll(jqls.Select(async (jql, index) =>
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                totals[index] = await session.Client.CountIssuesAsync(jql, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // One tab's count failing leaves "–" on that tab only.
+                totals[index] = null;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
+        return totals.ToList();
+    }
+
+    public Task<JiraIssueDetail> GetIssueAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default) =>
+        session.Client.GetIssueDetailAsync(issueKey, cancellationToken);
+}

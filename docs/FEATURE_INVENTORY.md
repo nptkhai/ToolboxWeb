@@ -61,6 +61,7 @@ Lưu ý:
 | Thống kê | `/statistics.html` (link cũ `/jira-dashboard.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G J |
 | Quản lý công việc (3 tab) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G W |
 | Danh mục | `/catalogs.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G M |
+| Quy trình | `/workflow.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G R |
 | Tổng quan | `/dashboard.html` | CÁ NHÂN | Mọi tài khoản | G D |
 | Lịch sử hoạt động | `/activity.html` | (thuộc Tổng quan) | Mọi tài khoản | G A |
 | Ghi chú | `/notes.html` | CÁ NHÂN | Mọi tài khoản | G N |
@@ -521,6 +522,34 @@ Lưu ý:
 ### Đề xuất thêm của bạn
 
 -
+
+---
+
+## 12b. Quy trình (JWF)
+
+### Chức năng đang có
+
+| Mã | Chức năng | Đánh giá | Ghi chú của bạn |
+|---|---|---|---|
+| JWF-01 | Màn **Quy trình** (`/workflow.html`): mỗi workflow trong danh mục Workflow là một tab (thêm "Tất cả" và "Khác" cho dự án chưa biết scheme), hiện số trạng thái và số việc; ghim một tab để mở sẵn | | |
+| JWF-02 | **Chỉ tải tab đang mở**: mỗi tab có JQL riêng ghép từ danh mục (dự án của scheme + loại issue theo workflow, hoặc mọi loại chưa gán nơi khác nếu là workflow mặc định). Các tab khác chỉ đếm (`maxResults=0`). Đã tải thì giữ đến khi Làm mới hoặc đổi phạm vi. Tìm bằng POST, kiểm tra JQL ở chế độ cảnh báo (dự án không xem được không làm hỏng câu) | | |
+| JWF-03 | Phạm vi: Việc của tôi đang mở (mặc định) / theo dự án / bộ lọc yêu thích / JQL; nhớ trong trình duyệt | | |
+| JWF-04 | Tìm theo mã, tiêu đề, người xử lý; chip Quá hạn / Đang chờ / Chưa ước tính và theo từng trạng thái (đếm sẵn) | | |
+| JWF-05 | Danh sách – chi tiết hai cột, mỗi cột cuộn riêng (điện thoại: danh sách rồi chi tiết, có nút quay lại). Chi tiết: thông tin chính, tab Nội dung (mô tả Jira đã làm sạch bằng DOMPurify), Luồng workflow (trạng thái hiện tại, đi tiếp được, đến từ), Bình luận (chỉ đọc, mở Jira để trả lời) | | |
+| JWF-06 | Chuyển trạng thái (ghi lên Jira, luôn hỏi xác nhận): ô chọn trong chi tiết gồm bước trực tiếp và trạng thái đi được qua nhiều bước (đường ngắn nhất trong danh mục, tối đa 4 bước); issue của workflow chưa biết thì lấy bước Jira đang cho | | |
+| JWF-07 | Hộp thoại xác nhận: danh sách issue cũ → mới, các trạng thái sẽ đi qua; hỏi Jira trước (issue còn ở trạng thái đó không, bước có được cho không, có cần Resolution không); chọn Kết quả xử lý khi bước đòi; kết quả từng issue, dừng ở bước lỗi kèm lời Jira; mỗi issue một dòng lịch sử hoạt động | | |
+| JWF-08 | Menu chuột phải (hoặc Shift+F10) trên dòng: các bước, mở Jira, chép mã | | |
+| JWF-09 | Chọn nhiều việc cùng trạng thái và cùng workflow (ô chọn trên dòng), thanh chuyển hàng loạt | | |
+| JWF-10 | Chế độ **Kanban** (nút Danh sách / Kanban, nhớ trong trình duyệt; chỉ ở tab workflow): mỗi trạng thái một cột theo thứ tự workflow, xem 3 cột một lần (điện thoại 1 cột) với nút ‹ ›, đầu cột có số việc | | |
+| JWF-11 | Ghim một cột: mở tab hoặc tải lại thì cột ghim nằm giữa | | |
+| JWF-12 | Kéo thẻ sang cột khác: cột đi tới được thì sáng, cột không có đường thì mờ và từ chối (báo lý do); thả hợp lệ thì vẫn hỏi xác nhận như JWF-07. Tick nhiều thẻ cùng cột để chuyển cả nhóm; Shift+F10 trên thẻ mở menu các bước | | |
+| JWF-13 | Ngăn chi tiết trượt phải trên Kanban (thông tin, 3 tab phụ, ô chuyển trạng thái); Thu vào giữ thẻ đang chọn và để nút mở lại ở mép phải, Đóng hoặc Esc bỏ chọn | | |
+
+### Đã biết / chưa kiểm tra
+
+- Mới thử với dữ liệu Jira giả (bản Server và Web). Chưa thử Jira thật: độ dài JQL khi scheme có hàng trăm dự án, ảnh trong mô tả (cần đang đăng nhập Jira trên trình duyệt mới hiện).
+- Chuyển trạng thái mới thử với dữ liệu giả: điều kiện, validator và màn nhập của bước trên Jira thật chưa kiểm tra (bước đòi trường khác Resolution thì báo và mở Jira).
+- Kanban và tiện ích (phím tắt, tự làm mới, xuất Excel) làm ở các giai đoạn sau.
 
 ---
 

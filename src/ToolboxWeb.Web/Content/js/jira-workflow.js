@@ -1,0 +1,1610 @@
+// Workflow screen (/workflow.html, Views/JiraWorkflow/Index.cshtml).
+// - Tabs come from the Workflow catalog (window.ToolboxJiraCatalog): one per workflow, plus "All"
+//   (the whole scope) and "Other" (projects whose scheme the catalog does not know).
+// - Each tab has its own query: the scope the person chose (default: my open issues) AND the
+//   projects / issue types that follow that workflow. Only the open tab reads its issues
+//   (POST /JiraWorkflow/Search); the other tabs are only counted (POST /JiraWorkflow/Count).
+//   A tab read once stays in memory until Refresh or a change of scope.
+// - Master–detail: the list on the left, the picked issue on the right (fields, description and
+//   comments read when opened, cleaned with DOMPurify, and its place in the workflow).
+// Preferences (scope, pinned tab) stay in localStorage under config.storageKey.
+(function (window, document) {
+    'use strict';
+
+    const root = document.querySelector('[data-wf-page]');
+    const catalog = window.ToolboxJiraCatalog;
+    const J = window.ToolboxJira;
+    if (!root || !catalog || !J) {
+        return;
+    }
+
+    const config = J.parseJsonScript('jira-workflow-config') || {};
+    const text = config.text || {};
+    const $ = window.jQuery;
+    const els = {
+        scopeKind: root.querySelector('[data-wf-scope-kind]'),
+        scopeProjects: root.querySelector('[data-wf-scope-projects]'),
+        projects: root.querySelector('[data-wf-projects]'),
+        scopeFilter: root.querySelector('[data-wf-scope-filter]'),
+        filter: root.querySelector('[data-wf-filter]'),
+        scopeJql: root.querySelector('[data-wf-scope-jql]'),
+        jql: root.querySelector('[data-wf-jql]'),
+        jqlApply: root.querySelector('[data-wf-jql-apply]'),
+        search: root.querySelector('[data-wf-search]'),
+        counter: root.querySelector('[data-wf-counter]'),
+        refresh: root.querySelector('[data-wf-refresh]'),
+        sync: root.querySelector('[data-wf-sync]'),
+        tabs: root.querySelector('[data-wf-tabs]'),
+        chips: root.querySelector('[data-wf-chips]'),
+        note: root.querySelector('[data-wf-note]'),
+        body: root.querySelector('[data-wf-body]'),
+        list: root.querySelector('[data-wf-list]'),
+        detail: root.querySelector('[data-wf-detail]'),
+        bulk: root.querySelector('[data-wf-bulk]'),
+        board: root.querySelector('[data-wf-board]'),
+        views: Array.from(root.querySelectorAll('[data-wf-view]')),
+        drawer: document.getElementById('wf-drawer'),
+        drawerBody: document.querySelector('[data-wf-drawer-body]'),
+        drawerTitle: document.querySelector('[data-wf-drawer-title]'),
+        drawerReopen: document.querySelector('[data-wf-drawer-reopen]'),
+        menu: document.querySelector('[data-wf-menu]'),
+        modal: document.getElementById('wf-move-modal'),
+        moveForm: document.querySelector('[data-wf-move-form]'),
+        moveBody: document.querySelector('[data-wf-move-body]'),
+        moveOk: document.querySelector('[data-wf-move-ok]')
+    };
+
+    // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
+    if (els.modal) {
+        const host = document.createElement('div');
+        host.className = 'content-area tbx-modal-host';
+        host.appendChild(els.modal);
+        if (els.drawer) host.appendChild(els.drawer);
+        if (els.drawerReopen) host.appendChild(els.drawerReopen);
+        document.body.appendChild(host);
+    }
+
+    const state = {
+        prefs: loadPrefs(),
+        tabs: [],
+        active: null,
+        data: new Map(),        // tab id → { status: 'loading'|'ready'|'error', issues, total, truncated, error }
+        counts: new Map(),      // tab id → number | null (unknown)
+        query: '',
+        chips: new Set(),       // overdue | waiting | noestimate | status:<id>
+        selected: null,         // issue key
+        details: new Map(),     // issue key → { status, detail, error }
+        detailTab: 'content',
+        countToken: 0,
+        boardStart: new Map(),  // tab id → first column shown on the board
+        drawerCollapsed: false, // Kanban: detail slid away but the card stays picked
+        checked: new Set(),     // issue keys ticked for a change of several at once
+        live: new Map()         // issue key → steps Jira offers now (issues whose workflow is not known)
+    };
+    let projectsBox = null;
+
+    // ------------------------------------------------------------------ helpers
+
+    function fmt(template) {
+        const args = Array.prototype.slice.call(arguments, 1);
+        return String(template || '').replace(/\{(\d+)\}/g, (m, i) => (args[i] === undefined ? m : args[i]));
+    }
+
+    const esc = J.escapeHtml;
+    const icon = (name, size) => (window.Toolbox?.icon ? window.Toolbox.icon(name, size || 16) : '');
+    const number = (value) => (window.Toolbox?.format ? window.Toolbox.format.number(value, 0) : String(value));
+
+    function notify(message, type) {
+        if (message && window.Toolbox?.notify) window.Toolbox.notify(message, type);
+    }
+
+    function loadPrefs() {
+        try {
+            const saved = JSON.parse(window.localStorage.getItem(config.storageKey) || 'null');
+            if (saved && typeof saved === 'object') {
+                return {
+                    scope: Object.assign({ kind: 'mine', projects: [], filterId: '', jql: '' }, saved.scope || {}),
+                    pinnedTab: typeof saved.pinnedTab === 'string' ? saved.pinnedTab : null,
+                    view: saved.view === 'kanban' ? 'kanban' : 'list',
+                    pinnedColumns: saved.pinnedColumns && typeof saved.pinnedColumns === 'object' ? saved.pinnedColumns : {}
+                };
+            }
+        } catch (error) {
+            // A browser without storage starts from the defaults.
+        }
+        return { scope: { kind: 'mine', projects: [], filterId: '', jql: '' }, pinnedTab: null, view: 'list', pinnedColumns: {} };
+    }
+
+    function savePrefs() {
+        try {
+            window.localStorage.setItem(config.storageKey, JSON.stringify(state.prefs));
+        } catch (error) {
+            // Only a convenience.
+        }
+    }
+
+    async function request(url, body) {
+        const response = await fetch(url, {
+            method: body ? 'POST' : 'GET',
+            headers: Object.assign(
+                { 'X-Requested-With': 'XMLHttpRequest' },
+                body ? { 'Content-Type': 'application/json', 'RequestVerificationToken': config.token || '' } : {}),
+            body: body ? JSON.stringify(body) : undefined
+        });
+        const result = await response.json().catch(() => null);
+        if (result?.requiresLogin) {
+            (window.Toolbox?.goTop || ((href) => { window.location.href = href; }))(config.loginUrl);
+            throw new Error(result.message || '');
+        }
+        if (!response.ok || !result || result.success === false) {
+            throw new Error(result?.message || String(response.status));
+        }
+        return result.data;
+    }
+
+    // ------------------------------------------------------------------ queries
+
+    const quote = (value) => '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    const list = (values) => '(' + values.map(quote).join(', ') + ')';
+
+    /** The query part before any ORDER BY. */
+    function condition(jql) {
+        const at = String(jql || '').search(/\border\s+by\b/i);
+        return (at >= 0 ? jql.slice(0, at) : String(jql || '')).trim();
+    }
+
+    /** The scope the person chose, as a JQL condition (no ORDER BY); null when it needs a choice first. */
+    function scopeCondition() {
+        const scope = state.prefs.scope;
+        switch (scope.kind) {
+            case 'projects':
+                return scope.projects.length ? `project in ${list(scope.projects)} AND statusCategory != Done` : null;
+            case 'filter':
+                return scope.filterId ? `filter = ${quote(scope.filterId)}` : null;
+            case 'jql':
+                return condition(scope.jql) || null;
+            default:
+                return 'assignee = currentUser() AND statusCategory != Done';
+        }
+    }
+
+    function workflowData() {
+        const data = catalog.data(catalog.state, 'workflows');
+        return data && !Array.isArray(data) && Array.isArray(data.workflows) ? data : null;
+    }
+
+    function schemeProjects(scheme) {
+        return (scheme.projects || []).filter(Boolean);
+    }
+
+    // The issues that follow a workflow: for each scheme that uses it, its projects and the issue
+    // types it maps there (or, for the scheme's default workflow, every type not mapped elsewhere).
+    function workflowClause(workflow, data) {
+        const parts = [];
+        (data.schemes || []).forEach((scheme) => {
+            const projects = schemeProjects(scheme);
+            if (!projects.length) return;
+            const mapping = scheme.issueTypes || {};
+            const mine = Object.keys(mapping).filter((type) => mapping[type] === workflow.name);
+            if (scheme.defaultWorkflow === workflow.name) {
+                const others = Object.keys(mapping).filter((type) => mapping[type] !== workflow.name);
+                parts.push(`project in ${list(projects)}` + (others.length ? ` AND issuetype not in ${list(others)}` : ''));
+            } else if (mine.length) {
+                parts.push(`project in ${list(projects)} AND issuetype in ${list(mine)}`);
+            }
+        });
+        return parts.length ? parts.map((p) => `(${p})`).join(' OR ') : null;
+    }
+
+    function knownProjects(data) {
+        return Array.from(new Set((data.schemes || []).flatMap(schemeProjects)));
+    }
+
+    function buildTabs() {
+        const data = workflowData();
+        if (!data) return [];
+        const tabs = [{ id: 'all', kind: 'all', label: text.TabAll, clause: null }];
+        data.workflows.forEach((workflow) => {
+            const clause = workflowClause(workflow, data);
+            if (clause) {
+                tabs.push({ id: 'wf:' + workflow.name, kind: 'workflow', label: workflow.displayName || workflow.name, workflow, clause, statuses: workflow.statuses.length });
+            }
+        });
+        const known = knownProjects(data);
+        if (known.length) {
+            tabs.push({ id: 'other', kind: 'other', label: text.TabOther, clause: `project not in ${list(known)}` });
+        }
+        return tabs;
+    }
+
+    function tabJql(tab) {
+        const scope = scopeCondition();
+        if (!scope) return null;
+        const where = tab.clause ? `(${scope}) AND (${tab.clause})` : scope;
+        return where + ' ORDER BY updated DESC';
+    }
+
+    // ------------------------------------------------------------------ loading
+
+    async function loadTab(tab, force) {
+        const current = state.data.get(tab.id);
+        if (current && !force && current.status !== 'error') {
+            render();
+            return;
+        }
+        const jql = tabJql(tab);
+        if (!jql) {
+            state.data.delete(tab.id);
+            render();
+            return;
+        }
+        state.data.set(tab.id, { status: 'loading' });
+        render();
+        try {
+            const result = await request(config.searchUrl, { jql });
+            state.data.set(tab.id, { status: 'ready', issues: result.issues || [], total: result.total || 0, truncated: Boolean(result.truncated) });
+            state.counts.set(tab.id, result.total || 0);
+        } catch (error) {
+            state.data.set(tab.id, { status: 'error', error: error?.message || text.LoadFailed });
+        }
+        if (state.active === tab) {
+            if (!issuesOf(tab).some((x) => x.key === state.selected)) state.selected = null;
+            render();
+        }
+    }
+
+    // The tabs not open are only counted (one light request), after the open tab is shown.
+    async function countOthers() {
+        const token = ++state.countToken;
+        const pending = state.tabs.filter((tab) => tab !== state.active && !state.counts.has(tab.id) && tabJql(tab));
+        if (!pending.length) return;
+        try {
+            const totals = await request(config.countUrl, { jqls: pending.map(tabJql) });
+            if (token !== state.countToken) return;
+            pending.forEach((tab, i) => state.counts.set(tab.id, totals[i] ?? null));
+        } catch (error) {
+            if (token !== state.countToken) return;
+            pending.forEach((tab) => state.counts.set(tab.id, null));
+        }
+        renderTabs();
+    }
+
+    function resetData() {
+        state.checked.clear();
+        state.live.clear();
+        state.data.clear();
+        state.counts.clear();
+        state.details.clear();
+        state.selected = null;
+        state.countToken++;
+    }
+
+    function openTab(tab, focus) {
+        if (!tab) return;
+        state.active = tab;
+        state.checked.clear();
+        state.chips = new Set(Array.from(state.chips).filter((chip) => !chip.startsWith('status:')));
+        loadTab(tab).then(countOthers);
+        renderTabs();
+        if (focus) els.tabs.querySelector(`[data-wf-tab="${CSS.escape(tab.id)}"]`)?.focus();
+    }
+
+    function rebuildTabs() {
+        const previous = state.active?.id || state.prefs.pinnedTab;
+        state.tabs = buildTabs();
+        resetData();
+        const next = state.tabs.find((t) => t.id === previous)
+            || state.tabs.find((t) => t.id === state.prefs.pinnedTab)
+            || state.tabs.find((t) => t.kind === 'workflow')
+            || state.tabs[0]
+            || null;
+        state.active = null;
+        if (next) openTab(next);
+        else render();
+    }
+
+    // ------------------------------------------------------------------ issues of the open tab
+
+    function issuesOf(tab) {
+        const entry = tab && state.data.get(tab.id);
+        return entry?.status === 'ready' ? entry.issues : [];
+    }
+
+    function workflowOf(issue) {
+        const match = catalog.workflowFor(issue.project, issue.issueTypeId || issue.issueType);
+        return match || { workflow: null, scheme: null, source: 'unknown' };
+    }
+
+    function matchesChips(issue) {
+        for (const chip of state.chips) {
+            if (chip === 'overdue' && !(issue.daysLate > 0)) return false;
+            if (chip === 'waiting' && !issue.isWaiting) return false;
+            if (chip === 'noestimate' && issue.estimateSeconds) return false;
+        }
+        const statuses = Array.from(state.chips).filter((c) => c.startsWith('status:')).map((c) => c.slice(7));
+        return !statuses.length || statuses.includes(issue.statusId);
+    }
+
+    function matchesQuery(issue) {
+        const query = state.query.trim().toLowerCase();
+        if (!query) return true;
+        return [issue.key, issue.summary, issue.assignee, issue.assigneeName].some((v) => String(v || '').toLowerCase().includes(query));
+    }
+
+    function visibleIssues() {
+        return issuesOf(state.active).filter((issue) => matchesQuery(issue) && matchesChips(issue));
+    }
+
+    // ------------------------------------------------------------------ rendering: tabs, chips, counter
+
+    function renderTabs() {
+        if (!state.tabs.length) {
+            els.tabs.innerHTML = '';
+            return;
+        }
+        els.tabs.innerHTML = state.tabs.map((tab) => {
+            const selected = tab === state.active;
+            const count = state.counts.has(tab.id) ? state.counts.get(tab.id) : undefined;
+            const countText = count === undefined ? '…' : count === null ? '–' : number(count);
+            const meta = tab.kind === 'workflow' ? fmt(text.TabMeta, number(tab.statuses), countText) : fmt(text.TabMetaAll, countText);
+            const pinned = state.prefs.pinnedTab === tab.id;
+            return `<div class="wf-tab${selected ? ' is-active' : ''}${pinned ? ' is-pinned' : ''}" role="presentation">`
+                + `<button type="button" class="wf-tab-open" role="tab" id="wf-tab-${esc(tab.id)}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-tab="${esc(tab.id)}">`
+                + `<span class="wf-tab-label">${esc(tab.label)}</span><span class="wf-tab-meta">${esc(meta)}</span></button>`
+                + `<button type="button" class="wf-tab-pin" data-wf-pin="${esc(tab.id)}" aria-pressed="${pinned}" aria-label="${esc((pinned ? text.Unpin : text.Pin) + ': ' + tab.label)}" title="${esc(pinned ? text.Unpin : text.Pin)}">${icon('pin', 14)}</button>`
+                + '</div>';
+        }).join('');
+    }
+
+    function renderChips() {
+        const issues = issuesOf(state.active);
+        if (!issues.length) {
+            els.chips.innerHTML = '';
+            return;
+        }
+        const chip = (id, label, count) => `<button type="button" class="tbx-chip" data-wf-chip="${esc(id)}" aria-pressed="${state.chips.has(id)}">`
+            + `${esc(label)}<span class="tbx-chip-count">${number(count)}</span></button>`;
+        const parts = [
+            chip('overdue', text['Chip.Overdue'], issues.filter((x) => x.daysLate > 0).length),
+            chip('waiting', text['Chip.Waiting'], issues.filter((x) => x.isWaiting).length),
+            chip('noestimate', text['Chip.NoEstimate'], issues.filter((x) => !x.estimateSeconds).length)
+        ];
+        // Statuses in the workflow's order (the tab's workflow, or as they come for All / Other).
+        const order = state.active?.workflow?.statuses || [];
+        const seen = new Map();
+        issues.forEach((x) => seen.set(x.statusId, { id: x.statusId, name: x.status, count: (seen.get(x.statusId)?.count || 0) + 1 }));
+        const statuses = Array.from(seen.values()).sort((a, b) => {
+            const ia = order.indexOf(a.id);
+            const ib = order.indexOf(b.id);
+            return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.name.localeCompare(b.name);
+        });
+        parts.push('<span class="wf-chips-sep" aria-hidden="true"></span>');
+        statuses.forEach((s) => parts.push(chip('status:' + s.id, s.name, s.count)));
+        els.chips.innerHTML = parts.join('');
+    }
+
+    function renderCounter() {
+        const entry = state.active && state.data.get(state.active.id);
+        if (entry?.status !== 'ready') {
+            els.counter.textContent = '';
+            return;
+        }
+        const shown = visibleIssues().length;
+        const statuses = new Set(visibleIssues().map((x) => x.statusId)).size;
+        els.counter.textContent = fmt(text.Counter, number(shown), number(entry.total), number(statuses));
+    }
+
+    // ------------------------------------------------------------------ rendering: list
+
+    function priorityTone(priority) {
+        const p = String(priority || '').toLowerCase();
+        if (p === 'highest' || p === 'blocker' || p === 'critical') return 'is-danger';
+        if (p === 'high' || p === 'major') return 'is-warning';
+        return 'is-neutral';
+    }
+
+    function statusPill(issue) {
+        return J.statusPill(issue.status, issue.statusTone);
+    }
+
+    function hours(issue) {
+        return issue.estimateHours ? J.displayHours(issue.estimateHours) : text.NoEstimate;
+    }
+
+    function dueText(issue) {
+        if (!issue.dueDate) return text.NoDue;
+        const date = J.displayDate(issue.dueDate);
+        return issue.daysLate > 0 ? `${date} · ${fmt(text.Late, number(issue.daysLate))}` : date;
+    }
+
+    function stateBlock(kind, message, action) {
+        if (kind === 'loading') {
+            return `<div class="wf-loading" role="status" aria-label="${esc(text.Loading)}">`
+                + Array.from({ length: 6 }, () => '<div class="wf-skeleton-row"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>').join('')
+                + '</div>';
+        }
+        if (kind === 'error') {
+            return `<div class="tbx-error-state" role="alert">${icon('triangle-alert')}<div><p class="mb-2">${esc(message)}</p>`
+                + `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-retry>${icon('refresh-cw')}${esc(text.Retry)}</button></div></div>`;
+        }
+        return `<div class="tbx-empty" role="status"><span class="tbx-empty-icon">${icon(kind === 'catalog' ? 'workflow' : 'inbox', 20)}</span>`
+            + `<p class="tbx-empty-text">${esc(message)}</p>${action || ''}</div>`;
+    }
+
+    function renderList() {
+        if (!state.tabs.length) {
+            els.list.innerHTML = stateBlock('catalog', text.NoCatalog,
+                `<div class="wf-empty-actions"><button type="button" class="btn btn-primary btn-sm" data-wf-sync-now>${icon('workflow')}${esc(text.NoCatalogSync)}</button>`
+                + `<a class="btn btn-outline-secondary btn-sm" href="${esc(config.catalogUrl)}">${esc(text.OpenCatalogs)}</a></div>`);
+            return;
+        }
+        if (!scopeCondition()) {
+            const need = { projects: text['Scope.NeedProjects'], filter: text['Scope.NeedFilter'], jql: text['Scope.NeedJql'] }[state.prefs.scope.kind];
+            els.list.innerHTML = stateBlock('empty', need || text.EmptyTab);
+            return;
+        }
+        const entry = state.active && state.data.get(state.active.id);
+        if (!entry || entry.status === 'loading') {
+            els.list.innerHTML = stateBlock('loading');
+            return;
+        }
+        if (entry.status === 'error') {
+            els.list.innerHTML = stateBlock('error', entry.error || text.LoadFailed);
+            return;
+        }
+        const issues = visibleIssues();
+        if (!issues.length) {
+            els.list.innerHTML = stateBlock('empty', entry.issues.length ? text.EmptySearch : text.EmptyTab);
+            return;
+        }
+        els.list.innerHTML = `<ul class="tbx-list wf-list" role="listbox" aria-label="${esc(text.ListLabel)}" tabindex="-1">`
+            + issues.map((issue) => {
+                const selected = issue.key === state.selected;
+                const checked = state.checked.has(issue.key);
+                const blocked = !checked && !canCheck(issue);
+                return `<li class="wf-row${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-key="${esc(issue.key)}">`
+                    + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
+                    + '<div class="wf-row-body"><div class="wf-row-top">'
+                    + `<span class="wf-key">${esc(issue.key)}</span>${statusPill(issue)}`
+                    + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
+                    + `<span class="tbx-pill ${priorityTone(issue.priority)} wf-priority">${esc(issue.priority || '–')}</span>`
+                    + '</div>'
+                    + `<div class="wf-row-title">${esc(issue.summary)}</div>`
+                    + '<div class="wf-row-meta">'
+                    + `<span>${esc(issue.issueType)}</span><span>${esc(hours(issue))}</span>`
+                    + `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`
+                    + `<span class="wf-assignee">${icon('user', 12)}${esc(issue.assignee || text.Unassigned)}</span>`
+                    + '</div></div></li>';
+            }).join('')
+            + '</ul>'
+            + (entry.truncated ? `<p class="wf-note">${esc(fmt(text.Truncated, number(config.maxIssues || 1000), number(entry.total)))}</p>` : '');
+    }
+
+    // ------------------------------------------------------------------ rendering: detail
+
+    function selectedIssue() {
+        return issuesOf(state.active).find((x) => x.key === state.selected) || null;
+    }
+
+    // Jira's rendered HTML, cleaned: no scripts or handlers, links and images pointed at Jira.
+    function cleanHtml(html) {
+        if (!window.DOMPurify) {
+            const div = document.createElement('div');
+            div.textContent = String(html || '').replace(/<[^>]*>/g, ' ');
+            return esc(div.textContent);
+        }
+        const clean = window.DOMPurify.sanitize(String(html || ''), { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'] });
+        const holder = document.createElement('div');
+        holder.innerHTML = clean;
+        const base = config.browseBase || '';
+        // Addresses Jira wrote relative to itself point at Jira, not at Toolkit.
+        const onJira = (url) => (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('#') ? url : base + (url.startsWith('/') ? '' : '/') + url);
+        holder.querySelectorAll('a[href]').forEach((a) => {
+            a.setAttribute('href', onJira(a.getAttribute('href') || ''));
+            a.setAttribute('target', '_blank');
+            a.setAttribute('rel', 'noopener noreferrer');
+        });
+        holder.querySelectorAll('img[src]').forEach((img) => {
+            img.setAttribute('src', onJira(img.getAttribute('src') || ''));
+            img.setAttribute('loading', 'lazy');
+        });
+        return holder.innerHTML;
+    }
+
+    function field(label, value) {
+        return `<div class="wf-field"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+    }
+
+    function flowHtml(issue) {
+        const match = workflowOf(issue);
+        if (!match.workflow) {
+            return `<p class="wf-muted">${esc(text['Flow.Unknown'])}</p>`;
+        }
+        const statuses = catalog.statusesOf(match.workflow);
+        const tone = (s) => ({ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[s.category] || 'is-neutral');
+        const current = issue.statusId;
+        const next = catalog.stepsFrom(match.workflow, current);
+        const from = match.workflow.transitions
+            .filter((t) => t.to === current)
+            .map((t) => ({ name: t.name, from: statuses.find((s) => s.id === t.from) || { id: t.from, name: t.from, category: 'undefined' } }));
+        const source = match.source === 'default' ? text['Flow.ByDefault'] : text['Flow.Mapped'];
+        return `<p class="wf-muted">${esc(match.workflow.displayName || match.workflow.name)} · ${esc(source)}</p>`
+            + `<p class="wf-label">${esc(text['Flow.Statuses'])}</p><div class="wf-flow-statuses">`
+            + statuses.map((s) => `<span class="tbx-pill ${tone(s)}${s.id === current ? ' is-current' : ''}"${s.id === current ? ` aria-current="step" title="${esc(text.Current)}"` : ''}>${esc(s.name)}</span>`).join('')
+            + '</div>'
+            + `<div class="wf-flow-cols"><div><p class="wf-label">${esc(text['Flow.Next'])}</p>`
+            + (next.length ? '<ul class="wf-steps">' + next.map((s) => `<li><span class="wf-step-name">${esc(s.name)}</span>${icon('chevron-right', 14)}<span class="tbx-pill ${tone(s.to)}">${esc(s.to.name)}</span></li>`).join('') + '</ul>'
+                : `<p class="wf-muted">${esc(text['Flow.NoNext'])}</p>`)
+            + `</div><div><p class="wf-label">${esc(text['Flow.From'])}</p>`
+            + (from.length ? '<ul class="wf-steps">' + from.map((s) => `<li><span class="tbx-pill ${tone(s.from)}">${esc(s.from.name)}</span>${icon('chevron-right', 14)}<span class="wf-step-name">${esc(s.name)}</span></li>`).join('') + '</ul>'
+                : `<p class="wf-muted">${esc(text['Flow.NoFrom'])}</p>`)
+            + '</div></div>';
+    }
+
+    function contentHtml(issue) {
+        const entry = state.details.get(issue.key);
+        if (!entry || entry.status === 'loading') return `<div class="wf-loading" role="status" aria-label="${esc(text.DetailLoading)}"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>`;
+        if (entry.status === 'error') return stateBlock('error', entry.error || text.DetailFailed);
+        const html = cleanHtml(entry.detail.descriptionHtml);
+        return html.trim() ? `<div class="wf-rich">${html}</div>` : `<p class="wf-muted">${esc(text.NoDescription)}</p>`;
+    }
+
+    function commentsHtml(issue) {
+        const entry = state.details.get(issue.key);
+        if (!entry || entry.status === 'loading') return `<div class="wf-loading" role="status" aria-label="${esc(text.DetailLoading)}"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>`;
+        if (entry.status === 'error') return stateBlock('error', entry.error || text.DetailFailed);
+        const comments = entry.detail.comments || [];
+        return (comments.length
+            ? '<ul class="wf-comments">' + comments.map((c) => `<li><div class="wf-comment-head"><strong>${esc(c.author)}</strong><span class="wf-muted">${esc(c.created && window.Toolbox?.format ? window.Toolbox.format.dateTime(new Date(c.created)) : '')}</span></div><div class="wf-rich">${cleanHtml(c.bodyHtml)}</div></li>`).join('') + '</ul>'
+            : `<p class="wf-muted">${esc(text.NoComments)}</p>`)
+            // Read only here: the link opens the issue in Jira to see every comment and reply.
+            + `<p class="wf-muted"><a href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(fmt(text.CommentsMore, number(entry.detail.commentTotal || comments.length)))}</a></p>`;
+    }
+
+    // The detail goes into the right column of the list, or into the sliding panel of the board.
+    function detailBox() {
+        return kanbanOn() ? els.drawerBody : els.detail;
+    }
+
+    function renderDetail() {
+        const issue = selectedIssue();
+        const kanban = kanbanOn();
+        root.classList.toggle('is-detail-open', Boolean(issue) && !kanban);
+        (kanban ? els.detail : els.drawerBody).innerHTML = '';
+        syncDrawer(issue);
+        if (!issue) {
+            if (!kanban) els.detail.innerHTML = stateBlock('empty', text.PickIssue);
+            return;
+        }
+        const tabs = [['content', text['Tab.Content']], ['flow', text['Tab.Flow']], ['comments', text['Tab.Comments']]];
+        const body = state.detailTab === 'flow' ? flowHtml(issue) : state.detailTab === 'comments' ? commentsHtml(issue) : contentHtml(issue);
+        const updated = issue.updated && window.Toolbox?.format ? window.Toolbox.format.dateTime(new Date(issue.updated)) : '–';
+        const match = workflowOf(issue);
+        detailBox().innerHTML = '<div class="wf-detail">'
+            + `<button type="button" class="btn btn-link btn-sm wf-back" data-wf-back>${icon('arrow-left', 14)}${esc(text.Back)}</button>`
+            + '<div class="wf-detail-head">'
+            + `${J.issueLink(issue.key, config.browseBase, 'wf-key')}`
+            + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-copy="${esc(issue.key)}" aria-label="${esc(text.CopyKey + ' ' + issue.key)}" title="${esc(text.CopyKey)}">${icon('copy', 14)}</button>`
+            + `<a class="btn btn-outline-secondary btn-sm wf-icon-btn" href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(text.OpenInJira)}" title="${esc(text.OpenInJira)}">${icon('external-link', 14)}</a>`
+            + '</div>'
+            + `<h2 class="wf-detail-title">${esc(issue.summary)}</h2>`
+            + `<div class="wf-detail-status">${statusPill(issue)}${issue.isWaiting ? `<span class="wf-muted">${icon('pause', 12)}${esc(text.Waiting)}</span>` : ''}`
+            + `<span class="wf-muted">${esc(match.workflow ? (match.workflow.displayName || match.workflow.name) : text['Flow.Unknown'])}</span></div>`
+            + moveBlock(issue)
+            + '<dl class="wf-fields">'
+            + field(text['Field.Reporter'], esc(issue.reporter || '–'))
+            + field(text['Field.TypePriority'], `${esc(issue.issueType)} · <span class="tbx-pill ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`)
+            + field(text['Field.Due'], `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`)
+            + field(text['Field.Estimate'], esc(hours(issue)))
+            + field(text['Field.Assignee'], esc(issue.assignee || text.Unassigned))
+            + field(text['Field.Updated'], esc(updated))
+            + '</dl>'
+            + `<div class="wf-detail-tabs" role="tablist" aria-label="${esc(text.DetailTabs)}">`
+            + tabs.map(([id, label]) => `<button type="button" role="tab" class="wf-detail-tab" aria-selected="${state.detailTab === id}" data-wf-detail-tab="${id}">${esc(label)}${id === 'comments' && state.details.get(issue.key)?.detail ? ` <span class="tbx-chip-count">${number(state.details.get(issue.key).detail.commentTotal || 0)}</span>` : ''}</button>`).join('')
+            + '</div>'
+            + `<div class="wf-detail-body" role="tabpanel">${body}</div>`
+            + '</div>';
+    }
+
+    async function loadDetail(key) {
+        if (state.details.has(key) && state.details.get(key).status !== 'error') return;
+        state.details.set(key, { status: 'loading' });
+        try {
+            const detail = await request(config.issueUrl + '?key=' + encodeURIComponent(key));
+            state.details.set(key, { status: 'ready', detail });
+        } catch (error) {
+            state.details.set(key, { status: 'error', error: error?.message || text.DetailFailed });
+        }
+        if (state.selected === key) renderDetail();
+    }
+
+    function select(key, focus) {
+        state.selected = key;
+        state.drawerCollapsed = false;
+        renderList();
+        renderBoard();
+        renderDetail();
+        if (key) loadDetail(key);
+        if (focus) (kanbanOn() ? els.board : els.list).querySelector(`[data-wf-key="${CSS.escape(key)}"], [data-wf-card="${CSS.escape(key)}"]`)?.focus();
+    }
+
+    function render() {
+        renderView();
+        renderBulk();
+        renderTabs();
+        renderChips();
+        renderCounter();
+        renderList();
+        renderBoard();
+        renderDetail();
+        fitHeight();
+    }
+
+    // ------------------------------------------------------------------ status changes
+
+    const MAX_STEPS = 4;
+
+    function statusOf(id) {
+        const data = workflowData();
+        return (data?.statuses || []).find((s) => s.id === id) || { id: id, name: id, category: 'undefined' };
+    }
+
+    /**
+     * Where an issue can go: the steps its workflow offers from its status (direct), then the
+     * statuses reached only through other steps (shortest path, at most MAX_STEPS steps).
+     * Issues whose workflow the catalog does not know use the steps Jira offers now (direct only).
+     */
+    function routesFor(issue) {
+        const match = workflowOf(issue);
+        if (!match.workflow) {
+            const live = state.live.get(issue.key);
+            if (!live || live.status !== 'ready') return null;
+            return live.options.map((o) => ({ to: { id: o.toStatusId, name: o.toStatus, category: o.toCategory }, steps: [{ to: o.toStatusId, name: o.name }], label: o.name }));
+        }
+        const transitions = match.workflow.transitions;
+        const direct = transitions
+            .filter((t) => t.from === issue.statusId && t.to !== issue.statusId)
+            .map((t) => ({ to: statusOf(t.to), steps: [{ to: t.to, name: t.name }], label: t.name }));
+        const reached = new Set([issue.statusId, ...direct.map((d) => d.to.id)]);
+        const multi = [];
+        let frontier = direct.map((d) => ({ at: d.to.id, steps: d.steps }));
+        for (let depth = 2; depth <= MAX_STEPS && frontier.length; depth++) {
+            const next = [];
+            frontier.forEach((path) => {
+                transitions.filter((t) => t.from === path.at && !reached.has(t.to)).forEach((t) => {
+                    reached.add(t.to);
+                    const steps = path.steps.concat([{ to: t.to, name: t.name }]);
+                    multi.push({ to: statusOf(t.to), steps, label: t.name });
+                    next.push({ at: t.to, steps });
+                });
+            });
+            frontier = next;
+        }
+        return direct.concat(multi);
+    }
+
+    async function loadLive(issue) {
+        if (workflowOf(issue).workflow || state.live.has(issue.key)) return;
+        state.live.set(issue.key, { status: 'loading' });
+        try {
+            const options = await request(config.transitionsUrl + '?key=' + encodeURIComponent(issue.key));
+            state.live.set(issue.key, { status: 'ready', options: options || [] });
+        } catch (error) {
+            state.live.set(issue.key, { status: 'error', error: error?.message });
+        }
+        if (state.selected === issue.key) renderDetail();
+        renderBulk();
+    }
+
+    function routeLabel(route) {
+        return route.steps.length === 1
+            ? `${route.label} → ${route.to.name}`
+            : `${route.to.name} (${fmt(text['Move.Steps'], route.steps.length)})`;
+    }
+
+    function routeOptions(routes) {
+        const direct = routes.filter((r) => r.steps.length === 1);
+        const multi = routes.filter((r) => r.steps.length > 1);
+        const option = (r, i) => `<option value="${i}">${esc(routeLabel(r))}</option>`;
+        return `<option value="">${esc(text['Move.Pick'])}</option>`
+            + (direct.length ? `<optgroup label="${esc(text['Move.Direct'])}">${direct.map((r) => option(r, routes.indexOf(r))).join('')}</optgroup>` : '')
+            + (multi.length ? `<optgroup label="${esc(text['Move.Multi'])}">${multi.map((r) => option(r, routes.indexOf(r))).join('')}</optgroup>` : '');
+    }
+
+    function moveBlock(issue) {
+        const routes = routesFor(issue);
+        if (routes === null) {
+            loadLive(issue);
+            const live = state.live.get(issue.key);
+            return `<p class="wf-muted wf-move-note">${esc(live?.status === 'error' ? (live.error || text['Move.Failed']) : text['Move.LoadingSteps'])}</p>`;
+        }
+        if (!routes.length) return `<p class="wf-muted wf-move-note">${esc(text['Move.NoSteps'])}</p>`;
+        return '<div class="wf-move">'
+            + `<label class="wf-label" for="wf-move-select">${esc(text['Move.Label'])}</label>`
+            + '<div class="wf-move-row">'
+            + `<select class="form-select form-select-sm" id="wf-move-select" data-wf-move-select>${routeOptions(routes)}</select>`
+            + `<button type="button" class="btn btn-primary btn-sm" data-wf-move-go disabled>${icon('workflow')}${esc(text['Move.Button'])}</button>`
+            + '</div></div>';
+    }
+
+    // ------------------------------------------------------------------ several at once
+
+    function checkedIssues() {
+        const issues = issuesOf(state.active);
+        return Array.from(state.checked).map((key) => issues.find((x) => x.key === key)).filter(Boolean);
+    }
+
+    // Several issues move together only from one status of one workflow: their steps are the same.
+    function canCheck(issue) {
+        const first = checkedIssues()[0];
+        if (!first) return true;
+        const a = workflowOf(first).workflow?.name || 'live:' + first.key;
+        const b = workflowOf(issue).workflow?.name || 'live:' + issue.key;
+        return first.statusId === issue.statusId && a === b;
+    }
+
+    function renderBulk() {
+        const issues = checkedIssues();
+        if (issues.length !== state.checked.size) {
+            state.checked = new Set(issues.map((x) => x.key));
+        }
+        els.bulk.hidden = !issues.length;
+        if (!issues.length) {
+            els.bulk.innerHTML = '';
+            return;
+        }
+        const routes = routesFor(issues[0]);
+        if (routes === null) loadLive(issues[0]);
+        els.bulk.innerHTML = `<span class="wf-bulk-count">${esc(fmt(text['Move.Selected'], number(issues.length), issues[0].status))}</span>`
+            + (routes && routes.length
+                ? `<label class="visually-hidden" for="wf-bulk-select">${esc(text['Move.Label'])}</label><select class="form-select form-select-sm" id="wf-bulk-select" data-wf-bulk-select>${routeOptions(routes)}</select>`
+                  + `<button type="button" class="btn btn-primary btn-sm" data-wf-bulk-go disabled>${icon('workflow')}${esc(text['Move.Button'])}</button>`
+                : `<span class="wf-muted">${esc(routes ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
+            + `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`;
+    }
+
+    function toggleCheck(key, on) {
+        if (on) state.checked.add(key);
+        else state.checked.delete(key);
+        renderBulk();
+        renderList();
+        renderBoard();
+        (kanbanOn() ? els.board : els.list).querySelector(`[data-wf-check="${CSS.escape(key)}"]`)?.focus();
+    }
+
+    // ------------------------------------------------------------------ right-click menu
+
+    function closeMenu() {
+        if (els.menu.hidden) return;
+        els.menu.hidden = true;
+        els.menu.innerHTML = '';
+        menuReturn?.focus();
+        menuReturn = null;
+    }
+
+    let menuReturn = null;
+
+    function openMenu(issue, x, y, origin) {
+        // A ticked row moves every ticked issue; another row moves only itself.
+        const issues = state.checked.has(issue.key) && state.checked.size > 1 ? checkedIssues() : [issue];
+        const routes = routesFor(issue);
+        if (routes === null) loadLive(issue);
+        const items = [];
+        if (routes === null) items.push(`<p class="wf-menu-note">${esc(text['Move.LoadingSteps'])}</p>`);
+        else if (!routes.length) items.push(`<p class="wf-menu-note">${esc(text['Move.NoSteps'])}</p>`);
+        else {
+            const direct = routes.filter((r) => r.steps.length === 1);
+            const multi = routes.filter((r) => r.steps.length > 1);
+            const item = (r) => `<button type="button" role="menuitem" data-wf-menu-route="${routes.indexOf(r)}">${icon('chevron-right', 14)}<span>${esc(routeLabel(r))}</span></button>`;
+            if (direct.length) items.push(`<p class="wf-menu-head">${esc(text['Move.Direct'])}</p>`, ...direct.map(item));
+            if (multi.length) items.push(`<p class="wf-menu-head">${esc(text['Move.Multi'])}</p>`, ...multi.map(item));
+        }
+        items.push('<hr>',
+            `<button type="button" role="menuitem" data-wf-menu-open>${icon('external-link', 14)}<span>${esc(text.OpenInJira)}</span></button>`,
+            `<button type="button" role="menuitem" data-wf-menu-copy>${icon('copy', 14)}<span>${esc(text.CopyKey)}</span></button>`);
+        els.menu.innerHTML = items.join('');
+        els.menu.setAttribute('aria-label', fmt(text['Move.Menu'], issue.key));
+        els.menu.hidden = false;
+        menuReturn = origin || null;
+        const box = els.menu.getBoundingClientRect();
+        els.menu.style.left = Math.max(8, Math.min(x, window.innerWidth - box.width - 8)) + 'px';
+        els.menu.style.top = Math.max(8, Math.min(y, window.innerHeight - box.height - 8)) + 'px';
+        els.menu.querySelector('[role="menuitem"]')?.focus();
+        els.menu.onclick = async (event) => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            if (button.hasAttribute('data-wf-menu-route')) {
+                const route = routes[Number(button.dataset.wfMenuRoute)];
+                closeMenu();
+                startMove(issues, route);
+            } else if (button.hasAttribute('data-wf-menu-open')) {
+                closeMenu();
+                window.open(J.browseUrl(config.browseBase, issue.key), '_blank', 'noopener');
+            } else if (button.hasAttribute('data-wf-menu-copy')) {
+                closeMenu();
+                if (await copyText(issue.key)) notify(fmt(text.Copied, issue.key), 'success');
+            }
+        };
+    }
+
+    els.menu.addEventListener('keydown', (event) => {
+        const items = Array.from(els.menu.querySelectorAll('[role="menuitem"]'));
+        const at = items.indexOf(document.activeElement);
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeMenu();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+        } else if (event.key === 'Tab') {
+            closeMenu();
+        }
+    });
+    document.addEventListener('mousedown', (event) => {
+        if (!els.menu.hidden && !els.menu.contains(event.target)) closeMenu();
+    });
+    window.addEventListener('blur', closeMenu);
+    window.addEventListener('resize', closeMenu);
+
+    // ------------------------------------------------------------------ confirm and write
+
+    let move = null;   // { issues, route, checks, phase: 'checking'|'ready'|'running'|'done', results }
+
+    function startMove(issues, route) {
+        if (!issues.length || !route) return;
+        move = { issues, route, checks: null, phase: 'checking', results: null, resolution: '' };
+        renderMove();
+        window.bootstrap?.Modal.getOrCreateInstance(els.modal).show();
+        request(config.checkUrl, payload()).then((checks) => {
+            if (!move) return;
+            move.checks = new Map((checks || []).map((c) => [c.key, c]));
+            move.phase = 'ready';
+            renderMove();
+        }).catch((error) => {
+            if (!move) return;
+            move.checks = new Map(move.issues.map((i) => [i.key, { key: i.key, ok: false, message: error?.message || text['Move.CheckFailed'] }]));
+            move.phase = 'ready';
+            renderMove();
+        });
+    }
+
+    function payload(onlyOk) {
+        const issues = onlyOk ? move.issues.filter((i) => move.checks?.get(i.key)?.ok) : move.issues;
+        return {
+            items: issues.map((i) => ({ key: i.key, from: i.statusId, steps: move.route.steps })),
+            resolutionId: move.resolution || null
+        };
+    }
+
+    function needsResolution() {
+        if (!move?.checks) return { show: false, required: false };
+        const checks = Array.from(move.checks.values()).filter((c) => c.ok);
+        const required = checks.some((c) => c.needsResolution);
+        // Later steps of a longer path are checked only when taken: offer a resolution when one ends in "done".
+        const laterDone = move.route.steps.slice(1).some((s) => statusOf(s.to).category === 'done');
+        return { show: required || laterDone || checks.some((c) => c.offersResolution), required };
+    }
+
+    function renderMove() {
+        if (!move) return;
+        const route = move.route;
+        const path = [move.issues[0].status].concat(route.steps.map((s) => statusOf(s.to).name || s.to));
+        const tone = (category) => ({ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[category] || 'is-neutral');
+        const pill = (name, category) => `<span class="tbx-pill ${tone(category)}">${esc(name)}</span>`;
+        let html = `<p>${esc(route.steps.length > 1 ? fmt(text['Move.IntroMulti'], number(move.issues.length), number(route.steps.length)) : fmt(text['Move.Intro'], number(move.issues.length)))}</p>`;
+        if (route.steps.length > 1) {
+            html += `<p class="wf-label">${esc(text['Move.Path'])}</p><ol class="wf-move-path">`
+                + path.map((name, i) => `<li>${pill(name, i === 0 ? move.issues[0].statusCategory : statusOf(route.steps[i - 1].to).category)}${i > 0 ? `<span class="wf-muted">${esc(route.steps[i - 1].name || '')}</span>` : ''}</li>`).join('')
+                + '</ol>';
+        }
+        html += '<ul class="wf-move-issues">' + move.issues.map((issue) => {
+            const check = move.checks?.get(issue.key);
+            const result = move.results?.find((r) => r.key === issue.key);
+            let note = '';
+            if (result) {
+                note = result.ok
+                    ? `<span class="wf-move-ok">${icon('check', 14)}${esc(text['Move.ResultOk'])}</span>`
+                    : `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc((result.stepsDone ? fmt(text['Move.ResultSteps'], result.stepsDone, result.stepsTotal) + ' ' : '') + (result.message || text['Move.Failed']))}</span>`;
+            } else if (move.phase === 'checking' || !check) {
+                note = `<span class="wf-muted">${esc(text['Move.Checking'])}</span>`;
+            } else if (!check.ok) {
+                note = `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc(check.message || text['Move.CheckFailed'])}</span>`;
+            }
+            return `<li><span class="wf-key">${esc(issue.key)}</span><span class="wf-move-summary">${esc(issue.summary)}</span>`
+                + `<span class="wf-move-change">${pill(issue.status, issue.statusCategory)}${icon('chevron-right', 14)}${pill(route.to.name, route.to.category)}</span>${note}</li>`;
+        }).join('') + '</ul>';
+
+        const resolution = needsResolution();
+        if (resolution.show && move.phase !== 'done') {
+            const resolutions = catalog.items(catalog.state, 'resolutions');
+            html += '<div class="tbx-field wf-move-resolution">'
+                + `<label class="tbx-field-label" for="wf-move-resolution">${esc(text['Move.Resolution'])}</label>`
+                + `<select class="form-select" id="wf-move-resolution" data-wf-move-resolution${move.phase === 'running' ? ' disabled' : ''}>`
+                + `<option value="">${esc(resolution.required ? text['Move.ResolutionNeeded'] : text['Move.ResolutionOptional'])}</option>`
+                + resolutions.map((r) => `<option value="${esc(r.id)}"${r.id === move.resolution ? ' selected' : ''}>${esc(r.name)}</option>`).join('')
+                + '</select></div>';
+        }
+        if (move.phase === 'done') {
+            const ok = move.results.filter((r) => r.ok).length;
+            html += `<p class="wf-move-summary-line" role="status">${esc(ok === move.results.length ? text['Move.Done'] : fmt(text['Move.Partial'], number(ok), number(move.results.length)))}</p>`;
+        }
+        els.moveBody.innerHTML = html;
+
+        const okCount = move.checks ? Array.from(move.checks.values()).filter((c) => c.ok).length : 0;
+        if (move.phase === 'done') {
+            els.moveOk.textContent = text['Move.Close'];
+            els.moveOk.disabled = false;
+        } else {
+            els.moveOk.textContent = move.phase === 'running' ? text['Move.Running']
+                : okCount === 1 && move.issues.length === 1 ? text['Move.ConfirmOne'] : fmt(text['Move.Confirm'], number(okCount));
+            els.moveOk.disabled = move.phase !== 'ready' || !okCount || (resolution.required && !move.resolution);
+        }
+        if (move.phase === 'ready' && !okCount) {
+            els.moveBody.insertAdjacentHTML('beforeend', `<p class="wf-move-bad">${esc(text['Move.NoneOk'])}</p>`);
+        }
+        focusMove();
+    }
+
+    // Keys stay in the dialog (Esc closes it, Enter confirms): focus the next useful control.
+    function focusMove() {
+        if (!move || !els.modal.classList.contains('show')) return;
+        const active = document.activeElement;
+        if (els.modal.contains(active) && active !== els.modal && !(active === els.moveOk && els.moveOk.disabled)) return;
+        const target = els.moveBody.querySelector('[data-wf-move-resolution]:not(:disabled)')
+            || (!els.moveOk.disabled ? els.moveOk : els.modal.querySelector('[data-wf-move-cancel]'));
+        target?.focus();
+    }
+
+    els.modal.addEventListener('shown.bs.modal', focusMove);
+
+    els.moveBody.addEventListener('change', (event) => {
+        if (event.target.matches('[data-wf-move-resolution]') && move) {
+            move.resolution = event.target.value;
+            renderMove();
+        }
+    });
+
+    els.moveForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!move) return;
+        if (move.phase === 'done') {
+            window.bootstrap?.Modal.getInstance(els.modal)?.hide();
+            return;
+        }
+        if (els.moveOk.disabled) return;
+        move.phase = 'running';
+        renderMove();
+        try {
+            move.results = await request(config.transitionUrl, payload(true));
+        } catch (error) {
+            move.results = payload(true).items.map((i) => ({ key: i.key, ok: false, message: error?.message || text['Move.Failed'] }));
+        }
+        // Issues not sent (the check refused them) keep their check message.
+        move.issues.filter((i) => !move.results.some((r) => r.key === i.key)).forEach((i) => {
+            move.results.push({ key: i.key, ok: false, message: move.checks?.get(i.key)?.message || text['Move.CheckFailed'] });
+        });
+        move.phase = 'done';
+        applyResults(move.results);
+        renderMove();
+        els.moveOk.focus();
+    });
+
+    els.modal.addEventListener('hidden.bs.modal', () => {
+        move = null;
+        els.moveBody.innerHTML = '';
+    });
+
+    // The rows as Jira has them now replace the old ones in every tab read; counts are read again.
+    function applyResults(results) {
+        const fresh = new Map(results.filter((r) => r.issue).map((r) => [r.key, r.issue]));
+        if (!fresh.size) return;
+        state.data.forEach((entry) => {
+            if (entry.status !== 'ready') return;
+            entry.issues = entry.issues.map((issue) => fresh.get(issue.key) || issue);
+        });
+        fresh.forEach((issue, key) => {
+            state.live.delete(key);
+        });
+        state.checked.clear();
+        const active = state.active && state.data.get(state.active.id);
+        state.counts.clear();
+        state.countToken++;
+        if (active?.status === 'ready') state.counts.set(state.active.id, active.total);
+        render();
+        countOthers();
+    }
+
+    // ------------------------------------------------------------------ Kanban
+
+    // The board needs one set of columns: only a workflow tab has one.
+    function kanbanOn() {
+        return state.prefs.view === 'kanban' && state.active?.kind === 'workflow';
+    }
+
+    function renderView() {
+        const kanban = kanbanOn();
+        const canKanban = state.active?.kind === 'workflow';
+        els.views.forEach((button) => {
+            const view = button.dataset.wfView;
+            button.setAttribute('aria-pressed', String(view === (kanban ? 'kanban' : 'list')));
+            if (view === 'kanban') {
+                button.disabled = !canKanban && state.tabs.length > 0;
+                button.title = button.disabled ? text['Kanban.OnlyWorkflow'] : '';
+            }
+        });
+        els.body.hidden = kanban;
+        els.board.hidden = !kanban;
+        root.classList.toggle('is-kanban', kanban);
+    }
+
+    function perPage() {
+        return window.matchMedia('(max-width: 899.98px)').matches ? 1 : 3;
+    }
+
+    // First column shown: kept per tab; the first time, the pinned column sits in the middle.
+    function boardStart(tab, total) {
+        const per = perPage();
+        let start = state.boardStart.get(tab.id);
+        if (start === undefined) {
+            const pinned = state.prefs.pinnedColumns[tab.workflow.name];
+            const at = pinned ? tab.workflow.statuses.indexOf(pinned) : -1;
+            start = at >= 0 ? at - Math.floor(per / 2) : 0;
+        }
+        start = Math.max(0, Math.min(start, Math.max(0, total - per)));
+        state.boardStart.set(tab.id, start);
+        return start;
+    }
+
+    function cardHtml(issue) {
+        const checked = state.checked.has(issue.key);
+        const blocked = !checked && !canCheck(issue);
+        const selected = issue.key === state.selected;
+        return `<article class="wf-card${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="listitem" tabindex="0" draggable="true" data-wf-card="${esc(issue.key)}"`
+            + ` aria-label="${esc(fmt(text['Kanban.Card'], issue.key, issue.summary))}">`
+            + '<div class="wf-card-top">'
+            + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
+            + `<span class="wf-key">${esc(issue.key)}</span>`
+            + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
+            + `<span class="tbx-pill ${priorityTone(issue.priority)} wf-priority">${esc(issue.priority || '–')}</span>`
+            + '</div>'
+            + `<div class="wf-card-title">${esc(issue.summary)}</div>`
+            + '<div class="wf-row-meta">'
+            + `<span>${esc(issue.issueType)}</span><span>${esc(hours(issue))}</span>`
+            + `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`
+            + `<span class="wf-assignee">${icon('user', 12)}${esc(issue.assignee || text.Unassigned)}</span>`
+            + '</div></article>';
+    }
+
+    function renderBoard() {
+        if (!kanbanOn()) {
+            els.board.innerHTML = '';
+            return;
+        }
+        const tab = state.active;
+        const entry = state.data.get(tab.id);
+        if (!scopeCondition() || !entry || entry.status !== 'ready') {
+            // The list shows why (choose a scope, loading, error): reuse it.
+            els.board.innerHTML = `<div class="tbx-panel wf-board-state">${els.list.innerHTML}</div>`;
+            return;
+        }
+        const statuses = tab.workflow.statuses.map(statusOf);
+        const issues = visibleIssues();
+        const per = perPage();
+        const start = boardStart(tab, statuses.length);
+        const shown = statuses.slice(start, start + per);
+        const pinned = state.prefs.pinnedColumns[tab.workflow.name];
+        const nav = `<div class="wf-board-nav">`
+            + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-cols="-1" aria-label="${esc(text['Kanban.Prev'])}" title="${esc(text['Kanban.Prev'])}"${start === 0 ? ' disabled' : ''}>${icon('chevron-left', 16)}</button>`
+            + `<span class="wf-muted" aria-live="polite">${esc(fmt(text['Kanban.Columns'], number(start + 1), number(start + shown.length), number(statuses.length)))}</span>`
+            + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-cols="1" aria-label="${esc(text['Kanban.Next'])}" title="${esc(text['Kanban.Next'])}"${start + per >= statuses.length ? ' disabled' : ''}>${icon('chevron-right', 16)}</button>`
+            + '</div>';
+        const columns = shown.map((status) => {
+            const cards = issues.filter((x) => x.statusId === status.id);
+            const isPinned = pinned === status.id;
+            const tone = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[status.category] || 'is-neutral';
+            return `<section class="wf-col${isPinned ? ' is-pinned' : ''}" data-wf-col="${esc(status.id)}" aria-label="${esc(status.name)}">`
+                + '<header class="wf-col-head">'
+                + `<span class="tbx-pill ${tone}">${esc(status.name)}</span><span class="tbx-chip-count">${number(cards.length)}</span>`
+                + `<button type="button" class="wf-tab-pin wf-col-pin" data-wf-col-pin="${esc(status.id)}" aria-pressed="${isPinned}" aria-label="${esc((isPinned ? text['Kanban.Unpin'] : text['Kanban.Pin']) + ': ' + status.name)}" title="${esc(isPinned ? text['Kanban.Unpin'] : text['Kanban.Pin'])}">${icon('pin', 14)}</button>`
+                + '</header>'
+                + '<div class="wf-col-body" role="list">'
+                + (cards.length ? cards.map(cardHtml).join('') : `<p class="wf-muted wf-col-empty">${esc(text['Kanban.Empty'])}</p>`)
+                + '</div></section>';
+        }).join('');
+        els.board.innerHTML = nav + `<div class="wf-cols" style="--wf-cols:${shown.length}">${columns}</div>`;
+    }
+
+    function moveColumns(delta) {
+        const tab = state.active;
+        if (!tab || tab.kind !== 'workflow') return;
+        state.boardStart.set(tab.id, (state.boardStart.get(tab.id) || 0) + delta * perPage());
+        renderBoard();
+    }
+
+    // ------------------------------------------------------------------ Kanban: sliding detail
+
+    let drawerSilent = false;
+
+    function drawerApi() {
+        return els.drawer && window.bootstrap?.Offcanvas ? window.bootstrap.Offcanvas.getOrCreateInstance(els.drawer) : null;
+    }
+
+    function syncDrawer(issue) {
+        const api = drawerApi();
+        const open = Boolean(issue) && kanbanOn() && !state.drawerCollapsed;
+        els.drawerReopen.hidden = !(issue && kanbanOn() && state.drawerCollapsed);
+        if (issue) {
+            els.drawerTitle.textContent = issue.key;
+            els.drawerReopen.innerHTML = `${icon('chevron-left', 14)}<span>${esc(fmt(text['Drawer.Reopen'], issue.key))}</span>`;
+        }
+        if (!api) return;
+        const shown = els.drawer.classList.contains('show') || els.drawer.classList.contains('showing');
+        if (open && !shown) api.show();
+        if (!open && shown) {
+            drawerSilent = true;
+            api.hide();
+        }
+    }
+
+    els.drawer?.addEventListener('hidden.bs.offcanvas', () => {
+        // Esc or the close button: the card is no longer picked. "Slide away" keeps it.
+        if (drawerSilent) {
+            drawerSilent = false;
+            return;
+        }
+        if (!state.drawerCollapsed && kanbanOn() && state.selected) {
+            const key = state.selected;
+            state.selected = null;
+            renderBoard();
+            renderDetail();
+            els.board.querySelector(`[data-wf-card="${CSS.escape(key)}"]`)?.focus();
+        }
+    });
+
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('[data-wf-drawer-hide]')) {
+            state.drawerCollapsed = true;
+            renderDetail();
+            els.drawerReopen.focus();
+        } else if (event.target.closest('[data-wf-drawer-close]')) {
+            drawerApi()?.hide();
+        } else if (event.target.closest('[data-wf-drawer-reopen]')) {
+            state.drawerCollapsed = false;
+            renderDetail();
+        }
+    });
+
+    // ------------------------------------------------------------------ Kanban: events
+
+    els.views.forEach((button) => button.addEventListener('click', () => {
+        if (button.disabled) return;
+        state.prefs.view = button.dataset.wfView;
+        savePrefs();
+        state.selected = null;
+        state.drawerCollapsed = false;
+        render();
+    }));
+
+    els.board.addEventListener('click', (event) => {
+        const nav = event.target.closest('[data-wf-cols]');
+        if (nav) {
+            moveColumns(Number(nav.dataset.wfCols));
+            return;
+        }
+        const pin = event.target.closest('[data-wf-col-pin]');
+        if (pin) {
+            const name = state.active.workflow.name;
+            state.prefs.pinnedColumns[name] = state.prefs.pinnedColumns[name] === pin.dataset.wfColPin ? undefined : pin.dataset.wfColPin;
+            if (!state.prefs.pinnedColumns[name]) delete state.prefs.pinnedColumns[name];
+            savePrefs();
+            renderBoard();
+            return;
+        }
+        if (event.target.closest('[data-wf-retry]')) {
+            if (state.active) loadTab(state.active, true).then(countOthers);
+            return;
+        }
+        if (event.target.closest('[data-wf-sync-now]')) {
+            syncWorkflows();
+            return;
+        }
+        const box = event.target.closest('[data-wf-check]');
+        if (box) {
+            toggleCheck(box.dataset.wfCheck, box.checked);
+            return;
+        }
+        const card = event.target.closest('[data-wf-card]');
+        if (card) select(card.dataset.wfCard);
+    });
+
+    els.board.addEventListener('keydown', (event) => {
+        const card = event.target.closest('[data-wf-card]');
+        if (!card || event.target.matches('[data-wf-check]')) return;
+        const issue = issuesOf(state.active).find((x) => x.key === card.dataset.wfCard);
+        if (!issue) return;
+        if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+            event.preventDefault();
+            const box = card.getBoundingClientRect();
+            openMenu(issue, box.left + 24, box.bottom - 4, card);
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            select(issue.key, true);
+        }
+    });
+
+    els.board.addEventListener('contextmenu', (event) => {
+        const card = event.target.closest('[data-wf-card]');
+        const issue = card && issuesOf(state.active).find((x) => x.key === card.dataset.wfCard);
+        if (!issue) return;
+        event.preventDefault();
+        openMenu(issue, event.clientX, event.clientY, card);
+    });
+
+    // Drag a card (or the ticked cards of its column) onto another column. Columns the workflow
+    // reaches from that status light up; the others are dimmed and refuse the drop. The change
+    // still asks first, through the same dialog as everywhere else.
+    let drag = null;
+
+    els.board.addEventListener('dragstart', (event) => {
+        const card = event.target.closest('[data-wf-card]');
+        const issue = card && issuesOf(state.active).find((x) => x.key === card.dataset.wfCard);
+        const routes = issue ? routesFor(issue) : null;
+        if (!issue || !routes) {
+            event.preventDefault();
+            return;
+        }
+        const issues = state.checked.has(issue.key) && state.checked.size > 1 ? checkedIssues() : [issue];
+        drag = { issue, issues, routes };
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', issue.key);
+        card.classList.add('is-dragging');
+        els.board.querySelectorAll('[data-wf-col]').forEach((col) => {
+            const id = col.dataset.wfCol;
+            if (id === issue.statusId) return;
+            col.classList.add(routes.some((r) => r.to.id === id) ? 'is-allowed' : 'is-blocked');
+        });
+    });
+
+    els.board.addEventListener('dragover', (event) => {
+        if (!drag) return;
+        const col = event.target.closest('[data-wf-col]');
+        drag.over = col ? col.dataset.wfCol : null;
+        els.board.querySelectorAll('.wf-col.is-over').forEach((c) => { if (c !== col) c.classList.remove('is-over'); });
+        // Only a reachable column takes the drop; over a dimmed one the browser shows "no drop".
+        if (!col || !col.classList.contains('is-allowed')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        col.classList.add('is-over');
+    });
+
+    // Leaving the board forgets the column ("dragleave" also fires when the drop is refused).
+    document.addEventListener('dragover', (event) => {
+        if (drag && !els.board.contains(event.target)) drag.over = null;
+    });
+
+    els.board.addEventListener('drop', (event) => {
+        const col = drag && event.target.closest('[data-wf-col]');
+        if (!col) return;
+        event.preventDefault();
+        const current = drag;
+        endDrag();
+        const id = col.dataset.wfCol;
+        if (id === current.issue.statusId) return;
+        // Routes come shortest first: the first one to that status is a direct step when there is one.
+        const route = current.routes.find((r) => r.to.id === id);
+        if (!route) {
+            notify(fmt(text['Kanban.Refused'], current.issue.key, statusOf(id).name, current.issue.status), 'warning');
+            return;
+        }
+        startMove(current.issues, route);
+    });
+
+    function endDrag() {
+        drag = null;
+        els.board.querySelectorAll('.is-allowed, .is-blocked, .is-over, .is-dragging').forEach((el) => el.classList.remove('is-allowed', 'is-blocked', 'is-over', 'is-dragging'));
+    }
+
+    // A drop on a dimmed column never fires "drop": say why when the drag ends there.
+    els.board.addEventListener('dragend', () => {
+        const current = drag;
+        endDrag();
+        if (!current?.over || current.over === current.issue.statusId) return;
+        if (!current.routes.some((r) => r.to.id === current.over)) {
+            notify(fmt(text['Kanban.Refused'], current.issue.key, statusOf(current.over).name, current.issue.status), 'warning');
+        }
+    });
+
+    // A phone turned sideways (or a window made wider) shows another number of columns.
+    window.addEventListener('resize', () => {
+        if (kanbanOn()) renderBoard();
+    });
+
+    // ------------------------------------------------------------------ layout: the two columns scroll on their own
+
+    function fitHeight() {
+        if (window.matchMedia('(max-width: 899.98px)').matches) {
+            els.body.style.height = '';
+            return;
+        }
+        const top = els.body.getBoundingClientRect().top;
+        const line = root.querySelector('[data-shortcuts-line]');
+        const below = line ? line.getBoundingClientRect().height + 24 : 24;
+        els.body.style.height = Math.max(360, window.innerHeight - top - below) + 'px';
+        if (!els.board.hidden) {
+            const boardTop = els.board.getBoundingClientRect().top;
+            els.board.style.height = Math.max(360, window.innerHeight - boardTop - below) + 'px';
+        }
+    }
+
+    window.addEventListener('resize', fitHeight);
+
+    // ------------------------------------------------------------------ scope controls
+
+    function renderScope() {
+        const scope = state.prefs.scope;
+        els.scopeKind.value = scope.kind;
+        els.scopeProjects.hidden = scope.kind !== 'projects';
+        els.scopeFilter.hidden = scope.kind !== 'filter';
+        els.scopeJql.hidden = scope.kind !== 'jql';
+        els.jql.value = scope.jql || '';
+
+        const projects = catalog.items(catalog.state, 'projects').map((p) => ({ text: p.key + ' · ' + p.name, value: p.key }));
+        scope.projects.filter((key) => !projects.some((p) => p.value === key)).forEach((key) => projects.push({ text: key, value: key }));
+        if ($?.fn?.kendoMultiSelect) {
+            projectsBox = $(els.projects).data('kendoMultiSelect') || $(els.projects).kendoMultiSelect({
+                dataTextField: 'text',
+                dataValueField: 'value',
+                filter: 'contains',
+                autoClose: false,
+                change: () => applyScope(Object.assign({}, state.prefs.scope, { projects: projectsBox.value() }))
+            }).data('kendoMultiSelect');
+            projectsBox.setDataSource(new window.kendo.data.DataSource({ data: projects }));
+            projectsBox.value(scope.projects);
+        } else {
+            els.projects.innerHTML = projects.map((p) => `<option value="${esc(p.value)}"${scope.projects.includes(p.value) ? ' selected' : ''}>${esc(p.text)}</option>`).join('');
+        }
+
+        const filters = catalog.items(catalog.state, 'filters');
+        els.filter.innerHTML = `<option value="">${esc(text['Scope.NeedFilter'])}</option>`
+            + filters.map((f) => `<option value="${esc(f.id)}"${f.id === scope.filterId ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+    }
+
+    function applyScope(scope) {
+        state.prefs.scope = Object.assign({ kind: 'mine', projects: [], filterId: '', jql: '' }, scope);
+        savePrefs();
+        resetData();
+        renderScope();
+        if (state.active) openTab(state.active);
+        else render();
+    }
+
+    els.scopeKind.addEventListener('change', () => applyScope(Object.assign({}, state.prefs.scope, { kind: els.scopeKind.value })));
+    els.filter.addEventListener('change', () => applyScope(Object.assign({}, state.prefs.scope, { filterId: els.filter.value })));
+    els.projects.addEventListener('change', () => {
+        if (!projectsBox) applyScope(Object.assign({}, state.prefs.scope, { projects: Array.from(els.projects.selectedOptions).map((o) => o.value) }));
+    });
+    els.jqlApply.addEventListener('click', () => applyScope(Object.assign({}, state.prefs.scope, { jql: els.jql.value.trim() })));
+    els.jql.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            els.jqlApply.click();
+        }
+    });
+
+    // ------------------------------------------------------------------ events
+
+    els.search.addEventListener('input', () => {
+        state.query = els.search.value;
+        renderCounter();
+        renderList();
+    });
+
+    els.refresh.addEventListener('click', () => {
+        if (!state.active) return;
+        state.details.clear();
+        state.counts.clear();
+        state.countToken++;
+        loadTab(state.active, true).then(countOthers);
+    });
+
+    async function syncWorkflows() {
+        els.sync.disabled = true;
+        notify(text.Syncing, 'info');
+        try {
+            const synced = await catalog.sync(['workflows']);
+            if (synced.catalogs?.workflows?.error) throw new Error(synced.catalogs.workflows.error);
+            notify(text.SyncDone, 'success');
+            // The toolbox:jira-catalog event of the sync rebuilds the tabs.
+        } catch (error) {
+            notify(error?.message || text.SyncFailed, 'error');
+        } finally {
+            els.sync.disabled = false;
+        }
+    }
+
+    els.sync.addEventListener('click', syncWorkflows);
+
+    els.tabs.addEventListener('click', (event) => {
+        const pin = event.target.closest('[data-wf-pin]');
+        if (pin) {
+            state.prefs.pinnedTab = state.prefs.pinnedTab === pin.dataset.wfPin ? null : pin.dataset.wfPin;
+            savePrefs();
+            renderTabs();
+            return;
+        }
+        const button = event.target.closest('[data-wf-tab]');
+        if (button) openTab(state.tabs.find((t) => t.id === button.dataset.wfTab));
+    });
+
+    els.tabs.addEventListener('keydown', (event) => {
+        const button = event.target.closest('[data-wf-tab]');
+        if (!button || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const at = state.tabs.findIndex((t) => t.id === button.dataset.wfTab);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? state.tabs.length - 1
+            : (at + (event.key === 'ArrowRight' ? 1 : -1) + state.tabs.length) % state.tabs.length;
+        openTab(state.tabs[next], true);
+    });
+
+    els.chips.addEventListener('click', (event) => {
+        const chip = event.target.closest('[data-wf-chip]');
+        if (!chip) return;
+        const id = chip.dataset.wfChip;
+        if (state.chips.has(id)) state.chips.delete(id);
+        else state.chips.add(id);
+        renderChips();
+        renderCounter();
+        renderList();
+    });
+
+    els.list.addEventListener('click', (event) => {
+        if (event.target.closest('[data-wf-retry]')) {
+            if (state.active) loadTab(state.active, true).then(countOthers);
+            return;
+        }
+        if (event.target.closest('[data-wf-sync-now]')) {
+            syncWorkflows();
+            return;
+        }
+        const box = event.target.closest('[data-wf-check]');
+        if (box) {
+            toggleCheck(box.dataset.wfCheck, box.checked);
+            return;
+        }
+        const row = event.target.closest('[data-wf-key]');
+        if (row) select(row.dataset.wfKey);
+    });
+
+    els.list.addEventListener('contextmenu', (event) => {
+        const row = event.target.closest('[data-wf-key]');
+        const issue = row && issuesOf(state.active).find((x) => x.key === row.dataset.wfKey);
+        if (!issue) return;
+        event.preventDefault();
+        openMenu(issue, event.clientX, event.clientY, row);
+    });
+
+    // Up/Down move through the list (a listbox); Enter opens the issue's detail on a phone.
+    els.list.addEventListener('keydown', (event) => {
+        const row = event.target.closest('[data-wf-key]');
+        if (!row || event.target.matches('[data-wf-check]')) return;
+        if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+            event.preventDefault();
+            const issue = issuesOf(state.active).find((x) => x.key === row.dataset.wfKey);
+            const box = row.getBoundingClientRect();
+            if (issue) openMenu(issue, box.left + 24, box.bottom - 4, row);
+            return;
+        }
+        const rows = Array.from(els.list.querySelectorAll('[data-wf-key]'));
+        const at = rows.indexOf(row);
+        let next = null;
+        if (event.key === 'ArrowDown') next = rows[Math.min(rows.length - 1, at + 1)];
+        else if (event.key === 'ArrowUp') next = rows[Math.max(0, at - 1)];
+        else if (event.key === 'Home') next = rows[0];
+        else if (event.key === 'End') next = rows[rows.length - 1];
+        else if (event.key === 'Enter' || event.key === ' ') next = row;
+        if (!next) return;
+        event.preventDefault();
+        select(next.dataset.wfKey, true);
+    });
+
+    [els.detail, els.drawerBody].forEach((box) => box.addEventListener('change', (event) => {
+        if (event.target.matches('[data-wf-move-select]')) {
+            box.querySelector('[data-wf-move-go]').disabled = event.target.value === '';
+        }
+    }));
+
+    els.bulk.addEventListener('change', (event) => {
+        if (event.target.matches('[data-wf-bulk-select]')) {
+            els.bulk.querySelector('[data-wf-bulk-go]').disabled = event.target.value === '';
+        }
+    });
+
+    els.bulk.addEventListener('click', (event) => {
+        if (event.target.closest('[data-wf-bulk-clear]')) {
+            state.checked.clear();
+            renderBulk();
+            renderList();
+            renderBoard();
+            return;
+        }
+        if (event.target.closest('[data-wf-bulk-go]')) {
+            const issues = checkedIssues();
+            const routes = issues.length ? routesFor(issues[0]) : null;
+            const route = routes?.[Number(els.bulk.querySelector('[data-wf-bulk-select]').value)];
+            if (route) startMove(issues, route);
+        }
+    });
+
+    [els.detail, els.drawerBody].forEach((box) => box.addEventListener('click', async (event) => {
+        if (event.target.closest('[data-wf-move-go]')) {
+            const issue = selectedIssue();
+            const routes = issue ? routesFor(issue) : null;
+            const route = routes?.[Number(box.querySelector('[data-wf-move-select]').value)];
+            if (route) startMove([issue], route);
+            return;
+        }
+        const tab = event.target.closest('[data-wf-detail-tab]');
+        if (tab) {
+            state.detailTab = tab.dataset.wfDetailTab;
+            renderDetail();
+            return;
+        }
+        if (event.target.closest('[data-wf-back]')) {
+            const key = state.selected;
+            state.selected = null;
+            renderList();
+            renderDetail();
+            els.list.querySelector(`[data-wf-key="${CSS.escape(key || '')}"]`)?.focus();
+            return;
+        }
+        if (event.target.closest('[data-wf-retry]') && state.selected) {
+            state.details.delete(state.selected);
+            loadDetail(state.selected);
+            renderDetail();
+            return;
+        }
+        const copy = event.target.closest('[data-wf-copy]');
+        if (copy) {
+            if (await copyText(copy.dataset.wfCopy)) notify(fmt(text.Copied, copy.dataset.wfCopy), 'success');
+        }
+    }));
+
+    // Plain http has no clipboard API: a hidden text box and the copy command do the same.
+    async function copyText(value) {
+        try {
+            await navigator.clipboard.writeText(value);
+            return true;
+        } catch (error) {
+            const box = document.createElement('textarea');
+            box.value = value;
+            box.setAttribute('readonly', '');
+            box.style.position = 'fixed';
+            box.style.opacity = '0';
+            document.body.appendChild(box);
+            box.select();
+            const done = document.execCommand && document.execCommand('copy');
+            box.remove();
+            return Boolean(done);
+        }
+    }
+
+    window.Toolbox?.keys?.add({
+        keys: '/',
+        label: window.Toolbox.keys.label('search'),
+        run: () => { els.search.focus(); els.search.select(); }
+    });
+
+    // A change of catalogs (synced here or on the Catalogs screen in another tab) rebuilds the tabs.
+    let lastWorkflows;
+    function onCatalog(loaded) {
+        const workflows = loaded?.catalogs?.workflows?.syncedAt || null;
+        renderScope();
+        if (workflows !== lastWorkflows) {
+            lastWorkflows = workflows;
+            rebuildTabs();
+        }
+    }
+
+    window.addEventListener('toolbox:jira-catalog', (event) => onCatalog(event.detail));
+    catalog.ensure().then(onCatalog).catch(() => onCatalog(null));
+})(window, document);

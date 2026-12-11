@@ -641,6 +641,220 @@ public sealed class JiraClient : IJiraClient
         return response.IsSuccessStatusCode;
     }
 
+    // ------------------------------------------------------------------ Workflow screen
+
+    private const string WorkFields = "summary,status,issuetype,priority,assignee,reporter,duedate,timetracking,updated,project,parent";
+
+    public async Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, CancellationToken cancellationToken = default)
+    {
+        var issues = new List<JiraWorkIssue>();
+        var warnings = new List<string>();
+        var total = 0;
+        while (issues.Count < maxIssues)
+        {
+            using var doc = JsonDocument.Parse(await PostSearchAsync(jql, issues.Count, Math.Min(PageSize, maxIssues - issues.Count), true, cancellationToken));
+            var root = doc.RootElement;
+            total = root.TryGetProperty("total", out var totalValue) && totalValue.TryGetInt32(out var t) ? t : total;
+            ReadWarnings(root, warnings);
+            if (!root.TryGetProperty("issues", out var page) || page.GetArrayLength() == 0)
+            {
+                break;
+            }
+
+            issues.AddRange(page.EnumerateArray().Select(MapWorkIssue));
+            if (issues.Count >= total)
+            {
+                break;
+            }
+        }
+
+        return new JiraWorkSearchResult { Issues = issues, Total = Math.Max(total, issues.Count), Truncated = total > issues.Count, Warnings = warnings.Distinct().ToList() };
+    }
+
+    public async Task<int> CountIssuesAsync(string jql, CancellationToken cancellationToken = default)
+    {
+        using var doc = JsonDocument.Parse(await PostSearchAsync(jql, 0, 0, false, cancellationToken));
+        return doc.RootElement.TryGetProperty("total", out var total) && total.TryGetInt32(out var n) ? n : 0;
+    }
+
+    public async Task<JiraIssueDetail> GetIssueDetailAsync(string issueKey, CancellationToken cancellationToken = default)
+    {
+        using var doc = JsonDocument.Parse(await GetStringAsync(
+            "/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "?fields=description,comment,created&expand=renderedFields",
+            cancellationToken));
+        var root = doc.RootElement;
+        var fields = root.TryGetProperty("fields", out var f) ? f : default;
+        var rendered = root.TryGetProperty("renderedFields", out var r) && r.ValueKind == JsonValueKind.Object ? r : default;
+
+        var comments = new List<JiraIssueComment>();
+        var commentTotal = 0;
+        if (fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("comment", out var comment) && comment.ValueKind == JsonValueKind.Object
+            && comment.TryGetProperty("comments", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            commentTotal = comment.TryGetProperty("total", out var ct) && ct.TryGetInt32(out var n) ? n : list.GetArrayLength();
+            var renderedList = rendered.ValueKind == JsonValueKind.Object && rendered.TryGetProperty("comment", out var rc) && rc.ValueKind == JsonValueKind.Object
+                && rc.TryGetProperty("comments", out var rcl) && rcl.ValueKind == JsonValueKind.Array
+                ? rcl.EnumerateArray().ToList()
+                : [];
+            var index = 0;
+            foreach (var item in list.EnumerateArray())
+            {
+                var author = item.TryGetProperty("author", out var a) ? ReadString(a, "displayName") ?? ReadString(a, "name") : null;
+                var html = index < renderedList.Count ? ReadString(renderedList[index], "body") : null;
+                comments.Add(new JiraIssueComment
+                {
+                    Author = author ?? string.Empty,
+                    Created = ParseJiraDate(ReadString(item, "created")),
+                    BodyHtml = html ?? System.Net.WebUtility.HtmlEncode(ReadString(item, "body") ?? string.Empty)
+                });
+                index++;
+            }
+        }
+
+        var description = rendered.ValueKind == JsonValueKind.Object ? ReadString(rendered, "description") : null;
+        return new JiraIssueDetail
+        {
+            Key = ReadString(root, "key") ?? issueKey,
+            DescriptionHtml = description
+                ?? System.Net.WebUtility.HtmlEncode(fields.ValueKind == JsonValueKind.Object ? ReadString(fields, "description") ?? string.Empty : string.Empty),
+            Created = fields.ValueKind == JsonValueKind.Object ? ParseJiraDate(ReadString(fields, "created")) : null,
+            Comments = comments,
+            CommentTotal = commentTotal
+        };
+    }
+
+    public async Task<List<JiraTransitionOption>> GetTransitionsAsync(string issueKey, CancellationToken cancellationToken = default)
+    {
+        using var doc = JsonDocument.Parse(await GetStringAsync(
+            "/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "/transitions?expand=transitions.fields", cancellationToken));
+        var options = new List<JiraTransitionOption>();
+        if (!doc.RootElement.TryGetProperty("transitions", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            return options;
+        }
+
+        foreach (var item in list.EnumerateArray())
+        {
+            var to = item.TryGetProperty("to", out var t) ? t : default;
+            var category = to.ValueKind == JsonValueKind.Object && to.TryGetProperty("statusCategory", out var c) ? ReadString(c, "key") : null;
+            var hasResolution = false;
+            var needsResolution = false;
+            var other = new List<string>();
+            if (item.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var field in fields.EnumerateObject())
+                {
+                    var required = field.Value.TryGetProperty("required", out var r) && r.ValueKind == JsonValueKind.True;
+                    var hasDefault = field.Value.TryGetProperty("hasDefaultValue", out var d) && d.ValueKind == JsonValueKind.True;
+                    if (field.Name == "resolution")
+                    {
+                        hasResolution = true;
+                        needsResolution = required;
+                    }
+                    else if (required && !hasDefault)
+                    {
+                        other.Add(ReadString(field.Value, "name") ?? field.Name);
+                    }
+                }
+            }
+
+            options.Add(new JiraTransitionOption(
+                ReadString(item, "id") ?? string.Empty,
+                ReadString(item, "name") ?? string.Empty,
+                ReadString(to, "id") ?? string.Empty,
+                ReadString(to, "name") ?? string.Empty,
+                category ?? string.Empty,
+                hasResolution,
+                needsResolution,
+                other));
+        }
+
+        return options;
+    }
+
+    public async Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default)
+    {
+        var body = new Dictionary<string, object> { ["transition"] = new Dictionary<string, string> { ["id"] = transitionId } };
+        if (!string.IsNullOrEmpty(resolutionId))
+        {
+            body["fields"] = new Dictionary<string, object> { ["resolution"] = new Dictionary<string, string> { ["id"] = resolutionId } };
+        }
+
+        var json = JsonSerializer.Serialize(body);
+        await ReadSuccessAsync(await SendAsync(() =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, Url("/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "/transitions"))
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("X-Atlassian-Token", "no-check");
+            return request;
+        }, cancellationToken));
+    }
+
+    // POST /rest/api/2/search: the query in the body (it can hold hundreds of project keys), and
+    // validateQuery "warn" so a project this account cannot see is a warning, not an error.
+    private async Task<string> PostSearchAsync(string jql, int startAt, int maxResults, bool withFields, CancellationToken cancellationToken)
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["jql"] = jql,
+            ["startAt"] = startAt,
+            ["maxResults"] = maxResults,
+            ["validateQuery"] = "warn",
+            ["fields"] = withFields ? WorkFields.Split(',') : new[] { "status" }
+        });
+        return await ReadSuccessAsync(await SendAsync(() =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, Url("/rest/api/2/search"))
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("X-Atlassian-Token", "no-check");
+            return request;
+        }, cancellationToken));
+    }
+
+    private static void ReadWarnings(JsonElement root, List<string> warnings)
+    {
+        if (root.TryGetProperty("warningMessages", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            warnings.AddRange(list.EnumerateArray().Select(x => x.GetString()).OfType<string>());
+        }
+    }
+
+    private static JiraWorkIssue MapWorkIssue(JsonElement item)
+    {
+        var fields = item.TryGetProperty("fields", out var f) ? f : default;
+        JsonElement Obj(string key) => fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Object ? value : default;
+        var status = Obj("status");
+        var type = Obj("issuetype");
+        var assignee = Obj("assignee");
+        var parent = Obj("parent");
+        var category = status.ValueKind == JsonValueKind.Object && status.TryGetProperty("statusCategory", out var c) ? ReadString(c, "key") : null;
+        return new JiraWorkIssue
+        {
+            Key = ReadString(item, "key") ?? string.Empty,
+            Summary = ReadString(fields, "summary") ?? string.Empty,
+            Project = ReadString(Obj("project"), "key") ?? string.Empty,
+            StatusId = ReadString(status, "id") ?? string.Empty,
+            Status = ReadString(status, "name") ?? string.Empty,
+            StatusCategory = category ?? string.Empty,
+            IssueTypeId = ReadString(type, "id") ?? string.Empty,
+            IssueType = (ReadString(type, "name") ?? string.Empty).Trim(),
+            Subtask = type.ValueKind == JsonValueKind.Object && type.TryGetProperty("subtask", out var sub) && sub.ValueKind == JsonValueKind.True,
+            Priority = ReadString(Obj("priority"), "name") ?? string.Empty,
+            Assignee = ReadString(assignee, "displayName") ?? string.Empty,
+            AssigneeName = ReadString(assignee, "name") ?? string.Empty,
+            Reporter = ReadString(Obj("reporter"), "displayName") ?? string.Empty,
+            DueDate = ReadString(fields, "duedate"),
+            EstimateSeconds = ReadLong(Obj("timetracking"), "originalEstimateSeconds"),
+            Updated = ParseJiraDate(ReadString(fields, "updated")),
+            Parent = ReadString(parent, "key") ?? string.Empty,
+            ParentSummary = parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty("fields", out var pf) ? ReadString(pf, "summary") ?? string.Empty : string.Empty
+        };
+    }
+
     public async Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default)
     {
         var body = new Dictionary<string, object?>
