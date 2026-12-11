@@ -135,7 +135,9 @@ builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
 {
-    options.IdleTimeout = TimeSpan.FromHours(Math.Max(1, builder.Configuration.GetValue<int?>("Jira:SessionTimeoutHours") ?? 4));
+    // No idle limit for the browser session that holds the Jira sign-in (owner decision 2026-12-11):
+    // its cookie still ends with the browser. A year only bounds what an abandoned one keeps in memory.
+    options.IdleTimeout = TimeSpan.FromDays(365);
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
 });
