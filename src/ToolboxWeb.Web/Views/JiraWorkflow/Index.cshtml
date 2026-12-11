@@ -28,7 +28,13 @@
         "Move.NoneOk", "Move.LoadingSteps", "Move.NoSteps", "Move.Menu", "Move.Select", "Move.Selected", "Move.ClearSelection",
         "Move.OtherStatus", "Move.Failed", "Move.NeedsResolution",
         "Kanban.OnlyWorkflow", "Kanban.Columns", "Kanban.Prev", "Kanban.Next", "Kanban.Pin", "Kanban.Unpin", "Kanban.Empty",
-        "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen"
+        "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen",
+        "Kanban.Limit", "Kanban.LimitOf", "Kanban.OverLimit", "Kanban.LimitTitle", "Kanban.LimitWillExceed",
+        "Loaded", "Keys.NextPrev", "Keys.Move", "Keys.Tick", "Keys.Columns", "Keys.Views",
+        "Cmd.Tab", "Cmd.List", "Cmd.Kanban", "Cmd.Refresh", "Cmd.Sync", "Cmd.Export",
+        "Export.Empty", "Export.Failed", "Export.Key", "Export.Summary", "Export.Status", "Export.Workflow", "Export.Type",
+        "Export.Priority", "Export.Assignee", "Export.Reporter", "Export.Due", "Export.DaysLate", "Export.Estimate",
+        "Export.Project", "Export.Updated"
     ];
     var config = new
     {
@@ -45,6 +51,7 @@
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         maxIssues = JiraWorkService.MaxIssuesPerTab,
+        sheetUrl = Url.Content("~/vendor/sheetjs/js/xlsx.full.min.js"),
         text = keys.ToDictionary(k => k, k => T["JiraWorkflow." + k].Value)
     };
 }
@@ -95,6 +102,9 @@
                 <tbx-icon name="kanban" /><span class="wf-btn-text">@T["JiraWorkflow.View.Kanban"]</span>
             </button>
         </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-export disabled>
+            <tbx-icon name="file-spreadsheet" /><span class="wf-btn-text">@T["JiraWorkflow.Export"]</span>
+        </button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-refresh>
             <tbx-icon name="refresh-cw" /><span class="wf-btn-text">@T["JiraWorkflow.Refresh"]</span>
         </button>
@@ -140,6 +150,31 @@
 </div>
 
 <div class="wf-menu" role="menu" data-wf-menu hidden></div>
+
+@* Kanban: how many issues a column should hold at most (kept in this browser, per workflow). *@
+<div class="modal fade" id="wf-limit-modal" tabindex="-1" aria-labelledby="wf-limit-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" data-wf-limit-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="wf-limit-title" data-wf-limit-title></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="tbx-field">
+                    <label class="tbx-field-label" for="wf-limit-value">@T["JiraWorkflow.Kanban.LimitLabel"]</label>
+                    <input class="form-control" id="wf-limit-value" type="number" min="1" max="999" step="1" inputmode="numeric"
+                           placeholder="5" data-wf-limit-value />
+                    <p class="tbx-field-hint">@T["JiraWorkflow.Kanban.LimitHint"]</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary me-auto" data-wf-limit-clear>@T["JiraWorkflow.Kanban.LimitClear"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary">@T["JiraWorkflow.Kanban.LimitApply"]</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 @* Kanban: the picked card's detail slides in from the right; the board stays usable beside it. *@
 <div class="offcanvas offcanvas-end tbx-sidepanel wf-drawer" tabindex="-1" id="wf-drawer" aria-labelledby="wf-drawer-title"

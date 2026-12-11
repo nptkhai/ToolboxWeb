@@ -12,7 +12,9 @@
 //   over the Workflow catalog, the same as Services/JiraWorkflowLookup.cs on the server. Issue
 //   types and statuses by Jira id or name. Steps carry no Jira id: to move an issue, read its
 //   steps from Jira at that moment (/rest/api/2/issue/{key}/transitions) and match the name.
-// Every change fires the "toolbox:jira-catalog" event on window with the new state.
+// Every change fires the "toolbox:jira-catalog" event on window with the new state. A sync or a
+// change of settings is passed to the other pages of this browser open on the same Jira account
+// (other screens of the shell, other windows) through a BroadcastChannel; they load it again.
 (function (window, document) {
     'use strict';
 
@@ -100,6 +102,26 @@
         return state;
     }
 
+    const channel = 'BroadcastChannel' in window
+        ? new window.BroadcastChannel('toolbox.jiraCatalog:' + (config.storageKey || config.baseUrl))
+        : null;
+
+    /** Tells the other pages that the catalogs changed (only a signal: each reads its own copy). */
+    function announce(state) {
+        try {
+            channel?.postMessage('changed');
+        } catch (error) {
+            // A closed channel: the other pages see the change when they load next.
+        }
+        return state;
+    }
+
+    if (channel) {
+        channel.onmessage = () => {
+            if (current) load(true).catch(() => {});
+        };
+    }
+
     function normalise(state) {
         return {
             baseUrl: state?.baseUrl || config.baseUrl,
@@ -175,7 +197,7 @@
             writeLocal(toStore);
         }
 
-        return publish(state);
+        return announce(publish(state));
     }
 
     async function saveSettings(settings) {
@@ -186,7 +208,7 @@
         if (config.storedInBrowser) {
             writeLocal(state);
         }
-        return publish(state);
+        return announce(publish(state));
     }
 
     /** load(), and the first automatic sync while there are no catalogs (once per browser session). */
