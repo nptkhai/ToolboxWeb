@@ -544,6 +544,10 @@ Lưu ý:
 | JWF-11 | Ghim một cột: mở tab hoặc tải lại thì cột ghim nằm giữa | | |
 | JWF-12 | Kéo thẻ sang cột khác: cột đi tới được thì sáng, cột không có đường thì mờ và từ chối (báo lý do); thả hợp lệ thì vẫn hỏi xác nhận như JWF-07. Tick nhiều thẻ cùng cột để chuyển cả nhóm; Shift+F10 trên thẻ mở menu các bước | | |
 | JWF-13 | Ngăn chi tiết trượt phải trên Kanban (thông tin, 3 tab phụ, ô chuyển trạng thái); Thu vào giữ thẻ đang chọn và để nút mở lại ở mép phải, Đóng hoặc Esc bỏ chọn | | |
+| JWF-14 | Không tự tải lại theo giờ: tab đang mở chỉ đọc lại khi bấm Làm mới hoặc khi đồng bộ workflow (ở màn này, ở màn Danh mục hay một cửa sổ khác của cùng trình duyệt); giữ tab, chế độ xem và việc đang chọn, các tab khác chỉ đếm lại; dòng đếm ghi giờ tải | | |
+| JWF-15 | Phím tắt: J/K việc sau/trước, T menu chuyển, X chọn việc, [ ] cột Kanban, Shift+L / Shift+K đổi chế độ; lệnh trong Ctrl+K: mở tab workflow, Danh sách, Kanban, làm mới, đồng bộ, xuất Excel | | |
+| JWF-16 | Xuất Excel đúng những việc đang thấy (tab, tìm kiếm, chip): mã, tiêu đề, trạng thái, workflow, loại, ưu tiên, người xử lý, người yêu cầu, hạn, số ngày trễ, ước tính, dự án, cập nhật | | |
+| JWF-17 | Ngưỡng số việc cho từng cột Kanban (nhớ trong trình duyệt theo workflow): vượt thì đầu cột tô cảnh báo "5 / 4"; hộp xác nhận báo trước khi một lần chuyển làm cột vượt ngưỡng | | |
 
 ### Đã biết / chưa kiểm tra
 

@@ -33,6 +33,7 @@
         search: root.querySelector('[data-wf-search]'),
         counter: root.querySelector('[data-wf-counter]'),
         refresh: root.querySelector('[data-wf-refresh]'),
+        exportButton: root.querySelector('[data-wf-export]'),
         sync: root.querySelector('[data-wf-sync]'),
         tabs: root.querySelector('[data-wf-tabs]'),
         chips: root.querySelector('[data-wf-chips]'),
@@ -51,7 +52,12 @@
         modal: document.getElementById('wf-move-modal'),
         moveForm: document.querySelector('[data-wf-move-form]'),
         moveBody: document.querySelector('[data-wf-move-body]'),
-        moveOk: document.querySelector('[data-wf-move-ok]')
+        moveOk: document.querySelector('[data-wf-move-ok]'),
+        limitModal: document.getElementById('wf-limit-modal'),
+        limitForm: document.querySelector('[data-wf-limit-form]'),
+        limitTitle: document.querySelector('[data-wf-limit-title]'),
+        limitValue: document.querySelector('[data-wf-limit-value]'),
+        limitClear: document.querySelector('[data-wf-limit-clear]')
     };
 
     // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
@@ -59,6 +65,7 @@
         const host = document.createElement('div');
         host.className = 'content-area tbx-modal-host';
         host.appendChild(els.modal);
+        if (els.limitModal) host.appendChild(els.limitModal);
         if (els.drawer) host.appendChild(els.drawer);
         if (els.drawerReopen) host.appendChild(els.drawerReopen);
         document.body.appendChild(host);
@@ -106,13 +113,14 @@
                     scope: Object.assign({ kind: 'mine', projects: [], filterId: '', jql: '' }, saved.scope || {}),
                     pinnedTab: typeof saved.pinnedTab === 'string' ? saved.pinnedTab : null,
                     view: saved.view === 'kanban' ? 'kanban' : 'list',
-                    pinnedColumns: saved.pinnedColumns && typeof saved.pinnedColumns === 'object' ? saved.pinnedColumns : {}
+                    pinnedColumns: saved.pinnedColumns && typeof saved.pinnedColumns === 'object' ? saved.pinnedColumns : {},
+                    limits: saved.limits && typeof saved.limits === 'object' ? saved.limits : {}
                 };
             }
         } catch (error) {
             // A browser without storage starts from the defaults.
         }
-        return { scope: { kind: 'mine', projects: [], filterId: '', jql: '' }, pinnedTab: null, view: 'list', pinnedColumns: {} };
+        return { scope: { kind: 'mine', projects: [], filterId: '', jql: '' }, pinnedTab: null, view: 'list', pinnedColumns: {}, limits: {} };
     }
 
     function savePrefs() {
@@ -242,7 +250,7 @@
         render();
         try {
             const result = await request(config.searchUrl, { jql });
-            state.data.set(tab.id, { status: 'ready', issues: result.issues || [], total: result.total || 0, truncated: Boolean(result.truncated) });
+            state.data.set(tab.id, { status: 'ready', issues: result.issues || [], total: result.total || 0, truncated: Boolean(result.truncated), loadedAt: new Date() });
             state.counts.set(tab.id, result.total || 0);
         } catch (error) {
             state.data.set(tab.id, { status: 'error', error: error?.message || text.LoadFailed });
@@ -250,6 +258,8 @@
         if (state.active === tab) {
             if (!issuesOf(tab).some((x) => x.key === state.selected)) state.selected = null;
             render();
+            // A picked issue kept through a sync reads its description and comments again.
+            if (state.selected) loadDetail(state.selected);
         }
     }
 
@@ -289,10 +299,14 @@
         if (focus) els.tabs.querySelector(`[data-wf-tab="${CSS.escape(tab.id)}"]`)?.focus();
     }
 
+    // After a sync of the workflows: the same tab, view and picked issue; only that tab is read
+    // again, the others are counted and read when opened.
     function rebuildTabs() {
         const previous = state.active?.id || state.prefs.pinnedTab;
+        const picked = state.selected;
         state.tabs = buildTabs();
         resetData();
+        state.selected = picked;
         const next = state.tabs.find((t) => t.id === previous)
             || state.tabs.find((t) => t.id === state.prefs.pinnedTab)
             || state.tabs.find((t) => t.kind === 'workflow')
@@ -385,13 +399,15 @@
 
     function renderCounter() {
         const entry = state.active && state.data.get(state.active.id);
+        if (els.exportButton) els.exportButton.disabled = entry?.status !== 'ready' || !visibleIssues().length;
         if (entry?.status !== 'ready') {
             els.counter.textContent = '';
             return;
         }
         const shown = visibleIssues().length;
         const statuses = new Set(visibleIssues().map((x) => x.statusId)).size;
-        els.counter.textContent = fmt(text.Counter, number(shown), number(entry.total), number(statuses));
+        const loaded = entry.loadedAt && window.Toolbox?.format ? ' · ' + fmt(text.Loaded, window.Toolbox.format.time(entry.loadedAt)) : '';
+        els.counter.textContent = fmt(text.Counter, number(shown), number(entry.total), number(statuses)) + loaded;
     }
 
     // ------------------------------------------------------------------ rendering: list
@@ -763,13 +779,16 @@
             + `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`;
     }
 
-    function toggleCheck(key, on) {
+    // From the keyboard (X) the row or card keeps the focus: a focused box would swallow the next keys.
+    function toggleCheck(key, on, fromKey) {
         if (on) state.checked.add(key);
         else state.checked.delete(key);
         renderBulk();
         renderList();
         renderBoard();
-        (kanbanOn() ? els.board : els.list).querySelector(`[data-wf-check="${CSS.escape(key)}"]`)?.focus();
+        const box = kanbanOn() ? els.board : els.list;
+        const k = CSS.escape(key);
+        (fromKey ? box.querySelector(`[data-wf-key="${k}"], [data-wf-card="${k}"]`) : box.querySelector(`[data-wf-check="${k}"]`))?.focus();
     }
 
     // ------------------------------------------------------------------ right-click menu
@@ -914,6 +933,9 @@
                 + `<span class="wf-move-change">${pill(issue.status, issue.statusCategory)}${icon('chevron-right', 14)}${pill(route.to.name, route.to.category)}</span>${note}</li>`;
         }).join('') + '</ul>';
 
+        const wouldExceed = move.phase !== 'done' ? limitWarning() : '';
+        if (wouldExceed) html += `<p class="wf-move-warn">${icon('triangle-alert', 14)}${esc(wouldExceed)}</p>`;
+
         const resolution = needsResolution();
         if (resolution.show && move.phase !== 'done') {
             const resolutions = catalog.items(catalog.state, 'resolutions');
@@ -943,6 +965,16 @@
             els.moveBody.insertAdjacentHTML('beforeend', `<p class="wf-move-bad">${esc(text['Move.NoneOk'])}</p>`);
         }
         focusMove();
+    }
+
+    // A Kanban limit the move would go over (a warning only: Jira has no such limit).
+    function limitWarning() {
+        const workflow = workflowOf(move.issues[0]).workflow;
+        const limit = workflow ? limitOf(workflow.name, move.route.to.id) : 0;
+        if (!limit || state.active?.workflow?.name !== workflow.name) return '';
+        const after = issuesOf(state.active).filter((x) => x.statusId === move.route.to.id).length
+            + move.issues.filter((x) => x.statusId !== move.route.to.id).length;
+        return after > limit ? fmt(text['Kanban.LimitWillExceed'], move.route.to.name, number(after), number(limit)) : '';
     }
 
     // Keys stay in the dialog (Esc closes it, Enter confirms): focus the next useful control.
@@ -1102,9 +1134,18 @@
             const cards = issues.filter((x) => x.statusId === status.id);
             const isPinned = pinned === status.id;
             const tone = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[status.category] || 'is-neutral';
-            return `<section class="wf-col${isPinned ? ' is-pinned' : ''}" data-wf-col="${esc(status.id)}" aria-label="${esc(status.name)}">`
+            // A limit counts every issue of the column in this tab, not only those the search shows.
+            const limit = limitOf(tab.workflow.name, status.id);
+            const all = limit ? issuesOf(tab).filter((x) => x.statusId === status.id).length : cards.length;
+            const over = Boolean(limit) && all > limit;
+            const count = limit
+                ? `<span class="tbx-chip-count wf-col-count${over ? ' is-over' : ''}" title="${esc(over ? text['Kanban.OverLimit'] : text['Kanban.Limit'])}">${esc(fmt(text['Kanban.LimitOf'], number(all), number(limit)))}</span>`
+                  + (over ? `<span class="visually-hidden">${esc(text['Kanban.OverLimit'])}</span>` : '')
+                : `<span class="tbx-chip-count">${number(cards.length)}</span>`;
+            return `<section class="wf-col${isPinned ? ' is-pinned' : ''}${over ? ' is-over-limit' : ''}" data-wf-col="${esc(status.id)}" aria-label="${esc(status.name)}">`
                 + '<header class="wf-col-head">'
-                + `<span class="tbx-pill ${tone}">${esc(status.name)}</span><span class="tbx-chip-count">${number(cards.length)}</span>`
+                + `<span class="tbx-pill ${tone}">${esc(status.name)}</span>${count}`
+                + `<button type="button" class="wf-tab-pin wf-col-limit" data-wf-col-limit="${esc(status.id)}" aria-pressed="${Boolean(limit)}" aria-label="${esc(text['Kanban.Limit'] + ': ' + status.name)}" title="${esc(text['Kanban.Limit'])}">${icon('gauge', 14)}</button>`
                 + `<button type="button" class="wf-tab-pin wf-col-pin" data-wf-col-pin="${esc(status.id)}" aria-pressed="${isPinned}" aria-label="${esc((isPinned ? text['Kanban.Unpin'] : text['Kanban.Pin']) + ': ' + status.name)}" title="${esc(isPinned ? text['Kanban.Unpin'] : text['Kanban.Pin'])}">${icon('pin', 14)}</button>`
                 + '</header>'
                 + '<div class="wf-col-body" role="list">'
@@ -1113,6 +1154,55 @@
         }).join('');
         els.board.innerHTML = nav + `<div class="wf-cols" style="--wf-cols:${shown.length}">${columns}</div>`;
     }
+
+    function limitOf(workflowName, statusId) {
+        const value = Number(state.prefs.limits[workflowName]?.[statusId]);
+        return value > 0 ? value : 0;
+    }
+
+    let limitFor = null;   // { workflow, status } of the column whose limit is being set
+
+    function openLimit(statusId) {
+        const workflow = state.active?.workflow;
+        if (!workflow || !els.limitModal) return;
+        limitFor = { workflow: workflow.name, status: statusId };
+        els.limitTitle.textContent = fmt(text['Kanban.LimitTitle'], statusOf(statusId).name);
+        const limit = limitOf(workflow.name, statusId);
+        els.limitValue.value = limit ? String(limit) : '';
+        els.limitClear.hidden = !limit;
+        window.bootstrap?.Modal.getOrCreateInstance(els.limitModal).show();
+    }
+
+    function setLimit(value) {
+        if (!limitFor) return;
+        const limits = state.prefs.limits[limitFor.workflow] = Object.assign({}, state.prefs.limits[limitFor.workflow]);
+        if (value > 0) limits[limitFor.status] = value;
+        else delete limits[limitFor.status];
+        if (!Object.keys(limits).length) delete state.prefs.limits[limitFor.workflow];
+        savePrefs();
+        window.bootstrap?.Modal.getInstance(els.limitModal)?.hide();
+        renderBoard();
+    }
+
+    els.limitModal?.addEventListener('shown.bs.modal', () => {
+        els.limitValue.focus();
+        els.limitValue.select();
+    });
+
+    els.limitForm?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const value = Math.floor(Number(els.limitValue.value));
+        if (els.limitValue.value !== '' && !(value >= 1 && value <= 999)) {
+            els.limitValue.classList.add('is-invalid');
+            els.limitValue.focus();
+            return;
+        }
+        els.limitValue.classList.remove('is-invalid');
+        setLimit(els.limitValue.value === '' ? 0 : value);
+    });
+
+    els.limitValue?.addEventListener('input', () => els.limitValue.classList.remove('is-invalid'));
+    els.limitClear?.addEventListener('click', () => setLimit(0));
 
     function moveColumns(delta) {
         const tab = state.active;
@@ -1176,19 +1266,27 @@
 
     // ------------------------------------------------------------------ Kanban: events
 
-    els.views.forEach((button) => button.addEventListener('click', () => {
-        if (button.disabled) return;
-        state.prefs.view = button.dataset.wfView;
+    function setView(view) {
+        const button = els.views.find((b) => b.dataset.wfView === view);
+        if (!button || button.disabled) return;
+        state.prefs.view = view;
         savePrefs();
         state.selected = null;
         state.drawerCollapsed = false;
         render();
-    }));
+    }
+
+    els.views.forEach((button) => button.addEventListener('click', () => setView(button.dataset.wfView)));
 
     els.board.addEventListener('click', (event) => {
         const nav = event.target.closest('[data-wf-cols]');
         if (nav) {
             moveColumns(Number(nav.dataset.wfCols));
+            return;
+        }
+        const limitButton = event.target.closest('[data-wf-col-limit]');
+        if (limitButton) {
+            openLimit(limitButton.dataset.wfColLimit);
             return;
         }
         const pin = event.target.closest('[data-wf-col-pin]');
@@ -1588,13 +1686,165 @@
         }
     }
 
-    window.Toolbox?.keys?.add({
-        keys: '/',
-        label: window.Toolbox.keys.label('search'),
-        run: () => { els.search.focus(); els.search.select(); }
-    });
+    // ------------------------------------------------------------------ Excel (what is shown now)
 
-    // A change of catalogs (synced here or on the Catalogs screen in another tab) rebuilds the tabs.
+    let sheetLoader = null;
+
+    function loadSheetJs() {
+        if (window.XLSX) return Promise.resolve(window.XLSX);
+        sheetLoader = sheetLoader || new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = config.sheetUrl;
+            script.onload = () => resolve(window.XLSX);
+            script.onerror = () => {
+                sheetLoader = null;
+                script.remove();
+                reject(new Error('SheetJS'));
+            };
+            document.head.appendChild(script);
+        });
+        return sheetLoader;
+    }
+
+    async function exportExcel() {
+        const issues = orderedIssues();
+        if (!issues.length) {
+            notify(text['Export.Empty'], 'info');
+            return;
+        }
+        els.exportButton.disabled = true;
+        try {
+            const XLSX = await loadSheetJs();
+            const columns = ['Key', 'Summary', 'Status', 'Workflow', 'Type', 'Priority', 'Assignee', 'Reporter', 'Due', 'DaysLate', 'Estimate', 'Project', 'Updated'];
+            const rows = issues.map((issue) => {
+                const workflow = workflowOf(issue).workflow;
+                return [
+                    issue.key,
+                    issue.summary,
+                    issue.status,
+                    workflow ? (workflow.displayName || workflow.name) : '',
+                    issue.issueType || '',
+                    issue.priority || '',
+                    issue.assignee || '',
+                    issue.reporter || '',
+                    (issue.dueDate && J.dates.parseIsoDate(issue.dueDate)) || '',
+                    issue.daysLate > 0 ? issue.daysLate : '',
+                    issue.estimateHours ? Number(issue.estimateHours) : '',
+                    issue.project || catalog.projectOf(issue.key),
+                    issue.updated && window.Toolbox?.format ? window.Toolbox.format.dateTime(new Date(issue.updated)) : ''
+                ];
+            });
+            const sheet = XLSX.utils.aoa_to_sheet([columns.map((c) => text['Export.' + c])].concat(rows),
+                { cellDates: true, dateNF: window.Toolbox?.format?.datePattern || 'dd/MM/yyyy' });
+            sheet['!cols'] = [14, 60, 18, 26, 14, 10, 22, 22, 12, 10, 10, 10, 17].map((wch) => ({ wch }));
+            const book = XLSX.utils.book_new();
+            const name = String(state.active?.label || 'Workflow').replace(/[\\/?*:\[\]]/g, ' ').trim().slice(0, 31) || 'Workflow';
+            XLSX.utils.book_append_sheet(book, sheet, name);
+            const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workflow';
+            XLSX.writeFile(book, `${slug}-${J.dates.formatIsoDate(new Date())}.xlsx`);
+        } catch (error) {
+            notify(text['Export.Failed'], 'error');
+        } finally {
+            renderCounter();
+        }
+    }
+
+    els.exportButton?.addEventListener('click', exportExcel);
+
+    // ------------------------------------------------------------------ keys and Ctrl+K
+
+    /** The issues in the order they are shown: the list's order, or column by column on the board. */
+    function orderedIssues() {
+        const issues = visibleIssues();
+        if (!kanbanOn()) return issues;
+        return state.active.workflow.statuses.flatMap((id) => issues.filter((x) => x.statusId === id));
+    }
+
+    function stepIssue(delta) {
+        const issues = orderedIssues();
+        if (!issues.length) return;
+        const at = issues.findIndex((x) => x.key === state.selected);
+        const next = issues[at < 0 ? (delta > 0 ? 0 : issues.length - 1) : Math.max(0, Math.min(issues.length - 1, at + delta))];
+        if (kanbanOn()) {
+            // Bring the card's column into view: it becomes the middle one.
+            const tab = state.active;
+            const index = tab.workflow.statuses.indexOf(next.statusId);
+            const start = state.boardStart.get(tab.id) || 0;
+            if (index >= 0 && (index < start || index >= start + perPage())) state.boardStart.set(tab.id, index - Math.floor(perPage() / 2));
+        }
+        select(next.key, true);
+    }
+
+    function pickedElement() {
+        const key = CSS.escape(state.selected || '');
+        const el = (kanbanOn() ? els.board : els.list).querySelector(`[data-wf-key="${key}"], [data-wf-card="${key}"]`);
+        return el && el.offsetParent ? el : null;
+    }
+
+    const noMenu = () => els.menu.hidden;
+    const keys = window.Toolbox?.keys;
+    if (keys) {
+        keys.add({ keys: '/', label: keys.label('search'), run: () => { els.search.focus(); els.search.select(); } });
+        // Shift+L / Shift+K first: a plain "k" would match Shift+K too.
+        keys.add({
+            keys: 'shift+l', display: ['Shift L', 'Shift K'], label: text['Keys.Views'],
+            when: (event) => event.shiftKey, run: () => setView('list')
+        });
+        keys.add({
+            keys: 'shift+k', hidden: true, label: text['Keys.Views'],
+            when: (event) => event.shiftKey && state.active?.kind === 'workflow', run: () => setView('kanban')
+        });
+        keys.add({ keys: 'j', display: ['J', 'K'], label: text['Keys.NextPrev'], when: (e) => !e.shiftKey && noMenu(), run: () => stepIssue(1) });
+        keys.add({ keys: 'k', hidden: true, label: text['Keys.NextPrev'], when: (e) => !e.shiftKey && noMenu(), run: () => stepIssue(-1) });
+        keys.add({
+            keys: 't', label: text['Keys.Move'], when: () => Boolean(selectedIssue()) && noMenu(),
+            run: () => {
+                const issue = selectedIssue();
+                const origin = pickedElement();
+                const box = (origin || detailBox()).getBoundingClientRect();
+                openMenu(issue, box.left + 24, Math.min(box.bottom - 4, window.innerHeight - 48), origin);
+            }
+        });
+        keys.add({
+            keys: 'x', label: text['Keys.Tick'], when: () => Boolean(selectedIssue()) && noMenu(),
+            run: () => {
+                const issue = selectedIssue();
+                const on = !state.checked.has(issue.key);
+                if (on && !canCheck(issue)) {
+                    notify(text['Move.OtherStatus'], 'info');
+                    return;
+                }
+                toggleCheck(issue.key, on, true);
+            }
+        });
+        keys.add({ keys: '[', display: ['[', ']'], label: text['Keys.Columns'], when: () => kanbanOn() && noMenu(), run: () => moveColumns(-1) });
+        keys.add({ keys: ']', hidden: true, label: text['Keys.Columns'], when: () => kanbanOn() && noMenu(), run: () => moveColumns(1) });
+    }
+
+    // Page commands in Ctrl+K: open a workflow tab, switch the view, refresh, sync, export.
+    const palette = window.Toolbox?.palette;
+    let tabCommands = [];
+    function paletteTabs() {
+        if (!palette) return;
+        tabCommands.forEach((remove) => remove?.());
+        tabCommands = state.tabs.map((tab) => palette.add({
+            id: 'wf-tab:' + tab.id,
+            label: fmt(text['Cmd.Tab'], tab.label),
+            icon: 'workflow',
+            keywords: 'workflow quy trinh tab ' + tab.label,
+            run: () => openTab(tab, true)
+        }));
+    }
+    if (palette) {
+        palette.add({ id: 'wf-view-list', label: text['Cmd.List'], icon: 'list', keywords: 'list danh sach', run: () => setView('list') });
+        palette.add({ id: 'wf-view-kanban', label: text['Cmd.Kanban'], icon: 'kanban', keywords: 'kanban board bang', run: () => setView('kanban') });
+        palette.add({ id: 'wf-refresh', label: text['Cmd.Refresh'], icon: 'refresh-cw', keywords: 'refresh lam moi reload', run: () => els.refresh.click() });
+        palette.add({ id: 'wf-sync', label: text['Cmd.Sync'], icon: 'workflow', keywords: 'sync dong bo workflow', run: syncWorkflows });
+        palette.add({ id: 'wf-export', label: text['Cmd.Export'], icon: 'file-spreadsheet', keywords: 'excel xlsx export xuat', run: exportExcel });
+    }
+
+    // A sync of the workflows (here, on the Catalogs screen or in another window: jira-catalog.js
+    // passes it on) rebuilds the tabs and reads the open tab again. Nothing reloads on a timer.
     let lastWorkflows;
     function onCatalog(loaded) {
         const workflows = loaded?.catalogs?.workflows?.syncedAt || null;
@@ -1602,6 +1852,7 @@
         if (workflows !== lastWorkflows) {
             lastWorkflows = workflows;
             rebuildTabs();
+            paletteTabs();
         }
     }
 

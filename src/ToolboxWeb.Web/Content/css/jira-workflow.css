@@ -829,10 +829,43 @@
     padding: var(--space-2) var(--space-3);
 }
 
-    .wf-col-head .wf-col-pin {
+    .wf-col-head .wf-col-limit {
         margin-left: auto;
         margin-right: 0;
     }
+
+    .wf-col-head .wf-col-pin {
+        margin-right: 0;
+    }
+
+    /* On the board the column buttons always show (there is no hover on a touch screen). */
+    .wf-col-head .wf-tab-pin {
+        opacity: 1;
+    }
+
+    .wf-col-head .wf-col-limit[aria-pressed="true"] {
+        color: var(--accent-strong);
+    }
+
+.wf-col-count.is-over {
+    background: var(--warning-tint);
+    color: var(--warning);
+    font-weight: var(--weight-medium);
+}
+
+.wf-col.is-over-limit .wf-col-head {
+    background: color-mix(in srgb, var(--warning) 8%, var(--surface));
+    box-shadow: inset 0 2px 0 var(--warning);
+}
+
+.wf-move-warn {
+    align-items: center;
+    color: var(--warning);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+}
 
 .wf-col-body {
     display: flex;
