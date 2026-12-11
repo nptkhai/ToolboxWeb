@@ -39,8 +39,22 @@
         note: root.querySelector('[data-wf-note]'),
         body: root.querySelector('[data-wf-body]'),
         list: root.querySelector('[data-wf-list]'),
-        detail: root.querySelector('[data-wf-detail]')
+        detail: root.querySelector('[data-wf-detail]'),
+        bulk: root.querySelector('[data-wf-bulk]'),
+        menu: document.querySelector('[data-wf-menu]'),
+        modal: document.getElementById('wf-move-modal'),
+        moveForm: document.querySelector('[data-wf-move-form]'),
+        moveBody: document.querySelector('[data-wf-move-body]'),
+        moveOk: document.querySelector('[data-wf-move-ok]')
     };
+
+    // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
+    if (els.modal) {
+        const host = document.createElement('div');
+        host.className = 'content-area tbx-modal-host';
+        host.appendChild(els.modal);
+        document.body.appendChild(host);
+    }
 
     const state = {
         prefs: loadPrefs(),
@@ -53,7 +67,9 @@
         selected: null,         // issue key
         details: new Map(),     // issue key → { status, detail, error }
         detailTab: 'content',
-        countToken: 0
+        countToken: 0,
+        checked: new Set(),     // issue keys ticked for a change of several at once
+        live: new Map()         // issue key → steps Jira offers now (issues whose workflow is not known)
     };
     let projectsBox = null;
 
@@ -242,6 +258,8 @@
     }
 
     function resetData() {
+        state.checked.clear();
+        state.live.clear();
         state.data.clear();
         state.counts.clear();
         state.details.clear();
@@ -252,6 +270,7 @@
     function openTab(tab, focus) {
         if (!tab) return;
         state.active = tab;
+        state.checked.clear();
         state.chips = new Set(Array.from(state.chips).filter((chip) => !chip.startsWith('status:')));
         loadTab(tab).then(countOthers);
         renderTabs();
@@ -429,8 +448,11 @@
         els.list.innerHTML = `<ul class="tbx-list wf-list" role="listbox" aria-label="${esc(text.ListLabel)}" tabindex="-1">`
             + issues.map((issue) => {
                 const selected = issue.key === state.selected;
-                return `<li class="wf-row${selected ? ' is-selected' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-key="${esc(issue.key)}">`
-                    + '<div class="wf-row-top">'
+                const checked = state.checked.has(issue.key);
+                const blocked = !checked && !canCheck(issue);
+                return `<li class="wf-row${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-key="${esc(issue.key)}">`
+                    + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
+                    + '<div class="wf-row-body"><div class="wf-row-top">'
                     + `<span class="wf-key">${esc(issue.key)}</span>${statusPill(issue)}`
                     + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
                     + `<span class="tbx-pill ${priorityTone(issue.priority)} wf-priority">${esc(issue.priority || '–')}</span>`
@@ -440,7 +462,7 @@
                     + `<span>${esc(issue.issueType)}</span><span>${esc(hours(issue))}</span>`
                     + `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`
                     + `<span class="wf-assignee">${icon('user', 12)}${esc(issue.assignee || text.Unassigned)}</span>`
-                    + '</div></li>';
+                    + '</div></div></li>';
             }).join('')
             + '</ul>'
             + (entry.truncated ? `<p class="wf-note">${esc(fmt(text.Truncated, number(config.maxIssues || 1000), number(entry.total)))}</p>` : '');
@@ -548,6 +570,7 @@
             + `<h2 class="wf-detail-title">${esc(issue.summary)}</h2>`
             + `<div class="wf-detail-status">${statusPill(issue)}${issue.isWaiting ? `<span class="wf-muted">${icon('pause', 12)}${esc(text.Waiting)}</span>` : ''}`
             + `<span class="wf-muted">${esc(match.workflow ? (match.workflow.displayName || match.workflow.name) : text['Flow.Unknown'])}</span></div>`
+            + moveBlock(issue)
             + '<dl class="wf-fields">'
             + field(text['Field.Reporter'], esc(issue.reporter || '–'))
             + field(text['Field.TypePriority'], `${esc(issue.issueType)} · <span class="tbx-pill ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`)
@@ -584,12 +607,386 @@
     }
 
     function render() {
+        renderBulk();
         renderTabs();
         renderChips();
         renderCounter();
         renderList();
         renderDetail();
         fitHeight();
+    }
+
+    // ------------------------------------------------------------------ status changes
+
+    const MAX_STEPS = 4;
+
+    function statusOf(id) {
+        const data = workflowData();
+        return (data?.statuses || []).find((s) => s.id === id) || { id: id, name: id, category: 'undefined' };
+    }
+
+    /**
+     * Where an issue can go: the steps its workflow offers from its status (direct), then the
+     * statuses reached only through other steps (shortest path, at most MAX_STEPS steps).
+     * Issues whose workflow the catalog does not know use the steps Jira offers now (direct only).
+     */
+    function routesFor(issue) {
+        const match = workflowOf(issue);
+        if (!match.workflow) {
+            const live = state.live.get(issue.key);
+            if (!live || live.status !== 'ready') return null;
+            return live.options.map((o) => ({ to: { id: o.toStatusId, name: o.toStatus, category: o.toCategory }, steps: [{ to: o.toStatusId, name: o.name }], label: o.name }));
+        }
+        const transitions = match.workflow.transitions;
+        const direct = transitions
+            .filter((t) => t.from === issue.statusId && t.to !== issue.statusId)
+            .map((t) => ({ to: statusOf(t.to), steps: [{ to: t.to, name: t.name }], label: t.name }));
+        const reached = new Set([issue.statusId, ...direct.map((d) => d.to.id)]);
+        const multi = [];
+        let frontier = direct.map((d) => ({ at: d.to.id, steps: d.steps }));
+        for (let depth = 2; depth <= MAX_STEPS && frontier.length; depth++) {
+            const next = [];
+            frontier.forEach((path) => {
+                transitions.filter((t) => t.from === path.at && !reached.has(t.to)).forEach((t) => {
+                    reached.add(t.to);
+                    const steps = path.steps.concat([{ to: t.to, name: t.name }]);
+                    multi.push({ to: statusOf(t.to), steps, label: t.name });
+                    next.push({ at: t.to, steps });
+                });
+            });
+            frontier = next;
+        }
+        return direct.concat(multi);
+    }
+
+    async function loadLive(issue) {
+        if (workflowOf(issue).workflow || state.live.has(issue.key)) return;
+        state.live.set(issue.key, { status: 'loading' });
+        try {
+            const options = await request(config.transitionsUrl + '?key=' + encodeURIComponent(issue.key));
+            state.live.set(issue.key, { status: 'ready', options: options || [] });
+        } catch (error) {
+            state.live.set(issue.key, { status: 'error', error: error?.message });
+        }
+        if (state.selected === issue.key) renderDetail();
+        renderBulk();
+    }
+
+    function routeLabel(route) {
+        return route.steps.length === 1
+            ? `${route.label} → ${route.to.name}`
+            : `${route.to.name} (${fmt(text['Move.Steps'], route.steps.length)})`;
+    }
+
+    function routeOptions(routes) {
+        const direct = routes.filter((r) => r.steps.length === 1);
+        const multi = routes.filter((r) => r.steps.length > 1);
+        const option = (r, i) => `<option value="${i}">${esc(routeLabel(r))}</option>`;
+        return `<option value="">${esc(text['Move.Pick'])}</option>`
+            + (direct.length ? `<optgroup label="${esc(text['Move.Direct'])}">${direct.map((r) => option(r, routes.indexOf(r))).join('')}</optgroup>` : '')
+            + (multi.length ? `<optgroup label="${esc(text['Move.Multi'])}">${multi.map((r) => option(r, routes.indexOf(r))).join('')}</optgroup>` : '');
+    }
+
+    function moveBlock(issue) {
+        const routes = routesFor(issue);
+        if (routes === null) {
+            loadLive(issue);
+            const live = state.live.get(issue.key);
+            return `<p class="wf-muted wf-move-note">${esc(live?.status === 'error' ? (live.error || text['Move.Failed']) : text['Move.LoadingSteps'])}</p>`;
+        }
+        if (!routes.length) return `<p class="wf-muted wf-move-note">${esc(text['Move.NoSteps'])}</p>`;
+        return '<div class="wf-move">'
+            + `<label class="wf-label" for="wf-move-select">${esc(text['Move.Label'])}</label>`
+            + '<div class="wf-move-row">'
+            + `<select class="form-select form-select-sm" id="wf-move-select" data-wf-move-select>${routeOptions(routes)}</select>`
+            + `<button type="button" class="btn btn-primary btn-sm" data-wf-move-go disabled>${icon('workflow')}${esc(text['Move.Button'])}</button>`
+            + '</div></div>';
+    }
+
+    // ------------------------------------------------------------------ several at once
+
+    function checkedIssues() {
+        const issues = issuesOf(state.active);
+        return Array.from(state.checked).map((key) => issues.find((x) => x.key === key)).filter(Boolean);
+    }
+
+    // Several issues move together only from one status of one workflow: their steps are the same.
+    function canCheck(issue) {
+        const first = checkedIssues()[0];
+        if (!first) return true;
+        const a = workflowOf(first).workflow?.name || 'live:' + first.key;
+        const b = workflowOf(issue).workflow?.name || 'live:' + issue.key;
+        return first.statusId === issue.statusId && a === b;
+    }
+
+    function renderBulk() {
+        const issues = checkedIssues();
+        if (issues.length !== state.checked.size) {
+            state.checked = new Set(issues.map((x) => x.key));
+        }
+        els.bulk.hidden = !issues.length;
+        if (!issues.length) {
+            els.bulk.innerHTML = '';
+            return;
+        }
+        const routes = routesFor(issues[0]);
+        if (routes === null) loadLive(issues[0]);
+        els.bulk.innerHTML = `<span class="wf-bulk-count">${esc(fmt(text['Move.Selected'], number(issues.length), issues[0].status))}</span>`
+            + (routes && routes.length
+                ? `<label class="visually-hidden" for="wf-bulk-select">${esc(text['Move.Label'])}</label><select class="form-select form-select-sm" id="wf-bulk-select" data-wf-bulk-select>${routeOptions(routes)}</select>`
+                  + `<button type="button" class="btn btn-primary btn-sm" data-wf-bulk-go disabled>${icon('workflow')}${esc(text['Move.Button'])}</button>`
+                : `<span class="wf-muted">${esc(routes ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
+            + `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`;
+    }
+
+    function toggleCheck(key, on) {
+        if (on) state.checked.add(key);
+        else state.checked.delete(key);
+        renderBulk();
+        renderList();
+        els.list.querySelector(`[data-wf-check="${CSS.escape(key)}"]`)?.focus();
+    }
+
+    // ------------------------------------------------------------------ right-click menu
+
+    function closeMenu() {
+        if (els.menu.hidden) return;
+        els.menu.hidden = true;
+        els.menu.innerHTML = '';
+        menuReturn?.focus();
+        menuReturn = null;
+    }
+
+    let menuReturn = null;
+
+    function openMenu(issue, x, y, origin) {
+        // A ticked row moves every ticked issue; another row moves only itself.
+        const issues = state.checked.has(issue.key) && state.checked.size > 1 ? checkedIssues() : [issue];
+        const routes = routesFor(issue);
+        if (routes === null) loadLive(issue);
+        const items = [];
+        if (routes === null) items.push(`<p class="wf-menu-note">${esc(text['Move.LoadingSteps'])}</p>`);
+        else if (!routes.length) items.push(`<p class="wf-menu-note">${esc(text['Move.NoSteps'])}</p>`);
+        else {
+            const direct = routes.filter((r) => r.steps.length === 1);
+            const multi = routes.filter((r) => r.steps.length > 1);
+            const item = (r) => `<button type="button" role="menuitem" data-wf-menu-route="${routes.indexOf(r)}">${icon('chevron-right', 14)}<span>${esc(routeLabel(r))}</span></button>`;
+            if (direct.length) items.push(`<p class="wf-menu-head">${esc(text['Move.Direct'])}</p>`, ...direct.map(item));
+            if (multi.length) items.push(`<p class="wf-menu-head">${esc(text['Move.Multi'])}</p>`, ...multi.map(item));
+        }
+        items.push('<hr>',
+            `<button type="button" role="menuitem" data-wf-menu-open>${icon('external-link', 14)}<span>${esc(text.OpenInJira)}</span></button>`,
+            `<button type="button" role="menuitem" data-wf-menu-copy>${icon('copy', 14)}<span>${esc(text.CopyKey)}</span></button>`);
+        els.menu.innerHTML = items.join('');
+        els.menu.setAttribute('aria-label', fmt(text['Move.Menu'], issue.key));
+        els.menu.hidden = false;
+        menuReturn = origin || null;
+        const box = els.menu.getBoundingClientRect();
+        els.menu.style.left = Math.max(8, Math.min(x, window.innerWidth - box.width - 8)) + 'px';
+        els.menu.style.top = Math.max(8, Math.min(y, window.innerHeight - box.height - 8)) + 'px';
+        els.menu.querySelector('[role="menuitem"]')?.focus();
+        els.menu.onclick = async (event) => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            if (button.hasAttribute('data-wf-menu-route')) {
+                const route = routes[Number(button.dataset.wfMenuRoute)];
+                closeMenu();
+                startMove(issues, route);
+            } else if (button.hasAttribute('data-wf-menu-open')) {
+                closeMenu();
+                window.open(J.browseUrl(config.browseBase, issue.key), '_blank', 'noopener');
+            } else if (button.hasAttribute('data-wf-menu-copy')) {
+                closeMenu();
+                if (await copyText(issue.key)) notify(fmt(text.Copied, issue.key), 'success');
+            }
+        };
+    }
+
+    els.menu.addEventListener('keydown', (event) => {
+        const items = Array.from(els.menu.querySelectorAll('[role="menuitem"]'));
+        const at = items.indexOf(document.activeElement);
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeMenu();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+        } else if (event.key === 'Tab') {
+            closeMenu();
+        }
+    });
+    document.addEventListener('mousedown', (event) => {
+        if (!els.menu.hidden && !els.menu.contains(event.target)) closeMenu();
+    });
+    window.addEventListener('blur', closeMenu);
+    window.addEventListener('resize', closeMenu);
+
+    // ------------------------------------------------------------------ confirm and write
+
+    let move = null;   // { issues, route, checks, phase: 'checking'|'ready'|'running'|'done', results }
+
+    function startMove(issues, route) {
+        if (!issues.length || !route) return;
+        move = { issues, route, checks: null, phase: 'checking', results: null, resolution: '' };
+        renderMove();
+        window.bootstrap?.Modal.getOrCreateInstance(els.modal).show();
+        request(config.checkUrl, payload()).then((checks) => {
+            if (!move) return;
+            move.checks = new Map((checks || []).map((c) => [c.key, c]));
+            move.phase = 'ready';
+            renderMove();
+        }).catch((error) => {
+            if (!move) return;
+            move.checks = new Map(move.issues.map((i) => [i.key, { key: i.key, ok: false, message: error?.message || text['Move.CheckFailed'] }]));
+            move.phase = 'ready';
+            renderMove();
+        });
+    }
+
+    function payload(onlyOk) {
+        const issues = onlyOk ? move.issues.filter((i) => move.checks?.get(i.key)?.ok) : move.issues;
+        return {
+            items: issues.map((i) => ({ key: i.key, from: i.statusId, steps: move.route.steps })),
+            resolutionId: move.resolution || null
+        };
+    }
+
+    function needsResolution() {
+        if (!move?.checks) return { show: false, required: false };
+        const checks = Array.from(move.checks.values()).filter((c) => c.ok);
+        const required = checks.some((c) => c.needsResolution);
+        // Later steps of a longer path are checked only when taken: offer a resolution when one ends in "done".
+        const laterDone = move.route.steps.slice(1).some((s) => statusOf(s.to).category === 'done');
+        return { show: required || laterDone || checks.some((c) => c.offersResolution), required };
+    }
+
+    function renderMove() {
+        if (!move) return;
+        const route = move.route;
+        const path = [move.issues[0].status].concat(route.steps.map((s) => statusOf(s.to).name || s.to));
+        const tone = (category) => ({ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[category] || 'is-neutral');
+        const pill = (name, category) => `<span class="tbx-pill ${tone(category)}">${esc(name)}</span>`;
+        let html = `<p>${esc(route.steps.length > 1 ? fmt(text['Move.IntroMulti'], number(move.issues.length), number(route.steps.length)) : fmt(text['Move.Intro'], number(move.issues.length)))}</p>`;
+        if (route.steps.length > 1) {
+            html += `<p class="wf-label">${esc(text['Move.Path'])}</p><ol class="wf-move-path">`
+                + path.map((name, i) => `<li>${pill(name, i === 0 ? move.issues[0].statusCategory : statusOf(route.steps[i - 1].to).category)}${i > 0 ? `<span class="wf-muted">${esc(route.steps[i - 1].name || '')}</span>` : ''}</li>`).join('')
+                + '</ol>';
+        }
+        html += '<ul class="wf-move-issues">' + move.issues.map((issue) => {
+            const check = move.checks?.get(issue.key);
+            const result = move.results?.find((r) => r.key === issue.key);
+            let note = '';
+            if (result) {
+                note = result.ok
+                    ? `<span class="wf-move-ok">${icon('check', 14)}${esc(text['Move.ResultOk'])}</span>`
+                    : `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc((result.stepsDone ? fmt(text['Move.ResultSteps'], result.stepsDone, result.stepsTotal) + ' ' : '') + (result.message || text['Move.Failed']))}</span>`;
+            } else if (move.phase === 'checking' || !check) {
+                note = `<span class="wf-muted">${esc(text['Move.Checking'])}</span>`;
+            } else if (!check.ok) {
+                note = `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc(check.message || text['Move.CheckFailed'])}</span>`;
+            }
+            return `<li><span class="wf-key">${esc(issue.key)}</span><span class="wf-move-summary">${esc(issue.summary)}</span>`
+                + `<span class="wf-move-change">${pill(issue.status, issue.statusCategory)}${icon('chevron-right', 14)}${pill(route.to.name, route.to.category)}</span>${note}</li>`;
+        }).join('') + '</ul>';
+
+        const resolution = needsResolution();
+        if (resolution.show && move.phase !== 'done') {
+            const resolutions = catalog.items(catalog.state, 'resolutions');
+            html += '<div class="tbx-field wf-move-resolution">'
+                + `<label class="tbx-field-label" for="wf-move-resolution">${esc(text['Move.Resolution'])}</label>`
+                + `<select class="form-select" id="wf-move-resolution" data-wf-move-resolution${move.phase === 'running' ? ' disabled' : ''}>`
+                + `<option value="">${esc(resolution.required ? text['Move.ResolutionNeeded'] : text['Move.ResolutionOptional'])}</option>`
+                + resolutions.map((r) => `<option value="${esc(r.id)}"${r.id === move.resolution ? ' selected' : ''}>${esc(r.name)}</option>`).join('')
+                + '</select></div>';
+        }
+        if (move.phase === 'done') {
+            const ok = move.results.filter((r) => r.ok).length;
+            html += `<p class="wf-move-summary-line" role="status">${esc(ok === move.results.length ? text['Move.Done'] : fmt(text['Move.Partial'], number(ok), number(move.results.length)))}</p>`;
+        }
+        els.moveBody.innerHTML = html;
+
+        const okCount = move.checks ? Array.from(move.checks.values()).filter((c) => c.ok).length : 0;
+        if (move.phase === 'done') {
+            els.moveOk.textContent = text['Move.Close'];
+            els.moveOk.disabled = false;
+        } else {
+            els.moveOk.textContent = move.phase === 'running' ? text['Move.Running']
+                : okCount === 1 && move.issues.length === 1 ? text['Move.ConfirmOne'] : fmt(text['Move.Confirm'], number(okCount));
+            els.moveOk.disabled = move.phase !== 'ready' || !okCount || (resolution.required && !move.resolution);
+        }
+        if (move.phase === 'ready' && !okCount) {
+            els.moveBody.insertAdjacentHTML('beforeend', `<p class="wf-move-bad">${esc(text['Move.NoneOk'])}</p>`);
+        }
+        focusMove();
+    }
+
+    // Keys stay in the dialog (Esc closes it, Enter confirms): focus the next useful control.
+    function focusMove() {
+        if (!move || !els.modal.classList.contains('show')) return;
+        const active = document.activeElement;
+        if (els.modal.contains(active) && active !== els.modal && !(active === els.moveOk && els.moveOk.disabled)) return;
+        const target = els.moveBody.querySelector('[data-wf-move-resolution]:not(:disabled)')
+            || (!els.moveOk.disabled ? els.moveOk : els.modal.querySelector('[data-wf-move-cancel]'));
+        target?.focus();
+    }
+
+    els.modal.addEventListener('shown.bs.modal', focusMove);
+
+    els.moveBody.addEventListener('change', (event) => {
+        if (event.target.matches('[data-wf-move-resolution]') && move) {
+            move.resolution = event.target.value;
+            renderMove();
+        }
+    });
+
+    els.moveForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!move) return;
+        if (move.phase === 'done') {
+            window.bootstrap?.Modal.getInstance(els.modal)?.hide();
+            return;
+        }
+        if (els.moveOk.disabled) return;
+        move.phase = 'running';
+        renderMove();
+        try {
+            move.results = await request(config.transitionUrl, payload(true));
+        } catch (error) {
+            move.results = payload(true).items.map((i) => ({ key: i.key, ok: false, message: error?.message || text['Move.Failed'] }));
+        }
+        // Issues not sent (the check refused them) keep their check message.
+        move.issues.filter((i) => !move.results.some((r) => r.key === i.key)).forEach((i) => {
+            move.results.push({ key: i.key, ok: false, message: move.checks?.get(i.key)?.message || text['Move.CheckFailed'] });
+        });
+        move.phase = 'done';
+        applyResults(move.results);
+        renderMove();
+        els.moveOk.focus();
+    });
+
+    els.modal.addEventListener('hidden.bs.modal', () => {
+        move = null;
+        els.moveBody.innerHTML = '';
+    });
+
+    // The rows as Jira has them now replace the old ones in every tab read; counts are read again.
+    function applyResults(results) {
+        const fresh = new Map(results.filter((r) => r.issue).map((r) => [r.key, r.issue]));
+        if (!fresh.size) return;
+        state.data.forEach((entry) => {
+            if (entry.status !== 'ready') return;
+            entry.issues = entry.issues.map((issue) => fresh.get(issue.key) || issue);
+        });
+        fresh.forEach((issue, key) => {
+            state.live.delete(key);
+        });
+        state.checked.clear();
+        const active = state.active && state.data.get(state.active.id);
+        state.counts.clear();
+        state.countToken++;
+        if (active?.status === 'ready') state.counts.set(state.active.id, active.total);
+        render();
+        countOthers();
     }
 
     // ------------------------------------------------------------------ layout: the two columns scroll on their own
@@ -735,14 +1132,34 @@
             syncWorkflows();
             return;
         }
+        const box = event.target.closest('[data-wf-check]');
+        if (box) {
+            toggleCheck(box.dataset.wfCheck, box.checked);
+            return;
+        }
         const row = event.target.closest('[data-wf-key]');
         if (row) select(row.dataset.wfKey);
+    });
+
+    els.list.addEventListener('contextmenu', (event) => {
+        const row = event.target.closest('[data-wf-key]');
+        const issue = row && issuesOf(state.active).find((x) => x.key === row.dataset.wfKey);
+        if (!issue) return;
+        event.preventDefault();
+        openMenu(issue, event.clientX, event.clientY, row);
     });
 
     // Up/Down move through the list (a listbox); Enter opens the issue's detail on a phone.
     els.list.addEventListener('keydown', (event) => {
         const row = event.target.closest('[data-wf-key]');
-        if (!row) return;
+        if (!row || event.target.matches('[data-wf-check]')) return;
+        if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+            event.preventDefault();
+            const issue = issuesOf(state.active).find((x) => x.key === row.dataset.wfKey);
+            const box = row.getBoundingClientRect();
+            if (issue) openMenu(issue, box.left + 24, box.bottom - 4, row);
+            return;
+        }
         const rows = Array.from(els.list.querySelectorAll('[data-wf-key]'));
         const at = rows.indexOf(row);
         let next = null;
@@ -756,7 +1173,41 @@
         select(next.dataset.wfKey, true);
     });
 
+    els.detail.addEventListener('change', (event) => {
+        if (event.target.matches('[data-wf-move-select]')) {
+            els.detail.querySelector('[data-wf-move-go]').disabled = event.target.value === '';
+        }
+    });
+
+    els.bulk.addEventListener('change', (event) => {
+        if (event.target.matches('[data-wf-bulk-select]')) {
+            els.bulk.querySelector('[data-wf-bulk-go]').disabled = event.target.value === '';
+        }
+    });
+
+    els.bulk.addEventListener('click', (event) => {
+        if (event.target.closest('[data-wf-bulk-clear]')) {
+            state.checked.clear();
+            renderBulk();
+            renderList();
+            return;
+        }
+        if (event.target.closest('[data-wf-bulk-go]')) {
+            const issues = checkedIssues();
+            const routes = issues.length ? routesFor(issues[0]) : null;
+            const route = routes?.[Number(els.bulk.querySelector('[data-wf-bulk-select]').value)];
+            if (route) startMove(issues, route);
+        }
+    });
+
     els.detail.addEventListener('click', async (event) => {
+        if (event.target.closest('[data-wf-move-go]')) {
+            const issue = selectedIssue();
+            const routes = issue ? routesFor(issue) : null;
+            const route = routes?.[Number(els.detail.querySelector('[data-wf-move-select]').value)];
+            if (route) startMove([issue], route);
+            return;
+        }
         const tab = event.target.closest('[data-wf-detail-tab]');
         if (tab) {
             state.detailTab = tab.dataset.wfDetailTab;

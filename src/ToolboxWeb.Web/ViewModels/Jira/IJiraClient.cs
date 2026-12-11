@@ -45,6 +45,12 @@ public interface IJiraClient : IDisposable
     /// <summary>One issue's description and comments, as Jira renders them (HTML).</summary>
     Task<JiraIssueDetail> GetIssueDetailAsync(string issueKey, CancellationToken cancellationToken = default);
 
+    /// <summary>The steps Jira offers for an issue now, with the fields their screens ask for.</summary>
+    Task<List<JiraTransitionOption>> GetTransitionsAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Takes one step; the resolution (id) is sent only when given.</summary>
+    Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default);
+
     /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
     Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);
 }

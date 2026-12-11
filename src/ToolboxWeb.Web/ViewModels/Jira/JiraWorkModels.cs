@@ -91,3 +91,69 @@ public sealed class JiraWorkCountRequest
 {
     public List<string> Jqls { get; set; } = [];
 }
+
+// ------------------------------------------------------------------ status changes (stage B)
+
+/// <summary>
+/// A step Jira offers for an issue now (GET /rest/api/2/issue/{key}/transitions?expand=transitions.fields).
+/// </summary>
+/// <param name="HasResolution">The step's screen has the Resolution field.</param>
+/// <param name="NeedsResolution">…and Jira requires it.</param>
+/// <param name="OtherRequired">Names of other required fields Toolkit cannot fill: the step is done in Jira.</param>
+public sealed record JiraTransitionOption(
+    string Id,
+    string Name,
+    string ToStatusId,
+    string ToStatus,
+    string ToCategory,
+    bool HasResolution,
+    bool NeedsResolution,
+    List<string> OtherRequired);
+
+/// <summary>One step of a requested change: the status it leads to and, when known, the step's name.</summary>
+public sealed class JiraTransitionStep
+{
+    public string? To { get; set; }
+    public string? Name { get; set; }
+}
+
+/// <summary>One issue to move, through one or more steps.</summary>
+public sealed class JiraTransitionItem
+{
+    public string? Key { get; set; }
+
+    /// <summary>The status the page saw (id); a different status in Jira means someone moved it meanwhile.</summary>
+    public string? From { get; set; }
+
+    public List<JiraTransitionStep> Steps { get; set; } = [];
+}
+
+/// <summary>Body of POST /JiraWorkflow/Check and /JiraWorkflow/Transition.</summary>
+public sealed class JiraTransitionRequest
+{
+    public List<JiraTransitionItem> Items { get; set; } = [];
+
+    /// <summary>Resolution (id) for the steps whose screen asks for it.</summary>
+    public string? ResolutionId { get; set; }
+}
+
+/// <summary>What Jira says about an issue's first step before anything is written.</summary>
+public sealed class JiraTransitionCheck
+{
+    public string Key { get; init; } = string.Empty;
+    public bool Ok { get; init; }
+    public string? Message { get; init; }
+    public bool NeedsResolution { get; init; }
+    public bool OffersResolution { get; init; }
+}
+
+/// <summary>What happened to one issue; Issue is its row as Jira has it now (null when it could not be read).</summary>
+public sealed class JiraTransitionResult
+{
+    public string Key { get; init; } = string.Empty;
+    public bool Ok { get; init; }
+    public int StepsDone { get; init; }
+    public int StepsTotal { get; init; }
+    public string? Message { get; init; }
+    public JiraWorkIssue? Issue { get; set; }
+}

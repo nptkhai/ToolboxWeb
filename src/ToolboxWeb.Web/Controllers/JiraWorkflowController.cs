@@ -24,14 +24,20 @@ public class JiraWorkflowController : Controller
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly AppModeInfo _mode;
     private readonly IDesktopJiraService _desktopJira;
+    private readonly IJiraTransitionService _transitions;
+    private readonly ICurrentUserService _currentUser;
 
     public JiraWorkflowController(
         IJiraAuthService jiraAuth,
         IJiraWorkService work,
         IStringLocalizer<SharedResource> localizer,
         AppModeInfo mode,
-        IDesktopJiraService desktopJira)
+        IDesktopJiraService desktopJira,
+        IJiraTransitionService transitions,
+        ICurrentUserService currentUser)
     {
+        _transitions = transitions;
+        _currentUser = currentUser;
         _jiraAuth = jiraAuth;
         _work = work;
         _localizer = localizer;
@@ -119,6 +125,77 @@ public class JiraWorkflowController : Controller
         {
             return Json(JiraApiResponse<object>.Fail(Message(ex, "JiraWorkflow.IssueFailed")));
         }
+    }
+
+    /// <summary>The steps Jira offers for an issue now (issues whose workflow the catalog does not know).</summary>
+    [HttpGet("/JiraWorkflow/Transitions")]
+    public async Task<IActionResult> Transitions([FromQuery] string? key)
+    {
+        var session = await _jiraAuth.GetCurrentSessionAsync(HttpContext);
+        if (session is null)
+        {
+            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
+        }
+
+        if (!JiraWorkService.IsValidKey(key))
+        {
+            return Json(JiraApiResponse<object>.Fail(_localizer["Jira.InvalidRequest"].Value));
+        }
+
+        try
+        {
+            return Json(JiraApiResponse<object>.Ok(await _transitions.GetOptionsAsync(session, key!, HttpContext.RequestAborted)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Json(JiraApiResponse<object>.Fail(Message(ex, "JiraWorkflow.Move.Failed")));
+        }
+    }
+
+    /// <summary>Before the confirmation: still in the status the page saw, and is the first step offered now? Writes nothing.</summary>
+    [HttpPost("/JiraWorkflow/Check")]
+    [ValidateAntiForgeryToken]
+    [AllowWhenUnlicensed]
+    public async Task<IActionResult> Check([FromBody] JiraTransitionRequest? request)
+    {
+        var session = await _jiraAuth.GetCurrentSessionAsync(HttpContext);
+        if (session is null)
+        {
+            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
+        }
+
+        if (!JiraTransitionService.IsValid(request))
+        {
+            return Json(JiraApiResponse<object>.Fail(_localizer["Jira.InvalidRequest"].Value));
+        }
+
+        try
+        {
+            return Json(JiraApiResponse<object>.Ok(await _transitions.CheckAsync(session, request!, HttpContext.RequestAborted)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Json(JiraApiResponse<object>.Fail(Message(ex, "JiraWorkflow.Move.Failed")));
+        }
+    }
+
+    /// <summary>Writes status changes to Jira after the person confirmed them; one result per issue.</summary>
+    [HttpPost("/JiraWorkflow/Transition")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Transition([FromBody] JiraTransitionRequest? request)
+    {
+        var session = await _jiraAuth.GetCurrentSessionAsync(HttpContext);
+        if (session is null)
+        {
+            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
+        }
+
+        if (!JiraTransitionService.IsValid(request))
+        {
+            return Json(JiraApiResponse<object>.Fail(_localizer["Jira.InvalidRequest"].Value));
+        }
+
+        return Json(JiraApiResponse<object>.Ok(await _transitions.RunAsync(session, _currentUser.UserId, request!, HttpContext.RequestAborted)));
     }
 
     private string Message(Exception ex, string fallbackKey) => JiraErrorHelper.ToUserMessage(

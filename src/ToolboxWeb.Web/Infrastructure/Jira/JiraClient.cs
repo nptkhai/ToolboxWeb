@@ -723,6 +723,75 @@ public sealed class JiraClient : IJiraClient
         };
     }
 
+    public async Task<List<JiraTransitionOption>> GetTransitionsAsync(string issueKey, CancellationToken cancellationToken = default)
+    {
+        using var doc = JsonDocument.Parse(await GetStringAsync(
+            "/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "/transitions?expand=transitions.fields", cancellationToken));
+        var options = new List<JiraTransitionOption>();
+        if (!doc.RootElement.TryGetProperty("transitions", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            return options;
+        }
+
+        foreach (var item in list.EnumerateArray())
+        {
+            var to = item.TryGetProperty("to", out var t) ? t : default;
+            var category = to.ValueKind == JsonValueKind.Object && to.TryGetProperty("statusCategory", out var c) ? ReadString(c, "key") : null;
+            var hasResolution = false;
+            var needsResolution = false;
+            var other = new List<string>();
+            if (item.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var field in fields.EnumerateObject())
+                {
+                    var required = field.Value.TryGetProperty("required", out var r) && r.ValueKind == JsonValueKind.True;
+                    var hasDefault = field.Value.TryGetProperty("hasDefaultValue", out var d) && d.ValueKind == JsonValueKind.True;
+                    if (field.Name == "resolution")
+                    {
+                        hasResolution = true;
+                        needsResolution = required;
+                    }
+                    else if (required && !hasDefault)
+                    {
+                        other.Add(ReadString(field.Value, "name") ?? field.Name);
+                    }
+                }
+            }
+
+            options.Add(new JiraTransitionOption(
+                ReadString(item, "id") ?? string.Empty,
+                ReadString(item, "name") ?? string.Empty,
+                ReadString(to, "id") ?? string.Empty,
+                ReadString(to, "name") ?? string.Empty,
+                category ?? string.Empty,
+                hasResolution,
+                needsResolution,
+                other));
+        }
+
+        return options;
+    }
+
+    public async Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default)
+    {
+        var body = new Dictionary<string, object> { ["transition"] = new Dictionary<string, string> { ["id"] = transitionId } };
+        if (!string.IsNullOrEmpty(resolutionId))
+        {
+            body["fields"] = new Dictionary<string, object> { ["resolution"] = new Dictionary<string, string> { ["id"] = resolutionId } };
+        }
+
+        var json = JsonSerializer.Serialize(body);
+        await ReadSuccessAsync(await SendAsync(() =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, Url("/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "/transitions"))
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("X-Atlassian-Token", "no-check");
+            return request;
+        }, cancellationToken));
+    }
+
     // POST /rest/api/2/search: the query in the body (it can hold hundreds of project keys), and
     // validateQuery "warn" so a project this account cannot see is a warning, not an error.
     private async Task<string> PostSearchAsync(string jql, int startAt, int maxResults, bool withFields, CancellationToken cancellationToken)

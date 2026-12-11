@@ -64,6 +64,86 @@ public sealed partial class FakeJiraClient
         });
     }
 
+    // Which sample workflow an issue follows: the same rules as the sample schemes (PSRL has its
+    // own; a project with no known scheme gets the task workflow, as a real Jira would give it one).
+    private static string FakeWorkflowOf(JiraWorkIssue issue)
+    {
+        if (issue.Project == "PSRL")
+        {
+            return "Build Release Workflow ver1.0";
+        }
+
+        return issue.IssueTypeId switch
+        {
+            "10001" => "Us Ongoing Workflow v1.0",
+            "10100" or "10101" => "Task & Sub Task Workflow ver1.0",
+            "10203" => "Support Workflow ver1.0",
+            "10201" => "Build Release Workflow ver1.0",
+            "10000" or "10200" => "Epic Wbs Workflow ver1.0",
+            _ => issue.Project == "ASC" ? "Task & Sub Task Workflow ver1.0" : "Bug Workflow ver1.0"
+        };
+    }
+
+    public Task<List<JiraTransitionOption>> GetTransitionsAsync(string issueKey, CancellationToken cancellationToken = default)
+    {
+        var issue = WorkIssues().FirstOrDefault(x => string.Equals(x.Key, issueKey, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Jira API lỗi 404: Issue Does Not Exist");
+        return Task.FromResult(FakeTransitions(issue));
+    }
+
+    private static List<JiraTransitionOption> FakeTransitions(JiraWorkIssue issue)
+    {
+        var workflow = FakeWorkflowOf(issue);
+        var index = Array.FindIndex(SampleWorkflows, x => x.Name == workflow);
+        var options = new List<JiraTransitionOption>();
+        for (var i = 0; i < SampleWorkflows[index].Steps.Length; i++)
+        {
+            var step = SampleWorkflows[index].Steps[i];
+            var arrow = step.IndexOf('>');
+            var colon = step.IndexOf(':');
+            if (step[..arrow] != issue.Status)
+            {
+                continue;
+            }
+
+            var to = SampleStatuses.First(x => x.Name == step[(arrow + 1)..colon]);
+            var done = to.Category == "done";
+            // One sample step asks for a field Toolkit cannot fill, to show the "do it in Jira" case.
+            var other = workflow == "Us Ongoing Workflow v1.0" && to.Name == "Done" ? new List<string> { "Fix Version/s" } : [];
+            options.Add(new JiraTransitionOption(
+                (index * 100 + i + 11).ToString(CultureInfo.InvariantCulture), step[(colon + 1)..], to.Id, to.Name, to.Category, done, done, other));
+        }
+
+        return options;
+    }
+
+    public Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default)
+    {
+        lock (_workLock)
+        {
+            var issue = WorkIssues().FirstOrDefault(x => string.Equals(x.Key, issueKey, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Jira API lỗi 404: Issue Does Not Exist");
+            var option = FakeTransitions(issue).FirstOrDefault(x => x.Id == transitionId)
+                ?? throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[\"It seems that you have tried to perform a workflow operation that is not valid for the current state of this issue.\"],\"errors\":{}}");
+            if (option.OtherRequired.Count > 0)
+            {
+                throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[],\"errors\":{\"fixVersions\":\"Fix Version/s is required.\"}}");
+            }
+
+            if (option.NeedsResolution && string.IsNullOrEmpty(resolutionId))
+            {
+                throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[],\"errors\":{\"resolution\":\"Resolution is required.\"}}");
+            }
+
+            issue.StatusId = option.ToStatusId;
+            issue.Status = option.ToStatus;
+            issue.StatusCategory = option.ToCategory;
+            issue.Updated = AppClock.Now;
+        }
+
+        return Task.CompletedTask;
+    }
+
     private List<JiraWorkIssue> Matching(string jql)
     {
         var condition = JqlCondition(jql);

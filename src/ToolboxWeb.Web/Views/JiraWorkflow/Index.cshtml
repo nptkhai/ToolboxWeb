@@ -21,7 +21,12 @@
         "Field.TypePriority", "Field.Due", "Field.Estimate", "Field.Assignee", "Field.Updated", "Field.Workflow", "DetailTabs",
         "Tab.Content", "Tab.Flow", "Tab.Comments", "NoDescription", "NoComments", "CommentsMore", "DetailLoading", "DetailFailed",
         "Flow.Statuses", "Flow.Next", "Flow.From", "Flow.NoNext", "Flow.NoFrom", "Flow.Unknown", "Flow.ByDefault", "Flow.Mapped", "Late",
-        "Waiting", "Unassigned", "NoDue", "NoEstimate", "ListLabel", "Current", "Count.Unknown"
+        "Waiting", "Unassigned", "NoDue", "NoEstimate", "ListLabel", "Current", "Count.Unknown",
+        "Move.Label", "Move.Pick", "Move.Button", "Move.Direct", "Move.Multi", "Move.Steps", "Move.Title", "Move.Intro", "Move.IntroMulti",
+        "Move.Path", "Move.Checking", "Move.CheckOk", "Move.CheckFailed", "Move.Resolution", "Move.ResolutionNeeded", "Move.ResolutionOptional",
+        "Move.Confirm", "Move.ConfirmOne", "Move.Running", "Move.Done", "Move.Partial", "Move.ResultOk", "Move.ResultSteps", "Move.Close",
+        "Move.NoneOk", "Move.LoadingSteps", "Move.NoSteps", "Move.Menu", "Move.Select", "Move.Selected", "Move.ClearSelection",
+        "Move.OtherStatus", "Move.Failed", "Move.NeedsResolution"
     ];
     var config = new
     {
@@ -31,6 +36,9 @@
         searchUrl = Url.Action("Search", "JiraWorkflow"),
         countUrl = Url.Action("Count", "JiraWorkflow"),
         issueUrl = Url.Action("Issue", "JiraWorkflow"),
+        transitionsUrl = Url.Action("Transitions", "JiraWorkflow"),
+        checkUrl = Url.Action("Check", "JiraWorkflow"),
+        transitionUrl = Url.Action("Transition", "JiraWorkflow"),
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
@@ -89,6 +97,8 @@
     <div class="wf-chips" role="group" aria-label="@T["JiraWorkflow.ChipsLabel"]" data-wf-chips></div>
     <p class="wf-note" data-wf-note hidden></p>
 
+    <div class="wf-bulk" data-wf-bulk hidden></div>
+
     <div class="wf-body" data-wf-body>
         <section class="tbx-panel wf-list-panel" aria-label="@T["JiraWorkflow.ListLabel"]">
             <div class="wf-list-scroll" data-wf-list></div>
@@ -98,6 +108,26 @@
 
     <p class="tbx-shortcuts" data-shortcuts-line></p>
 </div>
+
+@* Every status change asks here first: the issues, old → new status, the steps of a longer
+   path, what Jira says about each issue now, and the resolution when a step asks for one. *@
+<div class="modal fade" id="wf-move-modal" tabindex="-1" aria-labelledby="wf-move-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" data-wf-move-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="wf-move-title">@T["JiraWorkflow.Move.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body" data-wf-move-body></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-wf-move-cancel>@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary" data-wf-move-ok disabled></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="wf-menu" role="menu" data-wf-menu hidden></div>
 
 <script id="jira-workflow-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
 

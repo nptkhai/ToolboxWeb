@@ -536,11 +536,16 @@ Lưu ý:
 | JWF-03 | Phạm vi: Việc của tôi đang mở (mặc định) / theo dự án / bộ lọc yêu thích / JQL; nhớ trong trình duyệt | | |
 | JWF-04 | Tìm theo mã, tiêu đề, người xử lý; chip Quá hạn / Đang chờ / Chưa ước tính và theo từng trạng thái (đếm sẵn) | | |
 | JWF-05 | Danh sách – chi tiết hai cột, mỗi cột cuộn riêng (điện thoại: danh sách rồi chi tiết, có nút quay lại). Chi tiết: thông tin chính, tab Nội dung (mô tả Jira đã làm sạch bằng DOMPurify), Luồng workflow (trạng thái hiện tại, đi tiếp được, đến từ), Bình luận (chỉ đọc, mở Jira để trả lời) | | |
+| JWF-06 | Chuyển trạng thái (ghi lên Jira, luôn hỏi xác nhận): ô chọn trong chi tiết gồm bước trực tiếp và trạng thái đi được qua nhiều bước (đường ngắn nhất trong danh mục, tối đa 4 bước); issue của workflow chưa biết thì lấy bước Jira đang cho | | |
+| JWF-07 | Hộp thoại xác nhận: danh sách issue cũ → mới, các trạng thái sẽ đi qua; hỏi Jira trước (issue còn ở trạng thái đó không, bước có được cho không, có cần Resolution không); chọn Kết quả xử lý khi bước đòi; kết quả từng issue, dừng ở bước lỗi kèm lời Jira; mỗi issue một dòng lịch sử hoạt động | | |
+| JWF-08 | Menu chuột phải (hoặc Shift+F10) trên dòng: các bước, mở Jira, chép mã | | |
+| JWF-09 | Chọn nhiều việc cùng trạng thái và cùng workflow (ô chọn trên dòng), thanh chuyển hàng loạt | | |
 
 ### Đã biết / chưa kiểm tra
 
 - Mới thử với dữ liệu Jira giả (bản Server và Web). Chưa thử Jira thật: độ dài JQL khi scheme có hàng trăm dự án, ảnh trong mô tả (cần đang đăng nhập Jira trên trình duyệt mới hiện).
-- Chuyển trạng thái, Kanban và tiện ích (phím tắt, tự làm mới, xuất Excel) làm ở các giai đoạn sau.
+- Chuyển trạng thái mới thử với dữ liệu giả: điều kiện, validator và màn nhập của bước trên Jira thật chưa kiểm tra (bước đòi trường khác Resolution thì báo và mở Jira).
+- Kanban và tiện ích (phím tắt, tự làm mới, xuất Excel) làm ở các giai đoạn sau.
 
 ---
 
