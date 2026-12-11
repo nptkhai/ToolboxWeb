@@ -540,6 +540,10 @@ Lưu ý:
 | JWF-07 | Hộp thoại xác nhận: danh sách issue cũ → mới, các trạng thái sẽ đi qua; hỏi Jira trước (issue còn ở trạng thái đó không, bước có được cho không, có cần Resolution không); chọn Kết quả xử lý khi bước đòi; kết quả từng issue, dừng ở bước lỗi kèm lời Jira; mỗi issue một dòng lịch sử hoạt động | | |
 | JWF-08 | Menu chuột phải (hoặc Shift+F10) trên dòng: các bước, mở Jira, chép mã | | |
 | JWF-09 | Chọn nhiều việc cùng trạng thái và cùng workflow (ô chọn trên dòng), thanh chuyển hàng loạt | | |
+| JWF-10 | Chế độ **Kanban** (nút Danh sách / Kanban, nhớ trong trình duyệt; chỉ ở tab workflow): mỗi trạng thái một cột theo thứ tự workflow, xem 3 cột một lần (điện thoại 1 cột) với nút ‹ ›, đầu cột có số việc | | |
+| JWF-11 | Ghim một cột: mở tab hoặc tải lại thì cột ghim nằm giữa | | |
+| JWF-12 | Kéo thẻ sang cột khác: cột đi tới được thì sáng, cột không có đường thì mờ và từ chối (báo lý do); thả hợp lệ thì vẫn hỏi xác nhận như JWF-07. Tick nhiều thẻ cùng cột để chuyển cả nhóm; Shift+F10 trên thẻ mở menu các bước | | |
+| JWF-13 | Ngăn chi tiết trượt phải trên Kanban (thông tin, 3 tab phụ, ô chuyển trạng thái); Thu vào giữ thẻ đang chọn và để nút mở lại ở mép phải, Đóng hoặc Esc bỏ chọn | | |
 
 ### Đã biết / chưa kiểm tra
 

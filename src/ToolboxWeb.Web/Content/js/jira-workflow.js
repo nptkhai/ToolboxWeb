@@ -41,6 +41,12 @@
         list: root.querySelector('[data-wf-list]'),
         detail: root.querySelector('[data-wf-detail]'),
         bulk: root.querySelector('[data-wf-bulk]'),
+        board: root.querySelector('[data-wf-board]'),
+        views: Array.from(root.querySelectorAll('[data-wf-view]')),
+        drawer: document.getElementById('wf-drawer'),
+        drawerBody: document.querySelector('[data-wf-drawer-body]'),
+        drawerTitle: document.querySelector('[data-wf-drawer-title]'),
+        drawerReopen: document.querySelector('[data-wf-drawer-reopen]'),
         menu: document.querySelector('[data-wf-menu]'),
         modal: document.getElementById('wf-move-modal'),
         moveForm: document.querySelector('[data-wf-move-form]'),
@@ -53,6 +59,8 @@
         const host = document.createElement('div');
         host.className = 'content-area tbx-modal-host';
         host.appendChild(els.modal);
+        if (els.drawer) host.appendChild(els.drawer);
+        if (els.drawerReopen) host.appendChild(els.drawerReopen);
         document.body.appendChild(host);
     }
 
@@ -68,6 +76,8 @@
         details: new Map(),     // issue key → { status, detail, error }
         detailTab: 'content',
         countToken: 0,
+        boardStart: new Map(),  // tab id → first column shown on the board
+        drawerCollapsed: false, // Kanban: detail slid away but the card stays picked
         checked: new Set(),     // issue keys ticked for a change of several at once
         live: new Map()         // issue key → steps Jira offers now (issues whose workflow is not known)
     };
@@ -94,13 +104,15 @@
             if (saved && typeof saved === 'object') {
                 return {
                     scope: Object.assign({ kind: 'mine', projects: [], filterId: '', jql: '' }, saved.scope || {}),
-                    pinnedTab: typeof saved.pinnedTab === 'string' ? saved.pinnedTab : null
+                    pinnedTab: typeof saved.pinnedTab === 'string' ? saved.pinnedTab : null,
+                    view: saved.view === 'kanban' ? 'kanban' : 'list',
+                    pinnedColumns: saved.pinnedColumns && typeof saved.pinnedColumns === 'object' ? saved.pinnedColumns : {}
                 };
             }
         } catch (error) {
             // A browser without storage starts from the defaults.
         }
-        return { scope: { kind: 'mine', projects: [], filterId: '', jql: '' }, pinnedTab: null };
+        return { scope: { kind: 'mine', projects: [], filterId: '', jql: '' }, pinnedTab: null, view: 'list', pinnedColumns: {} };
     }
 
     function savePrefs() {
@@ -549,18 +561,26 @@
             + `<p class="wf-muted"><a href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(fmt(text.CommentsMore, number(entry.detail.commentTotal || comments.length)))}</a></p>`;
     }
 
+    // The detail goes into the right column of the list, or into the sliding panel of the board.
+    function detailBox() {
+        return kanbanOn() ? els.drawerBody : els.detail;
+    }
+
     function renderDetail() {
         const issue = selectedIssue();
-        root.classList.toggle('is-detail-open', Boolean(issue));
+        const kanban = kanbanOn();
+        root.classList.toggle('is-detail-open', Boolean(issue) && !kanban);
+        (kanban ? els.detail : els.drawerBody).innerHTML = '';
+        syncDrawer(issue);
         if (!issue) {
-            els.detail.innerHTML = stateBlock('empty', text.PickIssue);
+            if (!kanban) els.detail.innerHTML = stateBlock('empty', text.PickIssue);
             return;
         }
         const tabs = [['content', text['Tab.Content']], ['flow', text['Tab.Flow']], ['comments', text['Tab.Comments']]];
         const body = state.detailTab === 'flow' ? flowHtml(issue) : state.detailTab === 'comments' ? commentsHtml(issue) : contentHtml(issue);
         const updated = issue.updated && window.Toolbox?.format ? window.Toolbox.format.dateTime(new Date(issue.updated)) : '–';
         const match = workflowOf(issue);
-        els.detail.innerHTML = '<div class="wf-detail">'
+        detailBox().innerHTML = '<div class="wf-detail">'
             + `<button type="button" class="btn btn-link btn-sm wf-back" data-wf-back>${icon('arrow-left', 14)}${esc(text.Back)}</button>`
             + '<div class="wf-detail-head">'
             + `${J.issueLink(issue.key, config.browseBase, 'wf-key')}`
@@ -600,18 +620,22 @@
 
     function select(key, focus) {
         state.selected = key;
+        state.drawerCollapsed = false;
         renderList();
+        renderBoard();
         renderDetail();
         if (key) loadDetail(key);
-        if (focus) els.list.querySelector(`[data-wf-key="${CSS.escape(key)}"]`)?.focus();
+        if (focus) (kanbanOn() ? els.board : els.list).querySelector(`[data-wf-key="${CSS.escape(key)}"], [data-wf-card="${CSS.escape(key)}"]`)?.focus();
     }
 
     function render() {
+        renderView();
         renderBulk();
         renderTabs();
         renderChips();
         renderCounter();
         renderList();
+        renderBoard();
         renderDetail();
         fitHeight();
     }
@@ -744,7 +768,8 @@
         else state.checked.delete(key);
         renderBulk();
         renderList();
-        els.list.querySelector(`[data-wf-check="${CSS.escape(key)}"]`)?.focus();
+        renderBoard();
+        (kanbanOn() ? els.board : els.list).querySelector(`[data-wf-check="${CSS.escape(key)}"]`)?.focus();
     }
 
     // ------------------------------------------------------------------ right-click menu
@@ -989,6 +1014,311 @@
         countOthers();
     }
 
+    // ------------------------------------------------------------------ Kanban
+
+    // The board needs one set of columns: only a workflow tab has one.
+    function kanbanOn() {
+        return state.prefs.view === 'kanban' && state.active?.kind === 'workflow';
+    }
+
+    function renderView() {
+        const kanban = kanbanOn();
+        const canKanban = state.active?.kind === 'workflow';
+        els.views.forEach((button) => {
+            const view = button.dataset.wfView;
+            button.setAttribute('aria-pressed', String(view === (kanban ? 'kanban' : 'list')));
+            if (view === 'kanban') {
+                button.disabled = !canKanban && state.tabs.length > 0;
+                button.title = button.disabled ? text['Kanban.OnlyWorkflow'] : '';
+            }
+        });
+        els.body.hidden = kanban;
+        els.board.hidden = !kanban;
+        root.classList.toggle('is-kanban', kanban);
+    }
+
+    function perPage() {
+        return window.matchMedia('(max-width: 899.98px)').matches ? 1 : 3;
+    }
+
+    // First column shown: kept per tab; the first time, the pinned column sits in the middle.
+    function boardStart(tab, total) {
+        const per = perPage();
+        let start = state.boardStart.get(tab.id);
+        if (start === undefined) {
+            const pinned = state.prefs.pinnedColumns[tab.workflow.name];
+            const at = pinned ? tab.workflow.statuses.indexOf(pinned) : -1;
+            start = at >= 0 ? at - Math.floor(per / 2) : 0;
+        }
+        start = Math.max(0, Math.min(start, Math.max(0, total - per)));
+        state.boardStart.set(tab.id, start);
+        return start;
+    }
+
+    function cardHtml(issue) {
+        const checked = state.checked.has(issue.key);
+        const blocked = !checked && !canCheck(issue);
+        const selected = issue.key === state.selected;
+        return `<article class="wf-card${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="listitem" tabindex="0" draggable="true" data-wf-card="${esc(issue.key)}"`
+            + ` aria-label="${esc(fmt(text['Kanban.Card'], issue.key, issue.summary))}">`
+            + '<div class="wf-card-top">'
+            + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
+            + `<span class="wf-key">${esc(issue.key)}</span>`
+            + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
+            + `<span class="tbx-pill ${priorityTone(issue.priority)} wf-priority">${esc(issue.priority || '–')}</span>`
+            + '</div>'
+            + `<div class="wf-card-title">${esc(issue.summary)}</div>`
+            + '<div class="wf-row-meta">'
+            + `<span>${esc(issue.issueType)}</span><span>${esc(hours(issue))}</span>`
+            + `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`
+            + `<span class="wf-assignee">${icon('user', 12)}${esc(issue.assignee || text.Unassigned)}</span>`
+            + '</div></article>';
+    }
+
+    function renderBoard() {
+        if (!kanbanOn()) {
+            els.board.innerHTML = '';
+            return;
+        }
+        const tab = state.active;
+        const entry = state.data.get(tab.id);
+        if (!scopeCondition() || !entry || entry.status !== 'ready') {
+            // The list shows why (choose a scope, loading, error): reuse it.
+            els.board.innerHTML = `<div class="tbx-panel wf-board-state">${els.list.innerHTML}</div>`;
+            return;
+        }
+        const statuses = tab.workflow.statuses.map(statusOf);
+        const issues = visibleIssues();
+        const per = perPage();
+        const start = boardStart(tab, statuses.length);
+        const shown = statuses.slice(start, start + per);
+        const pinned = state.prefs.pinnedColumns[tab.workflow.name];
+        const nav = `<div class="wf-board-nav">`
+            + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-cols="-1" aria-label="${esc(text['Kanban.Prev'])}" title="${esc(text['Kanban.Prev'])}"${start === 0 ? ' disabled' : ''}>${icon('chevron-left', 16)}</button>`
+            + `<span class="wf-muted" aria-live="polite">${esc(fmt(text['Kanban.Columns'], number(start + 1), number(start + shown.length), number(statuses.length)))}</span>`
+            + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-cols="1" aria-label="${esc(text['Kanban.Next'])}" title="${esc(text['Kanban.Next'])}"${start + per >= statuses.length ? ' disabled' : ''}>${icon('chevron-right', 16)}</button>`
+            + '</div>';
+        const columns = shown.map((status) => {
+            const cards = issues.filter((x) => x.statusId === status.id);
+            const isPinned = pinned === status.id;
+            const tone = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[status.category] || 'is-neutral';
+            return `<section class="wf-col${isPinned ? ' is-pinned' : ''}" data-wf-col="${esc(status.id)}" aria-label="${esc(status.name)}">`
+                + '<header class="wf-col-head">'
+                + `<span class="tbx-pill ${tone}">${esc(status.name)}</span><span class="tbx-chip-count">${number(cards.length)}</span>`
+                + `<button type="button" class="wf-tab-pin wf-col-pin" data-wf-col-pin="${esc(status.id)}" aria-pressed="${isPinned}" aria-label="${esc((isPinned ? text['Kanban.Unpin'] : text['Kanban.Pin']) + ': ' + status.name)}" title="${esc(isPinned ? text['Kanban.Unpin'] : text['Kanban.Pin'])}">${icon('pin', 14)}</button>`
+                + '</header>'
+                + '<div class="wf-col-body" role="list">'
+                + (cards.length ? cards.map(cardHtml).join('') : `<p class="wf-muted wf-col-empty">${esc(text['Kanban.Empty'])}</p>`)
+                + '</div></section>';
+        }).join('');
+        els.board.innerHTML = nav + `<div class="wf-cols" style="--wf-cols:${shown.length}">${columns}</div>`;
+    }
+
+    function moveColumns(delta) {
+        const tab = state.active;
+        if (!tab || tab.kind !== 'workflow') return;
+        state.boardStart.set(tab.id, (state.boardStart.get(tab.id) || 0) + delta * perPage());
+        renderBoard();
+    }
+
+    // ------------------------------------------------------------------ Kanban: sliding detail
+
+    let drawerSilent = false;
+
+    function drawerApi() {
+        return els.drawer && window.bootstrap?.Offcanvas ? window.bootstrap.Offcanvas.getOrCreateInstance(els.drawer) : null;
+    }
+
+    function syncDrawer(issue) {
+        const api = drawerApi();
+        const open = Boolean(issue) && kanbanOn() && !state.drawerCollapsed;
+        els.drawerReopen.hidden = !(issue && kanbanOn() && state.drawerCollapsed);
+        if (issue) {
+            els.drawerTitle.textContent = issue.key;
+            els.drawerReopen.innerHTML = `${icon('chevron-left', 14)}<span>${esc(fmt(text['Drawer.Reopen'], issue.key))}</span>`;
+        }
+        if (!api) return;
+        const shown = els.drawer.classList.contains('show') || els.drawer.classList.contains('showing');
+        if (open && !shown) api.show();
+        if (!open && shown) {
+            drawerSilent = true;
+            api.hide();
+        }
+    }
+
+    els.drawer?.addEventListener('hidden.bs.offcanvas', () => {
+        // Esc or the close button: the card is no longer picked. "Slide away" keeps it.
+        if (drawerSilent) {
+            drawerSilent = false;
+            return;
+        }
+        if (!state.drawerCollapsed && kanbanOn() && state.selected) {
+            const key = state.selected;
+            state.selected = null;
+            renderBoard();
+            renderDetail();
+            els.board.querySelector(`[data-wf-card="${CSS.escape(key)}"]`)?.focus();
+        }
+    });
+
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('[data-wf-drawer-hide]')) {
+            state.drawerCollapsed = true;
+            renderDetail();
+            els.drawerReopen.focus();
+        } else if (event.target.closest('[data-wf-drawer-close]')) {
+            drawerApi()?.hide();
+        } else if (event.target.closest('[data-wf-drawer-reopen]')) {
+            state.drawerCollapsed = false;
+            renderDetail();
+        }
+    });
+
+    // ------------------------------------------------------------------ Kanban: events
+
+    els.views.forEach((button) => button.addEventListener('click', () => {
+        if (button.disabled) return;
+        state.prefs.view = button.dataset.wfView;
+        savePrefs();
+        state.selected = null;
+        state.drawerCollapsed = false;
+        render();
+    }));
+
+    els.board.addEventListener('click', (event) => {
+        const nav = event.target.closest('[data-wf-cols]');
+        if (nav) {
+            moveColumns(Number(nav.dataset.wfCols));
+            return;
+        }
+        const pin = event.target.closest('[data-wf-col-pin]');
+        if (pin) {
+            const name = state.active.workflow.name;
+            state.prefs.pinnedColumns[name] = state.prefs.pinnedColumns[name] === pin.dataset.wfColPin ? undefined : pin.dataset.wfColPin;
+            if (!state.prefs.pinnedColumns[name]) delete state.prefs.pinnedColumns[name];
+            savePrefs();
+            renderBoard();
+            return;
+        }
+        if (event.target.closest('[data-wf-retry]')) {
+            if (state.active) loadTab(state.active, true).then(countOthers);
+            return;
+        }
+        if (event.target.closest('[data-wf-sync-now]')) {
+            syncWorkflows();
+            return;
+        }
+        const box = event.target.closest('[data-wf-check]');
+        if (box) {
+            toggleCheck(box.dataset.wfCheck, box.checked);
+            return;
+        }
+        const card = event.target.closest('[data-wf-card]');
+        if (card) select(card.dataset.wfCard);
+    });
+
+    els.board.addEventListener('keydown', (event) => {
+        const card = event.target.closest('[data-wf-card]');
+        if (!card || event.target.matches('[data-wf-check]')) return;
+        const issue = issuesOf(state.active).find((x) => x.key === card.dataset.wfCard);
+        if (!issue) return;
+        if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+            event.preventDefault();
+            const box = card.getBoundingClientRect();
+            openMenu(issue, box.left + 24, box.bottom - 4, card);
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            select(issue.key, true);
+        }
+    });
+
+    els.board.addEventListener('contextmenu', (event) => {
+        const card = event.target.closest('[data-wf-card]');
+        const issue = card && issuesOf(state.active).find((x) => x.key === card.dataset.wfCard);
+        if (!issue) return;
+        event.preventDefault();
+        openMenu(issue, event.clientX, event.clientY, card);
+    });
+
+    // Drag a card (or the ticked cards of its column) onto another column. Columns the workflow
+    // reaches from that status light up; the others are dimmed and refuse the drop. The change
+    // still asks first, through the same dialog as everywhere else.
+    let drag = null;
+
+    els.board.addEventListener('dragstart', (event) => {
+        const card = event.target.closest('[data-wf-card]');
+        const issue = card && issuesOf(state.active).find((x) => x.key === card.dataset.wfCard);
+        const routes = issue ? routesFor(issue) : null;
+        if (!issue || !routes) {
+            event.preventDefault();
+            return;
+        }
+        const issues = state.checked.has(issue.key) && state.checked.size > 1 ? checkedIssues() : [issue];
+        drag = { issue, issues, routes };
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', issue.key);
+        card.classList.add('is-dragging');
+        els.board.querySelectorAll('[data-wf-col]').forEach((col) => {
+            const id = col.dataset.wfCol;
+            if (id === issue.statusId) return;
+            col.classList.add(routes.some((r) => r.to.id === id) ? 'is-allowed' : 'is-blocked');
+        });
+    });
+
+    els.board.addEventListener('dragover', (event) => {
+        if (!drag) return;
+        const col = event.target.closest('[data-wf-col]');
+        drag.over = col ? col.dataset.wfCol : null;
+        els.board.querySelectorAll('.wf-col.is-over').forEach((c) => { if (c !== col) c.classList.remove('is-over'); });
+        // Only a reachable column takes the drop; over a dimmed one the browser shows "no drop".
+        if (!col || !col.classList.contains('is-allowed')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        col.classList.add('is-over');
+    });
+
+    // Leaving the board forgets the column ("dragleave" also fires when the drop is refused).
+    document.addEventListener('dragover', (event) => {
+        if (drag && !els.board.contains(event.target)) drag.over = null;
+    });
+
+    els.board.addEventListener('drop', (event) => {
+        const col = drag && event.target.closest('[data-wf-col]');
+        if (!col) return;
+        event.preventDefault();
+        const current = drag;
+        endDrag();
+        const id = col.dataset.wfCol;
+        if (id === current.issue.statusId) return;
+        // Routes come shortest first: the first one to that status is a direct step when there is one.
+        const route = current.routes.find((r) => r.to.id === id);
+        if (!route) {
+            notify(fmt(text['Kanban.Refused'], current.issue.key, statusOf(id).name, current.issue.status), 'warning');
+            return;
+        }
+        startMove(current.issues, route);
+    });
+
+    function endDrag() {
+        drag = null;
+        els.board.querySelectorAll('.is-allowed, .is-blocked, .is-over, .is-dragging').forEach((el) => el.classList.remove('is-allowed', 'is-blocked', 'is-over', 'is-dragging'));
+    }
+
+    // A drop on a dimmed column never fires "drop": say why when the drag ends there.
+    els.board.addEventListener('dragend', () => {
+        const current = drag;
+        endDrag();
+        if (!current?.over || current.over === current.issue.statusId) return;
+        if (!current.routes.some((r) => r.to.id === current.over)) {
+            notify(fmt(text['Kanban.Refused'], current.issue.key, statusOf(current.over).name, current.issue.status), 'warning');
+        }
+    });
+
+    // A phone turned sideways (or a window made wider) shows another number of columns.
+    window.addEventListener('resize', () => {
+        if (kanbanOn()) renderBoard();
+    });
+
     // ------------------------------------------------------------------ layout: the two columns scroll on their own
 
     function fitHeight() {
@@ -1000,6 +1330,10 @@
         const line = root.querySelector('[data-shortcuts-line]');
         const below = line ? line.getBoundingClientRect().height + 24 : 24;
         els.body.style.height = Math.max(360, window.innerHeight - top - below) + 'px';
+        if (!els.board.hidden) {
+            const boardTop = els.board.getBoundingClientRect().top;
+            els.board.style.height = Math.max(360, window.innerHeight - boardTop - below) + 'px';
+        }
     }
 
     window.addEventListener('resize', fitHeight);
@@ -1173,11 +1507,11 @@
         select(next.dataset.wfKey, true);
     });
 
-    els.detail.addEventListener('change', (event) => {
+    [els.detail, els.drawerBody].forEach((box) => box.addEventListener('change', (event) => {
         if (event.target.matches('[data-wf-move-select]')) {
-            els.detail.querySelector('[data-wf-move-go]').disabled = event.target.value === '';
+            box.querySelector('[data-wf-move-go]').disabled = event.target.value === '';
         }
-    });
+    }));
 
     els.bulk.addEventListener('change', (event) => {
         if (event.target.matches('[data-wf-bulk-select]')) {
@@ -1190,6 +1524,7 @@
             state.checked.clear();
             renderBulk();
             renderList();
+            renderBoard();
             return;
         }
         if (event.target.closest('[data-wf-bulk-go]')) {
@@ -1200,11 +1535,11 @@
         }
     });
 
-    els.detail.addEventListener('click', async (event) => {
+    [els.detail, els.drawerBody].forEach((box) => box.addEventListener('click', async (event) => {
         if (event.target.closest('[data-wf-move-go]')) {
             const issue = selectedIssue();
             const routes = issue ? routesFor(issue) : null;
-            const route = routes?.[Number(els.detail.querySelector('[data-wf-move-select]').value)];
+            const route = routes?.[Number(box.querySelector('[data-wf-move-select]').value)];
             if (route) startMove([issue], route);
             return;
         }
@@ -1232,7 +1567,7 @@
         if (copy) {
             if (await copyText(copy.dataset.wfCopy)) notify(fmt(text.Copied, copy.dataset.wfCopy), 'success');
         }
-    });
+    }));
 
     // Plain http has no clipboard API: a hidden text box and the copy command do the same.
     async function copyText(value) {

@@ -26,7 +26,9 @@
         "Move.Path", "Move.Checking", "Move.CheckOk", "Move.CheckFailed", "Move.Resolution", "Move.ResolutionNeeded", "Move.ResolutionOptional",
         "Move.Confirm", "Move.ConfirmOne", "Move.Running", "Move.Done", "Move.Partial", "Move.ResultOk", "Move.ResultSteps", "Move.Close",
         "Move.NoneOk", "Move.LoadingSteps", "Move.NoSteps", "Move.Menu", "Move.Select", "Move.Selected", "Move.ClearSelection",
-        "Move.OtherStatus", "Move.Failed", "Move.NeedsResolution"
+        "Move.OtherStatus", "Move.Failed", "Move.NeedsResolution",
+        "Kanban.OnlyWorkflow", "Kanban.Columns", "Kanban.Prev", "Kanban.Next", "Kanban.Pin", "Kanban.Unpin", "Kanban.Empty",
+        "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen"
     ];
     var config = new
     {
@@ -85,6 +87,14 @@
         </div>
         <span class="tbx-toolbar-summary wf-counter" data-wf-counter aria-live="polite"></span>
         <span class="tbx-toolbar-spacer"></span>
+        <div class="btn-group btn-group-sm wf-view-switch" role="group" aria-label="@T["JiraWorkflow.View.Label"]">
+            <button type="button" class="btn btn-outline-secondary" data-wf-view="list" aria-pressed="true">
+                <tbx-icon name="list" /><span class="wf-btn-text">@T["JiraWorkflow.View.List"]</span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" data-wf-view="kanban" aria-pressed="false">
+                <tbx-icon name="kanban" /><span class="wf-btn-text">@T["JiraWorkflow.View.Kanban"]</span>
+            </button>
+        </div>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-refresh>
             <tbx-icon name="refresh-cw" /><span class="wf-btn-text">@T["JiraWorkflow.Refresh"]</span>
         </button>
@@ -105,6 +115,8 @@
         </section>
         <section class="tbx-panel wf-detail-panel" aria-live="polite" data-wf-detail></section>
     </div>
+
+    <section class="wf-board" aria-label="@T["JiraWorkflow.Kanban.Label"]" data-wf-board hidden></section>
 
     <p class="tbx-shortcuts" data-shortcuts-line></p>
 </div>
@@ -128,6 +140,21 @@
 </div>
 
 <div class="wf-menu" role="menu" data-wf-menu hidden></div>
+
+@* Kanban: the picked card's detail slides in from the right; the board stays usable beside it. *@
+<div class="offcanvas offcanvas-end tbx-sidepanel wf-drawer" tabindex="-1" id="wf-drawer" aria-labelledby="wf-drawer-title"
+     data-bs-backdrop="false" data-bs-scroll="true">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="wf-drawer-title" data-wf-drawer-title></h2>
+        <div class="wf-drawer-actions">
+            <button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-drawer-hide
+                    aria-label="@T["JiraWorkflow.Drawer.Hide"]" title="@T["JiraWorkflow.Drawer.Hide"]"><tbx-icon name="chevron-right" /></button>
+            <button type="button" class="btn-close" data-wf-drawer-close aria-label="@T["JiraWorkflow.Drawer.Close"]" title="@T["JiraWorkflow.Drawer.Close"]"></button>
+        </div>
+    </div>
+    <div class="offcanvas-body" data-wf-drawer-body></div>
+</div>
+<button type="button" class="btn btn-primary btn-sm wf-drawer-reopen" data-wf-drawer-reopen hidden></button>
 
 <script id="jira-workflow-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
 

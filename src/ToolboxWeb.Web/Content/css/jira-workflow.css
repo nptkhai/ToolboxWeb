@@ -366,7 +366,8 @@
     gap: var(--space-2);
 }
 
-.wf-page .wf-detail .wf-icon-btn {
+.wf-page .wf-detail .wf-icon-btn,
+.wf-drawer .wf-detail .wf-icon-btn {
     align-items: center;
     display: inline-flex;
     height: 28px;
@@ -746,6 +747,204 @@
     font-weight: var(--weight-medium);
     margin: 0;
 }
+
+/* ------------------------------------------------------------------ view switch and Kanban */
+
+.wf-page .wf-view-switch .btn {
+    align-items: center;
+    display: inline-flex;
+    gap: var(--space-1);
+}
+
+    .wf-page .wf-view-switch .btn[aria-pressed="true"] {
+        background: var(--accent-tint);
+        border-color: var(--accent);
+        color: var(--accent-strong);
+    }
+
+.wf-board {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 360px;
+}
+
+    .wf-board[hidden],
+    .wf-body[hidden] {
+        display: none;
+    }
+
+.wf-board-nav {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    justify-content: flex-end;
+}
+
+.wf-board-state {
+    padding: 0;
+}
+
+.wf-cols {
+    display: grid;
+    flex: 1 1 auto;
+    gap: var(--space-3);
+    grid-template-columns: repeat(var(--wf-cols, 3), minmax(0, 1fr));
+    min-height: 0;
+}
+
+.wf-col {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    transition: opacity .15s ease, box-shadow .15s ease;
+}
+
+    .wf-col.is-pinned {
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    }
+
+    .wf-col.is-allowed {
+        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+
+    .wf-col.is-allowed.is-over {
+        background: var(--accent-tint);
+        box-shadow: inset 0 0 0 2px var(--accent);
+    }
+
+    .wf-col.is-blocked {
+        opacity: .45;
+    }
+
+.wf-col-head {
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .wf-col-head .wf-col-pin {
+        margin-left: auto;
+        margin-right: 0;
+    }
+
+.wf-col-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 80px;
+    overflow-y: auto;
+    padding: var(--space-2);
+}
+
+.wf-col-empty {
+    margin: var(--space-2);
+    text-align: center;
+}
+
+.wf-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    cursor: grab;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .wf-card:hover {
+        border-color: var(--line-strong);
+    }
+
+    .wf-card:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .wf-card.is-selected {
+        border-color: var(--accent);
+        box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .wf-card.is-checked {
+        background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+    }
+
+    .wf-card.is-dragging {
+        opacity: .5;
+    }
+
+.wf-card-top {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+}
+
+    .wf-card-top .wf-check {
+        margin-top: 0;
+    }
+
+.wf-card-title {
+    display: -webkit-box;
+    font-size: var(--text-md);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+}
+
+/* The sliding detail of the board. */
+.wf-drawer.offcanvas {
+    --bs-offcanvas-width: min(560px, 100vw);
+}
+
+.wf-drawer .offcanvas-body {
+    padding: 0;
+}
+
+.wf-drawer .wf-detail .wf-back {
+    display: none;
+}
+
+.wf-drawer-actions {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+}
+
+.wf-page .wf-drawer-actions .wf-icon-btn,
+.wf-drawer .wf-drawer-actions .wf-icon-btn {
+    align-items: center;
+    display: inline-flex;
+    height: 28px;
+    justify-content: center;
+    padding: 0;
+    width: 28px;
+}
+
+.wf-drawer-reopen {
+    align-items: center;
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+    bottom: var(--space-6);
+    box-shadow: var(--shadow-popup);
+    display: inline-flex;
+    gap: var(--space-1);
+    position: fixed;
+    right: 0;
+    z-index: 1040;
+}
+
+    .wf-drawer-reopen[hidden] {
+        display: none;
+    }
 
 /* ------------------------------------------------------------------ narrow windows: one column, list then detail */
 
