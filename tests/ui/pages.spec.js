@@ -59,7 +59,8 @@ const JIRA_PAGES = [
   { name: 'jira-worklist-search', path: '/tasks.html' },
   { name: 'jira-worklist-board', path: '/tasks.html', click: '#jira-tab-board' },
   { name: 'jira-worklist-auto', path: '/tasks.html', click: '#jira-tab-auto' },
-  { name: 'jira-catalogs', path: '/catalogs.html' }
+  { name: 'jira-catalogs', path: '/catalogs.html' },
+  { name: 'jira-workflow', path: '/workflow.html' }
 ];
 
 // Elements whose content changes with the clock or the weather service.

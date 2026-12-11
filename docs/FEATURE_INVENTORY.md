@@ -61,6 +61,7 @@ Lưu ý:
 | Thống kê | `/statistics.html` (link cũ `/jira-dashboard.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G J |
 | Quản lý công việc (3 tab) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G W |
 | Danh mục | `/catalogs.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G M |
+| Quy trình | `/workflow.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G R |
 | Tổng quan | `/dashboard.html` | CÁ NHÂN | Mọi tài khoản | G D |
 | Lịch sử hoạt động | `/activity.html` | (thuộc Tổng quan) | Mọi tài khoản | G A |
 | Ghi chú | `/notes.html` | CÁ NHÂN | Mọi tài khoản | G N |
@@ -521,6 +522,25 @@ Lưu ý:
 ### Đề xuất thêm của bạn
 
 -
+
+---
+
+## 12b. Quy trình (JWF)
+
+### Chức năng đang có
+
+| Mã | Chức năng | Đánh giá | Ghi chú của bạn |
+|---|---|---|---|
+| JWF-01 | Màn **Quy trình** (`/workflow.html`): mỗi workflow trong danh mục Workflow là một tab (thêm "Tất cả" và "Khác" cho dự án chưa biết scheme), hiện số trạng thái và số việc; ghim một tab để mở sẵn | | |
+| JWF-02 | **Chỉ tải tab đang mở**: mỗi tab có JQL riêng ghép từ danh mục (dự án của scheme + loại issue theo workflow, hoặc mọi loại chưa gán nơi khác nếu là workflow mặc định). Các tab khác chỉ đếm (`maxResults=0`). Đã tải thì giữ đến khi Làm mới hoặc đổi phạm vi. Tìm bằng POST, kiểm tra JQL ở chế độ cảnh báo (dự án không xem được không làm hỏng câu) | | |
+| JWF-03 | Phạm vi: Việc của tôi đang mở (mặc định) / theo dự án / bộ lọc yêu thích / JQL; nhớ trong trình duyệt | | |
+| JWF-04 | Tìm theo mã, tiêu đề, người xử lý; chip Quá hạn / Đang chờ / Chưa ước tính và theo từng trạng thái (đếm sẵn) | | |
+| JWF-05 | Danh sách – chi tiết hai cột, mỗi cột cuộn riêng (điện thoại: danh sách rồi chi tiết, có nút quay lại). Chi tiết: thông tin chính, tab Nội dung (mô tả Jira đã làm sạch bằng DOMPurify), Luồng workflow (trạng thái hiện tại, đi tiếp được, đến từ), Bình luận (chỉ đọc, mở Jira để trả lời) | | |
+
+### Đã biết / chưa kiểm tra
+
+- Mới thử với dữ liệu Jira giả (bản Server và Web). Chưa thử Jira thật: độ dài JQL khi scheme có hàng trăm dự án, ảnh trong mô tả (cần đang đăng nhập Jira trên trình duyệt mới hiện).
+- Chuyển trạng thái, Kanban và tiện ích (phím tắt, tự làm mới, xuất Excel) làm ở các giai đoạn sau.
 
 ---
 

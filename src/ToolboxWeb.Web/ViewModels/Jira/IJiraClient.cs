@@ -34,6 +34,17 @@ public interface IJiraClient : IDisposable
     /// <summary>A workflow's statuses and steps (/rest/projectconfig/1/workflow), read through a project that uses it; null when Jira does not show it.</summary>
     Task<JiraWorkflowInfo?> GetWorkflowAsync(string workflowName, string projectKey, CancellationToken cancellationToken = default);
 
+    // The Workflow screen (Services/JiraWorkService.cs).
+
+    /// <summary>Issues of a query with the Workflow screen's fields, at most <paramref name="maxIssues"/>; the query goes in the body (POST), with Jira's checks set to warn.</summary>
+    Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, CancellationToken cancellationToken = default);
+
+    /// <summary>How many issues a query finds, without reading them.</summary>
+    Task<int> CountIssuesAsync(string jql, CancellationToken cancellationToken = default);
+
+    /// <summary>One issue's description and comments, as Jira renders them (HTML).</summary>
+    Task<JiraIssueDetail> GetIssueDetailAsync(string issueKey, CancellationToken cancellationToken = default);
+
     /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
     Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);
 }
