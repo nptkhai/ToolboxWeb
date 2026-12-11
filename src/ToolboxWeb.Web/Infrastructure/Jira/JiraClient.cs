@@ -792,19 +792,26 @@ public sealed class JiraClient : IJiraClient
         }, cancellationToken));
     }
 
-    // POST /rest/api/2/search: the query in the body (it can hold hundreds of project keys), and
-    // validateQuery "warn" so a project this account cannot see is a warning, not an error.
+    // POST /rest/api/2/search: the query in the body, so a long query does not hit a URL limit.
+    // validateQuery is a boolean: Jira Server and Data Center read it as true/false and answer
+    // 400 to anything else ("warn" is understood by Jira Cloud only); false turns a value this
+    // account cannot see into a warning instead of an error, on every Jira.
+    // A Jira or proxy that does not take POST here gets the same search as GET, as the Task
+    // management screen sends it, while the address stays short enough.
+    private const int MaxGetSearchLength = 6000;
+
     private async Task<string> PostSearchAsync(string jql, int startAt, int maxResults, bool withFields, CancellationToken cancellationToken)
     {
+        var fields = withFields ? WorkFields : "status";
         var body = JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["jql"] = jql,
             ["startAt"] = startAt,
             ["maxResults"] = maxResults,
-            ["validateQuery"] = "warn",
-            ["fields"] = withFields ? WorkFields.Split(',') : new[] { "status" }
+            ["validateQuery"] = false,
+            ["fields"] = fields.Split(',')
         });
-        return await ReadSuccessAsync(await SendAsync(() =>
+        var response = await SendAsync(() =>
         {
             var request = new HttpRequestMessage(HttpMethod.Post, Url("/rest/api/2/search"))
             {
@@ -812,7 +819,20 @@ public sealed class JiraClient : IJiraClient
             };
             request.Headers.Add("X-Atlassian-Token", "no-check");
             return request;
-        }, cancellationToken));
+        }, cancellationToken);
+
+        var path = "/rest/api/2/search?startAt=" + startAt.ToString(CultureInfo.InvariantCulture)
+            + "&maxResults=" + maxResults.ToString(CultureInfo.InvariantCulture)
+            + "&validateQuery=false&fields=" + Uri.EscapeDataString(fields)
+            + "&jql=" + Uri.EscapeDataString(jql);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.UnsupportedMediaType
+            && Url(path).Length <= MaxGetSearchLength)
+        {
+            response.Dispose();
+            return await GetStringAsync(path, cancellationToken);
+        }
+
+        return await ReadSuccessAsync(response);
     }
 
     private static void ReadWarnings(JsonElement root, List<string> warnings)
@@ -913,7 +933,7 @@ public sealed class JiraClient : IJiraClient
         var body = await response.Content.ReadAsStringAsync();
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException("Jira API lỗi " + (int)response.StatusCode + ": " + body);
+            throw new JiraApiException(response.StatusCode, body);
         }
 
         return body;
