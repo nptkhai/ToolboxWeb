@@ -42,24 +42,47 @@ public sealed class JiraWorkflowLookup
 
     /// <summary>
     /// The workflow an issue of this project and issue type follows: the scheme's own mapping,
-    /// else its default workflow; "unknown" when the project's scheme was not read.
+    /// else its default workflow; for a project not in the catalog, the workflow its shared scheme
+    /// most likely gives ("inferred"); "unknown" when neither can be told.
     /// </summary>
     public JiraWorkflowMatch WorkflowFor(string projectKey, string issueType)
     {
+        var typeId = IssueTypeId(issueType);
         if (!_projects.TryGetValue(projectKey.Trim(), out var schemeId) || !_schemes.TryGetValue(schemeId, out var scheme))
         {
-            return new JiraWorkflowMatch(null, null, JiraWorkflowMatch.Unknown);
+            return Inferred(typeId);
         }
 
-        var typeId = IssueTypeId(issueType);
-        if (typeId is not null && scheme.IssueTypes.TryGetValue(typeId, out var mapped))
+        var name = WorkflowNameIn(scheme, typeId);
+        if (name is null)
         {
-            return new JiraWorkflowMatch(Workflow(mapped), scheme, JiraWorkflowMatch.Mapped);
+            return new JiraWorkflowMatch(null, scheme, JiraWorkflowMatch.Unknown);
         }
 
-        return scheme.DefaultWorkflow is { } fallback
-            ? new JiraWorkflowMatch(Workflow(fallback), scheme, JiraWorkflowMatch.ByDefault)
-            : new JiraWorkflowMatch(null, scheme, JiraWorkflowMatch.Unknown);
+        return new JiraWorkflowMatch(
+            Workflow(name),
+            scheme,
+            typeId is not null && scheme.IssueTypes.ContainsKey(typeId) ? JiraWorkflowMatch.Mapped : JiraWorkflowMatch.ByDefault);
+    }
+
+    private static string? WorkflowNameIn(JiraWorkflowScheme scheme, string? typeId) =>
+        typeId is not null && scheme.IssueTypes.TryGetValue(typeId, out var mapped) ? mapped : scheme.DefaultWorkflow;
+
+    // A project the account does not administer is missing from the catalog. Jira lists a shared
+    // scheme's projects only partly (TotalProjects is larger), so such a project most likely uses
+    // one of those schemes: when all of them send this issue type to the same workflow, that is it.
+    private JiraWorkflowMatch Inferred(string? typeId)
+    {
+        var shared = _schemes.Values.Where(s => (s.TotalProjects ?? 0) > s.Projects.Count).ToList();
+        if (shared.Count == 0 && _schemes.Count == 1)
+        {
+            shared = [.. _schemes.Values];
+        }
+
+        var names = shared.Select(s => WorkflowNameIn(s, typeId)).Distinct(StringComparer.Ordinal).ToList();
+        return shared.Count > 0 && names is [{ } name] && Workflow(name) is { } workflow
+            ? new JiraWorkflowMatch(workflow, shared.Count == 1 ? shared[0] : null, JiraWorkflowMatch.Inferred)
+            : new JiraWorkflowMatch(null, null, JiraWorkflowMatch.Unknown);
     }
 
     /// <summary>The workflow's statuses in Jira's order.</summary>

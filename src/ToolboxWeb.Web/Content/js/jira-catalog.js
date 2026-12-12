@@ -262,8 +262,9 @@
 
     /**
      * The workflow an issue of this project and issue type follows: { workflow, scheme, source }
-     * with source "mapped" (the scheme names it), "default" (the scheme's default) or "unknown"
-     * (the project's scheme was not read, or nothing synced yet).
+     * with source "mapped" (the scheme names it), "default" (the scheme's default), "inferred"
+     * (the project is not in the catalog but a scheme shared with projects this account cannot
+     * see gives this workflow; callers check the issue's status against it) or "unknown".
      */
     function workflowFor(projectKey, issueType, state) {
         const catalog = workflowCatalog(state);
@@ -271,17 +272,30 @@
         const wanted = String(projectKey || '').trim().toUpperCase();
         const schemeId = Object.keys(projects).filter((key) => key.toUpperCase() === wanted).map((key) => projects[key])[0];
         const scheme = (catalog?.schemes || []).find((s) => s.id === schemeId) || null;
-        if (!scheme) return { workflow: null, scheme: null, source: 'unknown' };
 
         const value = String(issueType ?? '').trim();
-        const types = catalog.issueTypes || [];
+        const types = catalog?.issueTypes || [];
         const type = types.find((t) => t.id === value) || types.find((t) => t.name.toLowerCase() === value.toLowerCase());
         const typeId = type ? type.id : (/^\d+$/.test(value) ? value : null);
-        const mapped = typeId ? scheme.issueTypes?.[typeId] : null;
-        if (mapped) return { workflow: workflowByName(catalog, mapped), scheme: scheme, source: 'mapped' };
-        return scheme.defaultWorkflow
-            ? { workflow: workflowByName(catalog, scheme.defaultWorkflow), scheme: scheme, source: 'default' }
-            : { workflow: null, scheme: scheme, source: 'unknown' };
+        const nameIn = (s) => (typeId && s.issueTypes?.[typeId]) || s.defaultWorkflow || null;
+
+        if (!scheme) {
+            // A project the account does not administer is missing from the catalog. Jira lists a
+            // shared scheme's projects only partly (totalProjects is larger), so the project most
+            // likely uses one of those schemes: when all of them agree for this type, use it.
+            const all = catalog?.schemes || [];
+            let shared = all.filter((s) => (s.totalProjects || 0) > (s.projects || []).length);
+            if (!shared.length && all.length === 1) shared = all;
+            const names = Array.from(new Set(shared.map(nameIn)));
+            const workflow = shared.length && names.length === 1 && names[0] ? workflowByName(catalog, names[0]) : null;
+            return workflow
+                ? { workflow, scheme: shared.length === 1 ? shared[0] : null, source: 'inferred' }
+                : { workflow: null, scheme: null, source: 'unknown' };
+        }
+
+        const name = nameIn(scheme);
+        if (!name) return { workflow: null, scheme: scheme, source: 'unknown' };
+        return { workflow: workflowByName(catalog, name), scheme: scheme, source: typeId && scheme.issueTypes?.[typeId] ? 'mapped' : 'default' };
     }
 
     function nameOf(workflow) {
