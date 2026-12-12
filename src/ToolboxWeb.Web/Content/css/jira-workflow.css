@@ -14,39 +14,47 @@
     gap: var(--space-2);
 }
 
-.wf-scope {
+.wf-status-field {
     align-items: center;
     display: flex;
-    flex-wrap: wrap;
     gap: var(--space-2);
     min-width: 0;
 }
 
-.wf-page .wf-scope-kind {
-    min-width: 200px;
-    padding-right: calc(var(--space-6) + var(--space-1));
-    width: auto;
-}
-
-.wf-scope-value {
-    min-width: 220px;
-}
-
-    .wf-scope-value[hidden] {
+    .wf-status-field[hidden] {
         display: none;
     }
 
-.wf-scope-jql {
-    align-items: center;
-    display: flex;
-    gap: var(--space-1);
-    min-width: min(420px, 100%);
+.wf-status-label {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
 }
+
+.wf-status-field .k-multiselect,
+.wf-status-field select {
+    width: 240px;
+}
+
+/* The popup of the status box: two quick picks above the list. */
+.wf-status-head {
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    gap: var(--space-2);
+    padding: 2px var(--space-2);
+}
+
+    .wf-status-head .btn {
+        font-size: var(--text-sm);
+        padding: 2px 0;
+        text-decoration: none;
+    }
 
 .wf-search {
     align-items: center;
     display: flex;
-    min-width: 200px;
+    min-width: 220px;
     position: relative;
 }
 
@@ -67,71 +75,97 @@
     margin-right: var(--space-1);
 }
 
-/* ------------------------------------------------------------------ workflow tabs */
+/* ------------------------------------------------------------------ one white block: tabs, chips, list | detail */
 
-.wf-tabs {
+.wf-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0;
+}
+
+/* Workflow tabs: the same strip as the file tabs of Files & folders. */
+.wf-tabs-row {
     border-bottom: 1px solid var(--line);
     display: flex;
-    gap: 2px;
+    flex: none;
+    min-height: 40px;
+}
+
+.wf-tabs {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
     overflow-x: auto;
     scrollbar-width: thin;
 }
 
 .wf-tab {
-    align-items: stretch;
-    border: 1px solid transparent;
-    border-bottom: 0;
-    border-radius: var(--radius-control) var(--radius-control) 0 0;
-    display: inline-flex;
-    flex: 0 0 auto;
+    align-items: center;
+    background: var(--surface-2);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex: none;
+    max-width: 280px;
     position: relative;
 }
 
-    .wf-tab:hover {
+    .wf-tab.is-active {
+        background: var(--surface);
+    }
+
+        .wf-tab.is-active::after {
+            background: var(--accent);
+            bottom: 0;
+            content: "";
+            height: 2px;
+            left: 0;
+            position: absolute;
+            right: 0;
+        }
+
+    .wf-tab:not(.is-active):hover {
         background: var(--hover);
     }
 
-    .wf-tab.is-active {
-        background: var(--surface);
-        border-color: var(--line);
-        margin-bottom: -1px;
-        padding-bottom: 1px;
-    }
-
-        .wf-tab.is-active::before {
-            background: var(--accent-brand);
-            border-radius: var(--radius-control) var(--radius-control) 0 0;
-            content: "";
-            height: 2px;
-            inset: -1px -1px auto;
-            position: absolute;
-        }
-
 .wf-tab-open {
-    align-items: flex-start;
+    align-items: center;
     background: none;
     border: 0;
     color: var(--muted);
     display: flex;
-    flex-direction: column;
-    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-    text-align: left;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
 }
+
+    .wf-tab-open .tbx-icon {
+        flex: none;
+    }
 
 .wf-tab.is-active .wf-tab-open {
     color: var(--text);
+    font-weight: var(--weight-medium);
 }
 
 .wf-tab-label {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.wf-tab-meta {
+.wf-tab-count {
     color: var(--muted);
+    flex: none;
     font-size: var(--text-xs);
-    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-regular, 400);
+}
+
+.wf-tab.is-active .wf-tab-count {
+    color: var(--accent-strong);
 }
 
 .wf-tab-pin {
@@ -142,10 +176,12 @@
     border-radius: var(--radius-control);
     color: var(--muted);
     display: inline-flex;
+    flex: none;
     height: 24px;
     justify-content: center;
     margin-right: var(--space-1);
     opacity: .45;
+    padding: 0;
     width: 24px;
 }
 
@@ -161,29 +197,63 @@
 
     .wf-tab-pin:hover {
         background: var(--hover);
+        color: var(--text);
     }
 
-.wf-tab-open:focus-visible,
+.wf-tab-open:focus-visible {
+    box-shadow: inset var(--focus-ring);
+    outline: none;
+}
+
 .wf-tab-pin:focus-visible,
 .wf-detail-tab:focus-visible,
 .wf-row:focus-visible {
-    border-radius: var(--radius-control);
     box-shadow: var(--focus-ring);
     outline: none;
 }
 
-/* ------------------------------------------------------------------ chips and notes */
+/* ------------------------------------------------------------------ chips, counter and notes (inside the block) */
+
+.wf-chips-row {
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex: none;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .wf-chips-row[hidden] {
+        display: none;
+    }
 
 .wf-chips {
     align-items: center;
     display: flex;
+    flex: 1 1 auto;
     flex-wrap: wrap;
     gap: var(--space-1);
+    min-width: 0;
 }
 
-    .wf-chips:empty {
-        display: none;
-    }
+.wf-counter {
+    color: var(--muted);
+    flex: none;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+}
+
+/* Status box items: a tick before the ones picked. */
+.wf-status-tick {
+    color: var(--accent);
+    display: inline-flex;
+    margin-right: var(--space-2);
+    visibility: hidden;
+}
+
+.k-list-item.k-selected .wf-status-tick {
+    visibility: visible;
+}
 
 .wf-chips-sep {
     background: var(--line);
@@ -203,30 +273,51 @@
     padding: var(--space-2) var(--space-3);
 }
 
-/* ------------------------------------------------------------------ master–detail */
+/* ------------------------------------------------------------------ list joined to the detail */
 
 .wf-body {
     display: grid;
-    gap: var(--space-3);
-    grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr);
+    grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr);
     min-height: 360px;
 }
 
-.wf-list-panel,
+.wf-list-panel {
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
 .wf-detail-panel {
     min-height: 0;
     min-width: 0;
-    overflow: hidden;
-    padding: 0;
+    overflow-y: auto;
 }
 
-.wf-list-scroll,
-.wf-detail-panel {
-    height: 100%;
+.wf-list-head {
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+.wf-list-title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+}
+
+.wf-list-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
 }
 
 .wf-list {
+    list-style: none;
     margin: 0;
     padding: 0;
 }
@@ -239,6 +330,19 @@
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
 }
+
+    .wf-row:hover {
+        background: var(--hover);
+    }
+
+    .wf-row.is-checked {
+        background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+    }
+
+    .wf-row.is-selected {
+        background: var(--accent-tint);
+        box-shadow: inset 3px 0 0 var(--accent);
+    }
 
 .wf-row-body {
     display: flex;
@@ -253,24 +357,19 @@
     margin-top: 3px;
 }
 
-.wf-row.is-checked {
-    background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-}
-
-    .wf-row:hover {
-        background: var(--hover);
-    }
-
-    .wf-row.is-selected {
-        background: var(--accent-tint);
-        box-shadow: inset 3px 0 0 var(--accent);
-    }
-
 .wf-row-top {
     align-items: center;
     display: flex;
-    flex-wrap: wrap;
     gap: var(--space-2);
+    min-width: 0;
+}
+
+.wf-row-time {
+    color: var(--muted);
+    flex: none;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: var(--text-xs);
+    margin-left: auto;
 }
 
 .wf-key {
@@ -291,17 +390,66 @@
 
 .wf-row-title {
     font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .wf-row-meta {
+    align-items: center;
     color: var(--muted);
     display: flex;
-    flex-wrap: wrap;
     font-size: var(--text-xs);
-    gap: var(--space-1) var(--space-3);
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.wf-row-where {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wf-row-facts {
+    align-items: center;
+    display: inline-flex;
+    flex: none;
+    gap: var(--space-2);
+}
+
+/* Priority as coloured text, the way the mockup shows it. */
+.wf-prio {
+    font-weight: var(--weight-medium);
+}
+
+    .wf-prio.is-danger {
+        color: var(--danger);
+    }
+
+    .wf-prio.is-warning {
+        color: var(--warning);
+    }
+
+    .wf-prio.is-neutral {
+        color: var(--muted);
+    }
+
+.wf-avatar {
+    align-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    color: var(--text);
+    display: inline-flex;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    height: 20px;
+    justify-content: center;
+    min-width: 26px;
+    padding: 0 var(--space-1);
 }
 
 .wf-assignee {
@@ -360,10 +508,80 @@
     padding-left: 0;
 }
 
-.wf-detail-head {
+/* Where the issue is, with "Open in Jira" on the right. */
+.wf-detail-top {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
+    justify-content: space-between;
+}
+
+.wf-crumbs {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+    .wf-crumbs .tbx-icon {
+        color: var(--muted);
+    }
+
+.wf-icon-link {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    display: inline-flex;
+    height: 24px;
+    justify-content: center;
+    padding: 0;
+    width: 24px;
+}
+
+    .wf-icon-link:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+    .wf-icon-link:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.wf-open-jira {
+    align-items: center;
+    display: inline-flex;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    gap: var(--space-1);
+    text-decoration: none;
+}
+
+    .wf-open-jira:hover {
+        text-decoration: underline;
+    }
+
+.wf-wf-chip {
+    align-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    display: inline-flex;
+    font-size: var(--text-xs);
+    gap: var(--space-1);
+    padding: 2px var(--space-2);
+}
+
+.wf-detail-tab-count {
+    color: var(--muted);
+    font-weight: var(--weight-regular, 400);
 }
 
 .wf-page .wf-detail .wf-icon-btn,
@@ -377,7 +595,7 @@
 }
 
 .wf-detail-title {
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     font-weight: var(--weight-semibold);
     line-height: 1.4;
     margin: 0;
@@ -397,20 +615,17 @@
     }
 
 .wf-fields {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
+    border-bottom: 1px solid var(--line);
+    border-top: 1px solid var(--line);
     display: grid;
-    gap: 0;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     margin: var(--space-1) 0 0;
-    overflow: hidden;
+    padding: var(--space-3) 0;
 }
 
 .wf-field {
-    border-bottom: 1px solid var(--line);
-    border-right: 1px solid var(--line);
     min-width: 0;
-    padding: var(--space-2) var(--space-3);
 }
 
     .wf-field dt {
@@ -558,17 +773,41 @@
 
 /* ------------------------------------------------------------------ status changes */
 
-.wf-move {
+/* "Move to a valid status": a soft card, as in the mockup. */
+.wf-move-card {
+    background: var(--surface-2);
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
-    padding: var(--space-2) var(--space-3) var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
 }
 
-    .wf-move .wf-label {
-        margin-top: 0;
-    }
+.wf-move-title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+}
+
+.wf-move-intro {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+.wf-move-row .k-combobox,
+.wf-bulk .k-combobox {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.wf-bulk .k-combobox {
+    flex: 0 1 320px;
+}
 
 .wf-move-row {
+    align-items: center;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
@@ -591,8 +830,7 @@
 .wf-bulk {
     align-items: center;
     background: var(--accent-tint);
-    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
-    border-radius: var(--radius-panel);
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
@@ -763,10 +1001,12 @@
     }
 
 .wf-board {
+    background: var(--surface-2);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
     min-height: 360px;
+    padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
     .wf-board[hidden],
@@ -779,6 +1019,10 @@
     display: flex;
     gap: var(--space-2);
     justify-content: flex-end;
+}
+
+.wf-board-listonly {
+    margin-right: auto;
 }
 
 .wf-board-state {
@@ -981,9 +1225,18 @@
 
 /* ------------------------------------------------------------------ narrow windows: one column, list then detail */
 
-@media (max-width: 1199.98px) {
-    .wf-fields {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Below 1600px the three action buttons keep their icon only (the name stays in title / aria). */
+@media (max-width: 1599.98px) {
+    .wf-toolbar [data-wf-export] .wf-btn-text,
+    .wf-toolbar [data-wf-refresh] .wf-btn-text,
+    .wf-toolbar [data-wf-sync] .wf-btn-text {
+        display: none;
+    }
+
+    .wf-toolbar [data-wf-export] .tbx-icon,
+    .wf-toolbar [data-wf-refresh] .tbx-icon,
+    .wf-toolbar [data-wf-sync] .tbx-icon {
+        margin-right: 0;
     }
 }
 
@@ -991,6 +1244,10 @@
     .wf-body {
         display: block;
         min-height: 0;
+    }
+
+    .wf-list-panel {
+        border-right: 0;
     }
 
     .wf-list-scroll,
@@ -1017,11 +1274,26 @@
         gap: var(--space-1);
     }
 
-    .wf-scope-value,
-    .wf-scope-jql,
+    .wf-status-field,
     .wf-search {
         flex: 1 1 100%;
         min-width: 0;
+    }
+
+    .wf-status-field .k-multiselect,
+    .wf-status-field select {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: auto;
+    }
+
+    .wf-tab {
+        max-width: 220px;
+    }
+
+    .wf-chips-row {
+        align-items: flex-start;
+        flex-direction: column;
     }
 
     .wf-flow-cols {
@@ -1043,6 +1315,6 @@
 
 @media (max-width: 599.98px) {
     .wf-fields {
-        grid-template-columns: minmax(0, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

@@ -1,13 +1,16 @@
 // Workflow screen (/workflow.html, Views/JiraWorkflow/Index.cshtml).
 // - Tabs come from the Workflow catalog (window.ToolboxJiraCatalog): one per workflow, plus "All"
-//   (the whole scope) and "Other" (projects whose scheme the catalog does not know).
-// - Each tab has its own query: the scope the person chose (default: my open issues) AND the
-//   projects / issue types that follow that workflow. Only the open tab reads its issues
+//   (every issue of the person) and "Other" (issue types no workflow tab covers).
+// - Each tab reads the issues assigned to the signed-in person (no project in the query): the
+//   issue types that follow that workflow AND the statuses picked in the status filter (by
+//   default every status but the finished ones). Issues the catalog places in another workflow
+//   (by their project's scheme) are left out in the browser. Only the open tab reads its issues
 //   (POST /JiraWorkflow/Search); the other tabs are only counted (POST /JiraWorkflow/Count).
-//   A tab read once stays in memory until Refresh or a change of scope.
+//   A tab read once stays in memory until Refresh, a sync or a change of its status filter.
 // - Master–detail: the list on the left, the picked issue on the right (fields, description and
 //   comments read when opened, cleaned with DOMPurify, and its place in the workflow).
-// Preferences (scope, pinned tab) stay in localStorage under config.storageKey.
+// Preferences (status filter per tab, pinned tab, view, Kanban pins and limits) stay in
+// localStorage under config.storageKey.
 (function (window, document) {
     'use strict';
 
@@ -22,14 +25,7 @@
     const text = config.text || {};
     const $ = window.jQuery;
     const els = {
-        scopeKind: root.querySelector('[data-wf-scope-kind]'),
-        scopeProjects: root.querySelector('[data-wf-scope-projects]'),
-        projects: root.querySelector('[data-wf-projects]'),
-        scopeFilter: root.querySelector('[data-wf-scope-filter]'),
-        filter: root.querySelector('[data-wf-filter]'),
-        scopeJql: root.querySelector('[data-wf-scope-jql]'),
-        jql: root.querySelector('[data-wf-jql]'),
-        jqlApply: root.querySelector('[data-wf-jql-apply]'),
+        statusFilter: root.querySelector('[data-wf-statuses]'),
         search: root.querySelector('[data-wf-search]'),
         counter: root.querySelector('[data-wf-counter]'),
         refresh: root.querySelector('[data-wf-refresh]'),
@@ -37,9 +33,11 @@
         sync: root.querySelector('[data-wf-sync]'),
         tabs: root.querySelector('[data-wf-tabs]'),
         chips: root.querySelector('[data-wf-chips]'),
+        chipsRow: root.querySelector('[data-wf-chips-row]'),
         note: root.querySelector('[data-wf-note]'),
         body: root.querySelector('[data-wf-body]'),
         list: root.querySelector('[data-wf-list]'),
+        listCount: root.querySelector('[data-wf-list-count]'),
         detail: root.querySelector('[data-wf-detail]'),
         bulk: root.querySelector('[data-wf-bulk]'),
         board: root.querySelector('[data-wf-board]'),
@@ -88,7 +86,7 @@
         checked: new Set(),     // issue keys ticked for a change of several at once
         live: new Map()         // issue key → steps Jira offers now (issues whose workflow is not known)
     };
-    let projectsBox = null;
+    let statusBox = null;
 
     // ------------------------------------------------------------------ helpers
 
@@ -110,7 +108,7 @@
             const saved = JSON.parse(window.localStorage.getItem(config.storageKey) || 'null');
             if (saved && typeof saved === 'object') {
                 return {
-                    scope: Object.assign({ kind: 'mine', projects: [], filterId: '', jql: '' }, saved.scope || {}),
+                    statuses: saved.statuses && typeof saved.statuses === 'object' ? saved.statuses : {},
                     pinnedTab: typeof saved.pinnedTab === 'string' ? saved.pinnedTab : null,
                     view: saved.view === 'kanban' ? 'kanban' : 'list',
                     pinnedColumns: saved.pinnedColumns && typeof saved.pinnedColumns === 'object' ? saved.pinnedColumns : {},
@@ -120,7 +118,7 @@
         } catch (error) {
             // A browser without storage starts from the defaults.
         }
-        return { scope: { kind: 'mine', projects: [], filterId: '', jql: '' }, pinnedTab: null, view: 'list', pinnedColumns: {}, limits: {} };
+        return { statuses: {}, pinnedTab: null, view: 'list', pinnedColumns: {}, limits: {} };
     }
 
     function savePrefs() {
@@ -155,81 +153,89 @@
     const quote = (value) => '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
     const list = (values) => '(' + values.map(quote).join(', ') + ')';
 
-    /** The query part before any ORDER BY. */
-    function condition(jql) {
-        const at = String(jql || '').search(/\border\s+by\b/i);
-        return (at >= 0 ? jql.slice(0, at) : String(jql || '')).trim();
-    }
-
-    /** The scope the person chose, as a JQL condition (no ORDER BY); null when it needs a choice first. */
-    function scopeCondition() {
-        const scope = state.prefs.scope;
-        switch (scope.kind) {
-            case 'projects':
-                return scope.projects.length ? `project in ${list(scope.projects)} AND statusCategory != Done` : null;
-            case 'filter':
-                return scope.filterId ? `filter = ${quote(scope.filterId)}` : null;
-            case 'jql':
-                return condition(scope.jql) || null;
-            default:
-                return 'assignee = currentUser() AND statusCategory != Done';
-        }
-    }
+    // Issue types by id: a number goes without quotes (an id), anything else is quoted (a name).
+    const typeValue = (value) => (/^\d+$/.test(String(value)) ? String(value) : quote(value));
+    const BASE = 'assignee = currentUser()';
 
     function workflowData() {
         const data = catalog.data(catalog.state, 'workflows');
         return data && !Array.isArray(data) && Array.isArray(data.workflows) ? data : null;
     }
 
-    function schemeProjects(scheme) {
-        return (scheme.projects || []).filter(Boolean);
+    function allTypeIds(data) {
+        return (data.issueTypes || []).map((t) => String(t.id)).filter(Boolean);
     }
 
-    // The issues that follow a workflow: for each scheme that uses it, its projects and the issue
-    // types it maps there (or, for the scheme's default workflow, every type not mapped elsewhere).
-    function workflowClause(workflow, data) {
-        const parts = [];
+    // The issue types that follow a workflow somewhere: the types a scheme maps to it, and for a
+    // scheme whose default it is, every type that scheme does not map. No project is named: the
+    // tab reads the person's issues of these types, and issues whose project's scheme sends them
+    // to another workflow are left out after reading (belongsTo).
+    function typesOf(workflow, data) {
+        const all = allTypeIds(data);
+        const result = new Set();
         (data.schemes || []).forEach((scheme) => {
-            const projects = schemeProjects(scheme);
-            if (!projects.length) return;
+            if (!(scheme.projects || []).some(Boolean)) return;
             const mapping = scheme.issueTypes || {};
-            const mine = Object.keys(mapping).filter((type) => mapping[type] === workflow.name);
-            if (scheme.defaultWorkflow === workflow.name) {
-                const others = Object.keys(mapping).filter((type) => mapping[type] !== workflow.name);
-                parts.push(`project in ${list(projects)}` + (others.length ? ` AND issuetype not in ${list(others)}` : ''));
-            } else if (mine.length) {
-                parts.push(`project in ${list(projects)} AND issuetype in ${list(mine)}`);
-            }
+            Object.keys(mapping).filter((type) => mapping[type] === workflow.name).forEach((type) => result.add(String(type)));
+            if (scheme.defaultWorkflow === workflow.name) all.filter((type) => !(type in mapping)).forEach((type) => result.add(type));
         });
-        return parts.length ? parts.map((p) => `(${p})`).join(' OR ') : null;
-    }
-
-    function knownProjects(data) {
-        return Array.from(new Set((data.schemes || []).flatMap(schemeProjects)));
+        return Array.from(result).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     }
 
     function buildTabs() {
         const data = workflowData();
         if (!data) return [];
-        const tabs = [{ id: 'all', kind: 'all', label: text.TabAll, clause: null }];
+        const everyStatus = (data.statuses || []).map((s) => s.id);
+        const tabs = [{ id: 'all', kind: 'all', label: text.TabAll, types: null, statuses: everyStatus }];
+        const covered = new Set();
         data.workflows.forEach((workflow) => {
-            const clause = workflowClause(workflow, data);
-            if (clause) {
-                tabs.push({ id: 'wf:' + workflow.name, kind: 'workflow', label: workflow.displayName || workflow.name, workflow, clause, statuses: workflow.statuses.length });
-            }
+            const types = typesOf(workflow, data);
+            if (!types.length) return;
+            types.forEach((t) => covered.add(t));
+            tabs.push({ id: 'wf:' + workflow.name, kind: 'workflow', label: workflow.displayName || workflow.name, workflow, types, statuses: workflow.statuses.slice() });
         });
-        const known = knownProjects(data);
-        if (known.length) {
-            tabs.push({ id: 'other', kind: 'other', label: text.TabOther, clause: `project not in ${list(known)}` });
+        const rest = allTypeIds(data).filter((t) => !covered.has(t));
+        if (rest.length && covered.size) {
+            tabs.push({ id: 'other', kind: 'other', label: text.TabOther, types: rest, statuses: everyStatus });
         }
         return tabs;
     }
 
+    /** The statuses a tab shows by default: every one but the finished ones. */
+    function defaultStatuses(tab) {
+        const open = tab.statuses.filter((id) => statusOf(id).category !== 'done');
+        return open.length ? open : tab.statuses.slice();
+    }
+
+    function pickedStatuses(tab) {
+        const saved = state.prefs.statuses[tab.id];
+        if (!Array.isArray(saved)) return defaultStatuses(tab);
+        return saved.filter((id) => tab.statuses.includes(id));
+    }
+
+    const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+    /** The tab's query; null while its status filter is empty. */
     function tabJql(tab) {
-        const scope = scopeCondition();
-        if (!scope) return null;
-        const where = tab.clause ? `(${scope}) AND (${tab.clause})` : scope;
-        return where + ' ORDER BY updated DESC';
+        const picked = pickedStatuses(tab);
+        if (!picked.length) return null;
+        const parts = [BASE];
+        if (tab.types) parts.push(`issuetype in (${tab.types.map(typeValue).join(', ')})`);
+        if (tab.kind !== 'workflow' && sameSet(picked, defaultStatuses(tab))) {
+            // All / Other also hold issues of workflows the catalog does not know: "not finished"
+            // says it for every status, known or not.
+            parts.push('statusCategory != Done');
+        } else if (!sameSet(picked, tab.statuses)) {
+            parts.push(`status in (${picked.map(typeValue).join(', ')})`);
+        }
+        return parts.join(' AND ') + ' ORDER BY updated DESC';
+    }
+
+    /** Whether an issue read for a tab belongs there (the catalog may send its project elsewhere). */
+    function belongsTo(tab, issue) {
+        if (tab.kind !== 'workflow') return true;
+        const match = workflowOf(issue);
+        return match.source === 'unknown' || !match.workflow || match.workflow.name === tab.workflow.name;
     }
 
     // ------------------------------------------------------------------ loading
@@ -250,8 +256,11 @@
         render();
         try {
             const result = await request(config.searchUrl, { jql });
-            state.data.set(tab.id, { status: 'ready', issues: result.issues || [], total: result.total || 0, truncated: Boolean(result.truncated), loadedAt: new Date() });
-            state.counts.set(tab.id, result.total || 0);
+            const read = result.issues || [];
+            const issues = read.filter((issue) => belongsTo(tab, issue));
+            const total = Math.max(issues.length, (result.total || 0) - (read.length - issues.length));
+            state.data.set(tab.id, { status: 'ready', issues, total, truncated: Boolean(result.truncated), loadedAt: new Date() });
+            state.counts.set(tab.id, total);
         } catch (error) {
             state.data.set(tab.id, { status: 'error', error: error?.message || text.LoadFailed });
         }
@@ -294,6 +303,7 @@
         state.active = tab;
         state.checked.clear();
         state.chips = new Set(Array.from(state.chips).filter((chip) => !chip.startsWith('status:')));
+        renderStatusFilter();
         loadTab(tab).then(countOthers);
         renderTabs();
         if (focus) els.tabs.querySelector(`[data-wf-tab="${CSS.escape(tab.id)}"]`)?.focus();
@@ -351,6 +361,12 @@
 
     // ------------------------------------------------------------------ rendering: tabs, chips, counter
 
+    /** A workflow's name for the tab: the version at the end ("ver1.0", "v1.0") is left out. */
+    function shortName(name) {
+        const short = String(name || '').replace(/[\s_-]+v(?:er(?:sion)?)?\.?\s*\d+(?:\.\d+)*\s*$/i, '').trim();
+        return short || String(name || '');
+    }
+
     function renderTabs() {
         if (!state.tabs.length) {
             els.tabs.innerHTML = '';
@@ -360,11 +376,15 @@
             const selected = tab === state.active;
             const count = state.counts.has(tab.id) ? state.counts.get(tab.id) : undefined;
             const countText = count === undefined ? '…' : count === null ? '–' : number(count);
-            const meta = tab.kind === 'workflow' ? fmt(text.TabMeta, number(tab.statuses), countText) : fmt(text.TabMetaAll, countText);
+            const workflow = tab.kind === 'workflow';
+            const short = workflow ? fmt(text.TabShort, number(tab.statuses.length), countText) : countText;
+            const title = (workflow ? tab.label + ' · ' : '') + (workflow ? fmt(text.TabMeta, number(tab.statuses.length), countText) : fmt(text.TabMetaAll, countText));
             const pinned = state.prefs.pinnedTab === tab.id;
+            const glyph = { all: 'list', other: 'inbox' }[tab.kind] || 'workflow';
             return `<div class="wf-tab${selected ? ' is-active' : ''}${pinned ? ' is-pinned' : ''}" role="presentation">`
-                + `<button type="button" class="wf-tab-open" role="tab" id="wf-tab-${esc(tab.id)}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-tab="${esc(tab.id)}">`
-                + `<span class="wf-tab-label">${esc(tab.label)}</span><span class="wf-tab-meta">${esc(meta)}</span></button>`
+                + `<button type="button" class="wf-tab-open" role="tab" id="wf-tab-${esc(tab.id)}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-tab="${esc(tab.id)}" title="${esc(title)}">`
+                + `${icon(glyph, 14)}<span class="wf-tab-label">${esc(workflow ? shortName(tab.label) : tab.label)}</span>`
+                + `<span class="wf-tab-count${count === null ? ' is-unknown' : ''}">${esc(short)}</span></button>`
                 + `<button type="button" class="wf-tab-pin" data-wf-pin="${esc(tab.id)}" aria-pressed="${pinned}" aria-label="${esc((pinned ? text.Unpin : text.Pin) + ': ' + tab.label)}" title="${esc(pinned ? text.Unpin : text.Pin)}">${icon('pin', 14)}</button>`
                 + '</div>';
         }).join('');
@@ -372,6 +392,7 @@
 
     function renderChips() {
         const issues = issuesOf(state.active);
+        if (els.chipsRow) els.chipsRow.hidden = !issues.length;
         if (!issues.length) {
             els.chips.innerHTML = '';
             return;
@@ -448,15 +469,15 @@
     }
 
     function renderList() {
+        if (els.listCount) els.listCount.textContent = '';
         if (!state.tabs.length) {
             els.list.innerHTML = stateBlock('catalog', text.NoCatalog,
                 `<div class="wf-empty-actions"><button type="button" class="btn btn-primary btn-sm" data-wf-sync-now>${icon('workflow')}${esc(text.NoCatalogSync)}</button>`
                 + `<a class="btn btn-outline-secondary btn-sm" href="${esc(config.catalogUrl)}">${esc(text.OpenCatalogs)}</a></div>`);
             return;
         }
-        if (!scopeCondition()) {
-            const need = { projects: text['Scope.NeedProjects'], filter: text['Scope.NeedFilter'], jql: text['Scope.NeedJql'] }[state.prefs.scope.kind];
-            els.list.innerHTML = stateBlock('empty', need || text.EmptyTab);
+        if (state.active && !tabJql(state.active)) {
+            els.list.innerHTML = stateBlock('empty', text['Status.NeedOne']);
             return;
         }
         const entry = state.active && state.data.get(state.active.id);
@@ -469,31 +490,74 @@
             return;
         }
         const issues = visibleIssues();
+        if (els.listCount) els.listCount.textContent = number(issues.length);
         if (!issues.length) {
             els.list.innerHTML = stateBlock('empty', entry.issues.length ? text.EmptySearch : text.EmptyTab);
             return;
         }
-        els.list.innerHTML = `<ul class="tbx-list wf-list" role="listbox" aria-label="${esc(text.ListLabel)}" tabindex="-1">`
-            + issues.map((issue) => {
-                const selected = issue.key === state.selected;
-                const checked = state.checked.has(issue.key);
-                const blocked = !checked && !canCheck(issue);
-                return `<li class="wf-row${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-key="${esc(issue.key)}">`
-                    + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
-                    + '<div class="wf-row-body"><div class="wf-row-top">'
-                    + `<span class="wf-key">${esc(issue.key)}</span>${statusPill(issue)}`
-                    + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
-                    + `<span class="tbx-pill ${priorityTone(issue.priority)} wf-priority">${esc(issue.priority || '–')}</span>`
-                    + '</div>'
-                    + `<div class="wf-row-title">${esc(issue.summary)}</div>`
-                    + '<div class="wf-row-meta">'
-                    + `<span>${esc(issue.issueType)}</span><span>${esc(hours(issue))}</span>`
-                    + `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`
-                    + `<span class="wf-assignee">${icon('user', 12)}${esc(issue.assignee || text.Unassigned)}</span>`
-                    + '</div></div></li>';
-            }).join('')
+        els.list.innerHTML = `<ul class="wf-list" role="listbox" aria-label="${esc(text.ListLabel)}" tabindex="-1">`
+            + issues.map(rowHtml).join('')
             + '</ul>'
             + (entry.truncated ? `<p class="wf-note">${esc(fmt(text.Truncated, number(config.maxIssues || 1000), number(entry.total)))}</p>` : '');
+    }
+
+    /** Two letters for a person: first and last word of the name ("Khai Nguyen" → "KN"). */
+    function initials(name) {
+        const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return '–';
+        const first = words[0].charAt(0);
+        const last = words.length > 1 ? words[words.length - 1].charAt(0) : (words[0].charAt(1) || '');
+        return (first + last).toUpperCase();
+    }
+
+    // Jira times come from the server already in the app's time zone, without an offset
+    // ("2026-12-11T09:42:00"): read them as that wall clock, never through the browser's zone.
+    function wallClock(value) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(value || ''));
+        if (!m || !window.Toolbox?.format) return null;
+        const local = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+        const f = window.Toolbox.format;
+        return {
+            date: f.date(local),
+            time: local.toLocaleTimeString(f.locale, { hour: '2-digit', minute: '2-digit', hour12: !/^vi/i.test(f.locale) })
+        };
+    }
+
+    function wallDateTime(value) {
+        const w = wallClock(value);
+        return w ? `${w.date} ${w.time}` : '–';
+    }
+
+    /** The time of the last change: the hour when it was today (in the app's time zone), the date otherwise. */
+    function whenText(value) {
+        const w = wallClock(value);
+        if (!w) return '';
+        return w.date === window.Toolbox.format.instantDate(new Date()) ? w.time : w.date;
+    }
+
+    function rowHtml(issue) {
+        const selected = issue.key === state.selected;
+        const checked = state.checked.has(issue.key);
+        const blocked = !checked && !canCheck(issue);
+        const match = workflowOf(issue);
+        const where = [issue.issueType, match.workflow ? shortName(match.workflow.displayName || match.workflow.name) : ''].filter(Boolean).join(' · ');
+        const person = issue.assignee || text.Unassigned;
+        return `<li class="wf-row${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-key="${esc(issue.key)}">`
+            + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
+            + '<div class="wf-row-body"><div class="wf-row-top">'
+            + `<span class="wf-key">${esc(issue.key)}</span>${statusPill(issue)}`
+            + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
+            + `<span class="wf-row-time" title="${esc(text['Field.Updated'])}">${esc(whenText(issue.updated))}</span>`
+            + '</div>'
+            + `<div class="wf-row-title">${esc(issue.summary)}</div>`
+            + '<div class="wf-row-meta">'
+            + `<span class="wf-row-where">${esc(where)}</span>`
+            + '<span class="wf-row-facts">'
+            + (issue.daysLate > 0 ? `<span class="wf-late">${esc(fmt(text.Late, number(issue.daysLate)))}</span>` : '')
+            + `<span class="wf-prio ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`
+            + `<span>${esc(hours(issue))}</span>`
+            + `<span class="wf-avatar" title="${esc(person)}" aria-label="${esc(text['Field.Assignee'] + ': ' + person)}">${esc(initials(issue.assignee))}</span>`
+            + '</span></div></div></li>';
     }
 
     // ------------------------------------------------------------------ rendering: detail
@@ -571,7 +635,7 @@
         if (entry.status === 'error') return stateBlock('error', entry.error || text.DetailFailed);
         const comments = entry.detail.comments || [];
         return (comments.length
-            ? '<ul class="wf-comments">' + comments.map((c) => `<li><div class="wf-comment-head"><strong>${esc(c.author)}</strong><span class="wf-muted">${esc(c.created && window.Toolbox?.format ? window.Toolbox.format.dateTime(new Date(c.created)) : '')}</span></div><div class="wf-rich">${cleanHtml(c.bodyHtml)}</div></li>`).join('') + '</ul>'
+            ? '<ul class="wf-comments">' + comments.map((c) => `<li><div class="wf-comment-head"><strong>${esc(c.author)}</strong><span class="wf-muted">${esc(c.created ? wallDateTime(c.created) : '')}</span></div><div class="wf-rich">${cleanHtml(c.bodyHtml)}</div></li>`).join('') + '</ul>'
             : `<p class="wf-muted">${esc(text.NoComments)}</p>`)
             // Read only here: the link opens the issue in Jira to see every comment and reply.
             + `<p class="wf-muted"><a href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(fmt(text.CommentsMore, number(entry.detail.commentTotal || comments.length)))}</a></p>`;
@@ -586,40 +650,59 @@
         const issue = selectedIssue();
         const kanban = kanbanOn();
         root.classList.toggle('is-detail-open', Boolean(issue) && !kanban);
+        unwidget(els.detail);
+        unwidget(els.drawerBody);
         (kanban ? els.detail : els.drawerBody).innerHTML = '';
         syncDrawer(issue);
         if (!issue) {
             if (!kanban) els.detail.innerHTML = stateBlock('empty', text.PickIssue);
             return;
         }
-        const tabs = [['content', text['Tab.Content']], ['flow', text['Tab.Flow']], ['comments', text['Tab.Comments']]];
-        const body = state.detailTab === 'flow' ? flowHtml(issue) : state.detailTab === 'comments' ? commentsHtml(issue) : contentHtml(issue);
-        const updated = issue.updated && window.Toolbox?.format ? window.Toolbox.format.dateTime(new Date(issue.updated)) : '–';
         const match = workflowOf(issue);
-        detailBox().innerHTML = '<div class="wf-detail">'
+        const steps = match.workflow ? catalog.statusesOf(match.workflow).length : 0;
+        const comments = state.details.get(issue.key)?.detail ? state.details.get(issue.key).detail.commentTotal || 0 : null;
+        const tabs = [
+            ['content', text['Tab.Content'], null],
+            ['flow', text['Tab.Flow'], steps || null],
+            ['comments', text['Tab.Comments'], comments]
+        ];
+        const body = state.detailTab === 'flow' ? flowHtml(issue) : state.detailTab === 'comments' ? commentsHtml(issue) : contentHtml(issue);
+        const updated = wallDateTime(issue.updated);
+        const projectKey = issue.project || catalog.projectOf(issue.key);
+        const project = catalog.items(catalog.state, 'projects').find((p) => p.key === projectKey);
+        const box = detailBox();
+        box.innerHTML = '<div class="wf-detail">'
             + `<button type="button" class="btn btn-link btn-sm wf-back" data-wf-back>${icon('arrow-left', 14)}${esc(text.Back)}</button>`
-            + '<div class="wf-detail-head">'
-            + `${J.issueLink(issue.key, config.browseBase, 'wf-key')}`
-            + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-copy="${esc(issue.key)}" aria-label="${esc(text.CopyKey + ' ' + issue.key)}" title="${esc(text.CopyKey)}">${icon('copy', 14)}</button>`
-            + `<a class="btn btn-outline-secondary btn-sm wf-icon-btn" href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(text.OpenInJira)}" title="${esc(text.OpenInJira)}">${icon('external-link', 14)}</a>`
+            + '<div class="wf-detail-top">'
+            + `<nav class="wf-crumbs" aria-label="${esc(text.Crumbs)}"><span>Jira</span>${icon('chevron-right', 12)}<span>${esc(project ? project.name : projectKey)}</span>${icon('chevron-right', 12)}`
+            + `<span class="wf-key">${esc(issue.key)}</span>`
+            + `<button type="button" class="wf-icon-link" data-wf-copy="${esc(issue.key)}" aria-label="${esc(text.CopyKey + ' ' + issue.key)}" title="${esc(text.CopyKey)}">${icon('copy', 14)}</button></nav>`
+            + `<a class="wf-open-jira" href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(text.OpenInJira)}${icon('external-link', 14)}</a>`
             + '</div>'
             + `<h2 class="wf-detail-title">${esc(issue.summary)}</h2>`
             + `<div class="wf-detail-status">${statusPill(issue)}${issue.isWaiting ? `<span class="wf-muted">${icon('pause', 12)}${esc(text.Waiting)}</span>` : ''}`
-            + `<span class="wf-muted">${esc(match.workflow ? (match.workflow.displayName || match.workflow.name) : text['Flow.Unknown'])}</span></div>`
+            + `<span class="wf-wf-chip">${icon('workflow', 12)}${esc(match.workflow ? fmt(text.WorkflowChip, match.workflow.displayName || match.workflow.name, number(steps)) : text['Flow.Unknown'])}</span></div>`
             + moveBlock(issue)
             + '<dl class="wf-fields">'
             + field(text['Field.Reporter'], esc(issue.reporter || '–'))
-            + field(text['Field.TypePriority'], `${esc(issue.issueType)} · <span class="tbx-pill ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`)
+            + field(text['Field.TypePriority'], `${esc(issue.issueType)} · <span class="wf-prio ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`)
             + field(text['Field.Due'], `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`)
             + field(text['Field.Estimate'], esc(hours(issue)))
             + field(text['Field.Assignee'], esc(issue.assignee || text.Unassigned))
             + field(text['Field.Updated'], esc(updated))
             + '</dl>'
             + `<div class="wf-detail-tabs" role="tablist" aria-label="${esc(text.DetailTabs)}">`
-            + tabs.map(([id, label]) => `<button type="button" role="tab" class="wf-detail-tab" aria-selected="${state.detailTab === id}" data-wf-detail-tab="${id}">${esc(label)}${id === 'comments' && state.details.get(issue.key)?.detail ? ` <span class="tbx-chip-count">${number(state.details.get(issue.key).detail.commentTotal || 0)}</span>` : ''}</button>`).join('')
+            + tabs.map(([id, label, n]) => `<button type="button" role="tab" class="wf-detail-tab" aria-selected="${state.detailTab === id}" data-wf-detail-tab="${id}">${esc(label)}${n !== null ? ` <span class="wf-detail-tab-count">(${number(n)})</span>` : ''}</button>`).join('')
             + '</div>'
             + `<div class="wf-detail-body" role="tabpanel">${body}</div>`
             + '</div>';
+        const routes = routesFor(issue);
+        if (routes && routes.length) {
+            combo(box.querySelector('[data-wf-move-select]'), routeItems(routes), text['Move.Pick'], (value) => {
+                const go = box.querySelector('[data-wf-move-go]');
+                if (go) go.disabled = value === '';
+            });
+        }
     }
 
     async function loadDetail(key) {
@@ -718,6 +801,62 @@
             : `${route.to.name} (${fmt(text['Move.Steps'], route.steps.length)})`;
     }
 
+    // ------------------------------------------------------------------ Kendo ComboBox for the pickers
+
+    /** Removes the Kendo widgets inside a box before it is drawn again. */
+    function unwidget(box) {
+        if (box && window.kendo?.destroy) window.kendo.destroy(box);
+    }
+
+    /** The value of a picker, whether Kendo dressed it or not. */
+    function pickedValue(select) {
+        if (!select) return '';
+        const box = $ ? $(select).data('kendoComboBox') : null;
+        return box ? String(box.value() ?? '') : select.value;
+    }
+
+    /**
+     * Dresses a <select> as a Kendo ComboBox (type to filter; only listed values are taken) and
+     * calls onChange(value). Without Kendo the plain select stays and calls the same function.
+     * items: [{ text, value, group? }]; groups keep the order they first appear in.
+     */
+    function combo(select, items, placeholder, onChange) {
+        if (!select) return;
+        if (!$?.fn?.kendoComboBox || !window.kendo?.data) {
+            select.addEventListener('change', () => onChange(select.value));
+            return;
+        }
+        // Kendo copies the select's classes onto its own box: Bootstrap's would size it twice.
+        select.classList.remove('form-select', 'form-select-sm');
+        const initial = select.value || '';
+        const grouped = items.some((i) => i.group);
+        const order = Array.from(new Set(items.map((i) => i.group || '')));
+        const data = items.map((i) => Object.assign({ order: order.indexOf(i.group || '') }, i));
+        $(select).kendoComboBox({
+            dataTextField: 'text',
+            dataValueField: 'value',
+            dataSource: new window.kendo.data.DataSource({
+                data,
+                group: grouped ? { field: 'group', compare: (a, b) => data.find((d) => d.group === a.value).order - data.find((d) => d.group === b.value).order } : undefined
+            }),
+            filter: 'contains',
+            suggest: true,
+            clearButton: false,
+            placeholder,
+            index: -1,
+            change() {
+                if (this.value() && this.select() < 0) this.value('');
+                onChange(String(this.value() ?? ''));
+            }
+        });
+        // Nothing is picked until the person picks: the button beside it stays off till then.
+        $(select).data('kendoComboBox')?.value(initial);
+    }
+
+    function routeItems(routes) {
+        return routes.map((r, i) => ({ text: routeLabel(r), value: String(i), group: r.steps.length === 1 ? text['Move.Direct'] : text['Move.Multi'] }));
+    }
+
     function routeOptions(routes) {
         const direct = routes.filter((r) => r.steps.length === 1);
         const multi = routes.filter((r) => r.steps.length > 1);
@@ -734,13 +873,21 @@
             const live = state.live.get(issue.key);
             return `<p class="wf-muted wf-move-note">${esc(live?.status === 'error' ? (live.error || text['Move.Failed']) : text['Move.LoadingSteps'])}</p>`;
         }
-        if (!routes.length) return `<p class="wf-muted wf-move-note">${esc(text['Move.NoSteps'])}</p>`;
-        return '<div class="wf-move">'
-            + `<label class="wf-label" for="wf-move-select">${esc(text['Move.Label'])}</label>`
-            + '<div class="wf-move-row">'
-            + `<select class="form-select form-select-sm" id="wf-move-select" data-wf-move-select>${routeOptions(routes)}</select>`
-            + `<button type="button" class="btn btn-primary btn-sm" data-wf-move-go disabled>${icon('workflow')}${esc(text['Move.Button'])}</button>`
-            + '</div></div>';
+        const match = workflowOf(issue);
+        const reach = new Set(routes.map((r) => r.to.id)).size;
+        const intro = match.workflow
+            ? fmt(text['Move.CardIntro'], issue.status, number(reach), shortName(match.workflow.displayName || match.workflow.name))
+            : fmt(text['Move.CardIntroLive'], issue.status, number(reach));
+        return '<section class="wf-move-card">'
+            + `<h3 class="wf-move-title"><label for="wf-move-select-${esc(issue.key)}">${esc(text['Move.CardTitle'])}</label></h3>`
+            + `<p class="wf-move-intro">${esc(intro)}</p>`
+            + (routes.length
+                ? '<div class="wf-move-row">'
+                  + `<select class="form-select" id="wf-move-select-${esc(issue.key)}" data-wf-move-select>${routeOptions(routes)}</select>`
+                  + `<button type="button" class="btn btn-primary" data-wf-move-go disabled>${icon('chevron-right')}${esc(text['Move.Button'])}</button>`
+                  + '</div>'
+                : `<p class="wf-muted wf-move-note">${esc(text['Move.NoSteps'])}</p>`)
+            + '</section>';
     }
 
     // ------------------------------------------------------------------ several at once
@@ -766,17 +913,25 @@
         }
         els.bulk.hidden = !issues.length;
         if (!issues.length) {
+            unwidget(els.bulk);
             els.bulk.innerHTML = '';
             return;
         }
         const routes = routesFor(issues[0]);
         if (routes === null) loadLive(issues[0]);
+        unwidget(els.bulk);
         els.bulk.innerHTML = `<span class="wf-bulk-count">${esc(fmt(text['Move.Selected'], number(issues.length), issues[0].status))}</span>`
             + (routes && routes.length
                 ? `<label class="visually-hidden" for="wf-bulk-select">${esc(text['Move.Label'])}</label><select class="form-select form-select-sm" id="wf-bulk-select" data-wf-bulk-select>${routeOptions(routes)}</select>`
                   + `<button type="button" class="btn btn-primary btn-sm" data-wf-bulk-go disabled>${icon('workflow')}${esc(text['Move.Button'])}</button>`
                 : `<span class="wf-muted">${esc(routes ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
             + `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`;
+        if (routes && routes.length) {
+            combo(els.bulk.querySelector('[data-wf-bulk-select]'), routeItems(routes), text['Move.Pick'], (value) => {
+                const go = els.bulk.querySelector('[data-wf-bulk-go]');
+                if (go) go.disabled = value === '';
+            });
+        }
     }
 
     // From the keyboard (X) the row or card keeps the focus: a focused box would swallow the next keys.
@@ -950,7 +1105,20 @@
             const ok = move.results.filter((r) => r.ok).length;
             html += `<p class="wf-move-summary-line" role="status">${esc(ok === move.results.length ? text['Move.Done'] : fmt(text['Move.Partial'], number(ok), number(move.results.length)))}</p>`;
         }
+        unwidget(els.moveBody);
         els.moveBody.innerHTML = html;
+        const resolutionSelect = els.moveBody.querySelector('[data-wf-move-resolution]:not(:disabled)');
+        if (resolutionSelect) {
+            combo(resolutionSelect,
+                catalog.items(catalog.state, 'resolutions').map((r) => ({ text: r.name, value: String(r.id) })),
+                resolution.required ? text['Move.ResolutionNeeded'] : text['Move.ResolutionOptional'],
+                (value) => {
+                    if (!move || move.resolution === value) return;
+                    move.resolution = value;
+                    // Drawn again after Kendo has finished its own change.
+                    window.setTimeout(renderMove, 0);
+                });
+        }
 
         const okCount = move.checks ? Array.from(move.checks.values()).filter((c) => c.ok).length : 0;
         if (move.phase === 'done') {
@@ -972,7 +1140,7 @@
         const workflow = workflowOf(move.issues[0]).workflow;
         const limit = workflow ? limitOf(workflow.name, move.route.to.id) : 0;
         if (!limit || state.active?.workflow?.name !== workflow.name) return '';
-        const after = issuesOf(state.active).filter((x) => x.statusId === move.route.to.id).length
+        const after = issuesOf(state.active).filter((x) => x.statusId === move.route.to.id && workflowOf(x).workflow?.name === workflow.name).length
             + move.issues.filter((x) => x.statusId !== move.route.to.id).length;
         return after > limit ? fmt(text['Kanban.LimitWillExceed'], move.route.to.name, number(after), number(limit)) : '';
     }
@@ -982,19 +1150,16 @@
         if (!move || !els.modal.classList.contains('show')) return;
         const active = document.activeElement;
         if (els.modal.contains(active) && active !== els.modal && !(active === els.moveOk && els.moveOk.disabled)) return;
-        const target = els.moveBody.querySelector('[data-wf-move-resolution]:not(:disabled)')
-            || (!els.moveOk.disabled ? els.moveOk : els.modal.querySelector('[data-wf-move-cancel]'));
+        const select = els.moveBody.querySelector('[data-wf-move-resolution]:not(:disabled)');
+        const field = select && ($ ? $(select).data('kendoComboBox')?.input?.[0] : null) || select;
+        // An unchosen resolution first; once it is chosen, the confirm button.
+        const target = (field && !move.resolution ? field : null)
+            || (!els.moveOk.disabled ? els.moveOk : field || els.modal.querySelector('[data-wf-move-cancel]'));
         target?.focus();
     }
 
     els.modal.addEventListener('shown.bs.modal', focusMove);
 
-    els.moveBody.addEventListener('change', (event) => {
-        if (event.target.matches('[data-wf-move-resolution]') && move) {
-            move.resolution = event.target.value;
-            renderMove();
-        }
-    });
 
     els.moveForm.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -1069,6 +1234,12 @@
         root.classList.toggle('is-kanban', kanban);
     }
 
+    /** The cards of the board: issues the catalog places in this tab's workflow (unknown ones stay in the list). */
+    function boardIssues() {
+        const tab = state.active;
+        return visibleIssues().filter((issue) => workflowOf(issue).workflow?.name === tab.workflow.name);
+    }
+
     function perPage() {
         return window.matchMedia('(max-width: 899.98px)').matches ? 1 : 3;
     }
@@ -1114,19 +1285,21 @@
         }
         const tab = state.active;
         const entry = state.data.get(tab.id);
-        if (!scopeCondition() || !entry || entry.status !== 'ready') {
+        if (!tabJql(tab) || !entry || entry.status !== 'ready') {
             // The list shows why (choose a scope, loading, error): reuse it.
             els.board.innerHTML = `<div class="tbx-panel wf-board-state">${els.list.innerHTML}</div>`;
             return;
         }
         const statuses = tab.workflow.statuses.map(statusOf);
-        const issues = visibleIssues();
+        const issues = boardIssues();
+        const listOnly = visibleIssues().length - issues.length;
         const per = perPage();
         const start = boardStart(tab, statuses.length);
         const shown = statuses.slice(start, start + per);
         const pinned = state.prefs.pinnedColumns[tab.workflow.name];
         const nav = `<div class="wf-board-nav">`
             + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-cols="-1" aria-label="${esc(text['Kanban.Prev'])}" title="${esc(text['Kanban.Prev'])}"${start === 0 ? ' disabled' : ''}>${icon('chevron-left', 16)}</button>`
+            + (listOnly > 0 ? `<span class="wf-muted wf-board-listonly">${esc(fmt(text['Kanban.ListOnly'], number(listOnly)))}</span>` : '')
             + `<span class="wf-muted" aria-live="polite">${esc(fmt(text['Kanban.Columns'], number(start + 1), number(start + shown.length), number(statuses.length)))}</span>`
             + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-cols="1" aria-label="${esc(text['Kanban.Next'])}" title="${esc(text['Kanban.Next'])}"${start + per >= statuses.length ? ' disabled' : ''}>${icon('chevron-right', 16)}</button>`
             + '</div>';
@@ -1136,7 +1309,7 @@
             const tone = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[status.category] || 'is-neutral';
             // A limit counts every issue of the column in this tab, not only those the search shows.
             const limit = limitOf(tab.workflow.name, status.id);
-            const all = limit ? issuesOf(tab).filter((x) => x.statusId === status.id).length : cards.length;
+            const all = limit ? issuesOf(tab).filter((x) => x.statusId === status.id && workflowOf(x).workflow?.name === tab.workflow.name).length : cards.length;
             const over = Boolean(limit) && all > limit;
             const count = limit
                 ? `<span class="tbx-chip-count wf-col-count${over ? ' is-over' : ''}" title="${esc(over ? text['Kanban.OverLimit'] : text['Kanban.Limit'])}">${esc(fmt(text['Kanban.LimitOf'], number(all), number(limit)))}</span>`
@@ -1436,57 +1609,90 @@
 
     window.addEventListener('resize', fitHeight);
 
-    // ------------------------------------------------------------------ scope controls
+    // ------------------------------------------------------------------ status filter (Kendo MultiSelect)
 
-    function renderScope() {
-        const scope = state.prefs.scope;
-        els.scopeKind.value = scope.kind;
-        els.scopeProjects.hidden = scope.kind !== 'projects';
-        els.scopeFilter.hidden = scope.kind !== 'filter';
-        els.scopeJql.hidden = scope.kind !== 'jql';
-        els.jql.value = scope.jql || '';
+    // Picks are applied when the list closes (or at once when a tag is removed while it is closed),
+    // so ticking several statuses reads the tab once.
+    let statusDirty = false;
 
-        const projects = catalog.items(catalog.state, 'projects').map((p) => ({ text: p.key + ' · ' + p.name, value: p.key }));
-        scope.projects.filter((key) => !projects.some((p) => p.value === key)).forEach((key) => projects.push({ text: key, value: key }));
-        if ($?.fn?.kendoMultiSelect) {
-            projectsBox = $(els.projects).data('kendoMultiSelect') || $(els.projects).kendoMultiSelect({
-                dataTextField: 'text',
-                dataValueField: 'value',
-                filter: 'contains',
-                autoClose: false,
-                change: () => applyScope(Object.assign({}, state.prefs.scope, { projects: projectsBox.value() }))
-            }).data('kendoMultiSelect');
-            projectsBox.setDataSource(new window.kendo.data.DataSource({ data: projects }));
-            projectsBox.value(scope.projects);
-        } else {
-            els.projects.innerHTML = projects.map((p) => `<option value="${esc(p.value)}"${scope.projects.includes(p.value) ? ' selected' : ''}>${esc(p.text)}</option>`).join('');
-        }
-
-        const filters = catalog.items(catalog.state, 'filters');
-        els.filter.innerHTML = `<option value="">${esc(text['Scope.NeedFilter'])}</option>`
-            + filters.map((f) => `<option value="${esc(f.id)}"${f.id === scope.filterId ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+    function statusItems(tab) {
+        return tab.statuses.map((id) => {
+            const s = statusOf(id);
+            return { id, name: s.name, category: s.category };
+        });
     }
 
-    function applyScope(scope) {
-        state.prefs.scope = Object.assign({ kind: 'mine', projects: [], filterId: '', jql: '' }, scope);
+    function applyStatuses(ids) {
+        const tab = state.active;
+        if (!tab) return;
+        const picked = tab.statuses.filter((id) => ids.includes(id));
+        if (sameSet(picked, pickedStatuses(tab))) return;
+        if (sameSet(picked, defaultStatuses(tab))) delete state.prefs.statuses[tab.id];
+        else state.prefs.statuses[tab.id] = picked;
         savePrefs();
-        resetData();
-        renderScope();
-        if (state.active) openTab(state.active);
-        else render();
+        state.data.delete(tab.id);
+        state.counts.delete(tab.id);
+        state.checked.clear();
+        state.chips = new Set(Array.from(state.chips).filter((chip) => !chip.startsWith('status:')));
+        loadTab(tab);
     }
 
-    els.scopeKind.addEventListener('change', () => applyScope(Object.assign({}, state.prefs.scope, { kind: els.scopeKind.value })));
-    els.filter.addEventListener('change', () => applyScope(Object.assign({}, state.prefs.scope, { filterId: els.filter.value })));
-    els.projects.addEventListener('change', () => {
-        if (!projectsBox) applyScope(Object.assign({}, state.prefs.scope, { projects: Array.from(els.projects.selectedOptions).map((o) => o.value) }));
-    });
-    els.jqlApply.addEventListener('click', () => applyScope(Object.assign({}, state.prefs.scope, { jql: els.jql.value.trim() })));
-    els.jql.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            els.jqlApply.click();
+    function statusTag(values, total) {
+        if (!values.length) return text['Status.None'];
+        if (values.length === total) return text['Status.All'];
+        return fmt(text['Status.Some'], number(values.length), number(total));
+    }
+
+    function renderStatusFilter() {
+        const tab = state.active;
+        const field = els.statusFilter?.closest('[data-wf-status-field]');
+        if (!els.statusFilter || !field) return;
+        field.hidden = !tab;
+        if (!tab) return;
+        const items = statusItems(tab);
+        const picked = pickedStatuses(tab);
+        if ($?.fn?.kendoMultiSelect) {
+            if (!statusBox) {
+                statusBox = $(els.statusFilter).kendoMultiSelect({
+                    dataTextField: 'name',
+                    dataValueField: 'id',
+                    autoClose: false,
+                    clearButton: false,
+                    filter: 'contains',
+                    tagMode: 'single',
+                    tagTemplate: (data) => esc(statusTag(data.values, state.active ? state.active.statuses.length : data.maxTotal)),
+                    itemTemplate: (item) => `<span class="wf-status-tick" aria-hidden="true">${icon('check', 14)}</span>`
+                        + `<span class="tbx-pill ${{ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[item.category] || 'is-neutral'}">${esc(item.name)}</span>`,
+                    headerTemplate: `<div class="wf-status-head"><button type="button" class="btn btn-link btn-sm" data-wf-status-all>${esc(text['Status.PickAll'])}</button>`
+                        + `<button type="button" class="btn btn-link btn-sm" data-wf-status-open>${esc(text['Status.PickOpen'])}</button></div>`,
+                    noDataTemplate: () => esc(text['Status.NoMatch']),
+                    change: () => {
+                        if (statusBox.popup?.visible()) statusDirty = true;
+                        else applyStatuses(statusBox.value());
+                    },
+                    close: () => {
+                        if (!statusDirty) return;
+                        statusDirty = false;
+                        applyStatuses(statusBox.value());
+                    }
+                }).data('kendoMultiSelect');
+                // The header buttons live in the popup (outside the page's root).
+                statusBox.popup.element.on('click', '[data-wf-status-all], [data-wf-status-open]', (event) => {
+                    const tabNow = state.active;
+                    if (!tabNow) return;
+                    statusBox.value(event.currentTarget.hasAttribute('data-wf-status-all') ? tabNow.statuses : defaultStatuses(tabNow));
+                    statusDirty = true;
+                });
+            }
+            statusBox.setDataSource(new window.kendo.data.DataSource({ data: items }));
+            statusBox.value(picked);
+        } else {
+            els.statusFilter.innerHTML = items.map((s) => `<option value="${esc(s.id)}"${picked.includes(s.id) ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
         }
+    }
+
+    els.statusFilter?.addEventListener('change', () => {
+        if (!statusBox) applyStatuses(Array.from(els.statusFilter.selectedOptions).map((o) => o.value));
     });
 
     // ------------------------------------------------------------------ events
@@ -1605,18 +1811,6 @@
         select(next.dataset.wfKey, true);
     });
 
-    [els.detail, els.drawerBody].forEach((box) => box.addEventListener('change', (event) => {
-        if (event.target.matches('[data-wf-move-select]')) {
-            box.querySelector('[data-wf-move-go]').disabled = event.target.value === '';
-        }
-    }));
-
-    els.bulk.addEventListener('change', (event) => {
-        if (event.target.matches('[data-wf-bulk-select]')) {
-            els.bulk.querySelector('[data-wf-bulk-go]').disabled = event.target.value === '';
-        }
-    });
-
     els.bulk.addEventListener('click', (event) => {
         if (event.target.closest('[data-wf-bulk-clear]')) {
             state.checked.clear();
@@ -1628,7 +1822,8 @@
         if (event.target.closest('[data-wf-bulk-go]')) {
             const issues = checkedIssues();
             const routes = issues.length ? routesFor(issues[0]) : null;
-            const route = routes?.[Number(els.bulk.querySelector('[data-wf-bulk-select]').value)];
+            const value = pickedValue(els.bulk.querySelector('[data-wf-bulk-select]'));
+            const route = value === '' ? null : routes?.[Number(value)];
             if (route) startMove(issues, route);
         }
     });
@@ -1637,7 +1832,8 @@
         if (event.target.closest('[data-wf-move-go]')) {
             const issue = selectedIssue();
             const routes = issue ? routesFor(issue) : null;
-            const route = routes?.[Number(box.querySelector('[data-wf-move-select]').value)];
+            const value = pickedValue(box.querySelector('[data-wf-move-select]'));
+            const route = value === '' ? null : routes?.[Number(value)];
             if (route) startMove([issue], route);
             return;
         }
@@ -1731,7 +1927,7 @@
                     issue.daysLate > 0 ? issue.daysLate : '',
                     issue.estimateHours ? Number(issue.estimateHours) : '',
                     issue.project || catalog.projectOf(issue.key),
-                    issue.updated && window.Toolbox?.format ? window.Toolbox.format.dateTime(new Date(issue.updated)) : ''
+                    issue.updated ? wallDateTime(issue.updated) : ''
                 ];
             });
             const sheet = XLSX.utils.aoa_to_sheet([columns.map((c) => text['Export.' + c])].concat(rows),
@@ -1755,8 +1951,8 @@
 
     /** The issues in the order they are shown: the list's order, or column by column on the board. */
     function orderedIssues() {
-        const issues = visibleIssues();
-        if (!kanbanOn()) return issues;
+        if (!kanbanOn()) return visibleIssues();
+        const issues = boardIssues();
         return state.active.workflow.statuses.flatMap((id) => issues.filter((x) => x.statusId === id));
     }
 
@@ -1848,7 +2044,6 @@
     let lastWorkflows;
     function onCatalog(loaded) {
         const workflows = loaded?.catalogs?.workflows?.syncedAt || null;
-        renderScope();
         if (workflows !== lastWorkflows) {
             lastWorkflows = workflows;
             rebuildTabs();

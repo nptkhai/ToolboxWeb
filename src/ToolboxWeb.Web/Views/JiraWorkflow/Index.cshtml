@@ -14,7 +14,8 @@
     ViewData["Title"] = T["JiraWorkflow.Title"];
     string[] keys =
     [
-        "Scope.Mine", "Scope.Projects", "Scope.Filter", "Scope.Jql", "Scope.NeedProjects", "Scope.NeedFilter", "Scope.NeedJql",
+        "Status.NeedOne", "Status.None", "Status.All", "Status.Some", "Status.PickAll", "Status.PickOpen", "Status.NoMatch",
+        "TabShort", "Crumbs", "WorkflowChip", "Move.CardTitle", "Move.CardIntro", "Move.CardIntroLive",
         "Counter", "Syncing", "SyncDone", "SyncFailed", "TabAll", "TabOther", "TabMeta", "TabMetaAll", "Pin", "Unpin",
         "Chip.Overdue", "Chip.Waiting", "Chip.NoEstimate", "NoCatalog", "NoCatalogSync", "OpenCatalogs", "Loading", "LoadFailed",
         "Retry", "EmptyTab", "EmptySearch", "Truncated", "PickIssue", "Back", "OpenInJira", "CopyKey", "Copied", "Field.Reporter",
@@ -28,7 +29,7 @@
         "Move.NoneOk", "Move.LoadingSteps", "Move.NoSteps", "Move.Menu", "Move.Select", "Move.Selected", "Move.ClearSelection",
         "Move.OtherStatus", "Move.Failed", "Move.NeedsResolution",
         "Kanban.OnlyWorkflow", "Kanban.Columns", "Kanban.Prev", "Kanban.Next", "Kanban.Pin", "Kanban.Unpin", "Kanban.Empty",
-        "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen",
+        "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen", "Kanban.ListOnly",
         "Kanban.Limit", "Kanban.LimitOf", "Kanban.OverLimit", "Kanban.LimitTitle", "Kanban.LimitWillExceed",
         "Loaded", "Keys.NextPrev", "Keys.Move", "Keys.Tick", "Keys.Columns", "Keys.Views",
         "Cmd.Tab", "Cmd.List", "Cmd.Kanban", "Cmd.Refresh", "Cmd.Sync", "Cmd.Export",
@@ -63,28 +64,9 @@
 
 <div class="wf-page" data-wf-page>
     <div class="tbx-toolbar tbx-list-toolbar wf-toolbar" role="toolbar" aria-label="@T["JiraWorkflow.Toolbar"]">
-        <div class="wf-scope">
-            <label class="visually-hidden" for="wf-scope-kind">@T["JiraWorkflow.Scope"]</label>
-            <select class="form-select form-select-sm wf-scope-kind" id="wf-scope-kind" data-wf-scope-kind>
-                <option value="mine">@T["JiraWorkflow.Scope.Mine"]</option>
-                <option value="projects">@T["JiraWorkflow.Scope.Projects"]</option>
-                <option value="filter">@T["JiraWorkflow.Scope.Filter"]</option>
-                <option value="jql">@T["JiraWorkflow.Scope.Jql"]</option>
-            </select>
-            <div class="wf-scope-value" data-wf-scope-projects hidden>
-                <label class="visually-hidden" for="wf-scope-projects">@T["JiraWorkflow.Scope.ProjectsLabel"]</label>
-                <select id="wf-scope-projects" multiple data-wf-projects></select>
-            </div>
-            <div class="wf-scope-value" data-wf-scope-filter hidden>
-                <label class="visually-hidden" for="wf-scope-filter">@T["JiraWorkflow.Scope.FilterLabel"]</label>
-                <select class="form-select form-select-sm" id="wf-scope-filter" data-wf-filter></select>
-            </div>
-            <div class="wf-scope-value wf-scope-jql" data-wf-scope-jql hidden>
-                <label class="visually-hidden" for="wf-scope-jql">@T["JiraWorkflow.Scope.JqlLabel"]</label>
-                <input class="form-control form-control-sm" id="wf-scope-jql" type="text" autocomplete="off" spellcheck="false"
-                       placeholder="project = ABC AND statusCategory != Done" data-wf-jql />
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-jql-apply>@T["JiraWorkflow.Scope.Apply"]</button>
-            </div>
+        <div class="wf-status-field" data-wf-status-field hidden>
+            <label class="wf-status-label" for="wf-statuses">@T["JiraWorkflow.Status.Label"]</label>
+            <select id="wf-statuses" multiple data-wf-statuses></select>
         </div>
         <div class="wf-search">
             <label class="visually-hidden" for="wf-search">@T["JiraWorkflow.Search"]</label>
@@ -92,7 +74,6 @@
             <input class="form-control form-control-sm" id="wf-search" type="search" autocomplete="off"
                    placeholder="@T["JiraWorkflow.SearchPlaceholder"]" data-wf-search />
         </div>
-        <span class="tbx-toolbar-summary wf-counter" data-wf-counter aria-live="polite"></span>
         <span class="tbx-toolbar-spacer"></span>
         <div class="btn-group btn-group-sm wf-view-switch" role="group" aria-label="@T["JiraWorkflow.View.Label"]">
             <button type="button" class="btn btn-outline-secondary" data-wf-view="list" aria-pressed="true">
@@ -102,31 +83,43 @@
                 <tbx-icon name="kanban" /><span class="wf-btn-text">@T["JiraWorkflow.View.Kanban"]</span>
             </button>
         </div>
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-export disabled>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-export disabled title="@T["JiraWorkflow.Export"]" aria-label="@T["JiraWorkflow.Export"]">
             <tbx-icon name="file-spreadsheet" /><span class="wf-btn-text">@T["JiraWorkflow.Export"]</span>
         </button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-refresh>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-refresh title="@T["JiraWorkflow.Refresh"]" aria-label="@T["JiraWorkflow.Refresh"]">
             <tbx-icon name="refresh-cw" /><span class="wf-btn-text">@T["JiraWorkflow.Refresh"]</span>
         </button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-sync>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-sync title="@T["JiraWorkflow.SyncWorkflows"]" aria-label="@T["JiraWorkflow.SyncWorkflows"]">
             <tbx-icon name="workflow" /><span class="wf-btn-text">@T["JiraWorkflow.SyncWorkflows"]</span>
         </button>
     </div>
 
-    <div class="wf-tabs" role="tablist" aria-label="@T["JiraWorkflow.TabsLabel"]" data-wf-tabs></div>
-    <div class="wf-chips" role="group" aria-label="@T["JiraWorkflow.ChipsLabel"]" data-wf-chips></div>
-    <p class="wf-note" data-wf-note hidden></p>
+    @* One white block, like the tabs of Files & folders: the workflow tabs on top, then the
+       chips, then the list joined to the detail (or the Kanban board). *@
+    <div class="tbx-panel wf-workspace" data-wf-workspace>
+        <div class="wf-tabs-row">
+            <div class="wf-tabs" role="tablist" aria-label="@T["JiraWorkflow.TabsLabel"]" data-wf-tabs></div>
+        </div>
+        <div class="wf-chips-row" data-wf-chips-row hidden>
+            <div class="wf-chips" role="group" aria-label="@T["JiraWorkflow.ChipsLabel"]" data-wf-chips></div>
+            <span class="wf-counter" data-wf-counter aria-live="polite"></span>
+        </div>
+        <p class="wf-note" data-wf-note hidden></p>
+        <div class="wf-bulk" data-wf-bulk hidden></div>
 
-    <div class="wf-bulk" data-wf-bulk hidden></div>
+        <div class="wf-body" data-wf-body>
+            <section class="wf-list-panel" aria-labelledby="wf-list-title">
+                <div class="wf-list-head">
+                    <h2 class="wf-list-title" id="wf-list-title">@T["JiraWorkflow.ListLabel"]</h2>
+                    <span class="tbx-chip-count" data-wf-list-count></span>
+                </div>
+                <div class="wf-list-scroll" data-wf-list></div>
+            </section>
+            <section class="wf-detail-panel" aria-live="polite" data-wf-detail></section>
+        </div>
 
-    <div class="wf-body" data-wf-body>
-        <section class="tbx-panel wf-list-panel" aria-label="@T["JiraWorkflow.ListLabel"]">
-            <div class="wf-list-scroll" data-wf-list></div>
-        </section>
-        <section class="tbx-panel wf-detail-panel" aria-live="polite" data-wf-detail></section>
+        <section class="wf-board" aria-label="@T["JiraWorkflow.Kanban.Label"]" data-wf-board hidden></section>
     </div>
-
-    <section class="wf-board" aria-label="@T["JiraWorkflow.Kanban.Label"]" data-wf-board hidden></section>
 
     <p class="tbx-shortcuts" data-shortcuts-line></p>
 </div>

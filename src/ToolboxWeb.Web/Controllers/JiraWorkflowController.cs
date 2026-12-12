@@ -203,7 +203,8 @@ public class JiraWorkflowController : Controller
         _localizer[fallbackKey].Value,
         _localizer["Jira.SessionExpired"].Value,
         _localizer["Jira.NotFound"].Value,
-        _localizer["Jira.InvalidRequest"].Value);
+        _localizer["Jira.InvalidRequest"].Value,
+        withJiraMessages: true);
 
     // Same answers as the other Jira screens: a desktop goes to Settings, the other copies to the Jira sign-in.
     private async Task<IActionResult> NoSessionAsync()
