@@ -334,9 +334,31 @@
         return entry?.status === 'ready' ? entry.issues : [];
     }
 
+    // The workflow an issue follows. A project missing from the catalog (the account does not
+    // administer it) gets the workflow its shared scheme gives ("inferred"), but only while the
+    // issue's status is one of that workflow's: otherwise the project uses another scheme.
     function workflowOf(issue) {
-        const match = catalog.workflowFor(issue.project, issue.issueTypeId || issue.issueType);
-        return match || { workflow: null, scheme: null, source: 'unknown' };
+        const match = catalog.workflowFor(issue.project, issue.issueTypeId || issue.issueType) || { workflow: null, scheme: null, source: 'unknown' };
+        if (match.workflow && match.source === 'inferred' && !statusIn(match.workflow, issue)) {
+            return { workflow: null, scheme: null, source: 'unknown' };
+        }
+        return match;
+    }
+
+    /**
+     * The id the issue's status has in a workflow: its own id, or the workflow's status with the
+     * same name (Jira can hold two statuses of one name); null when the workflow has neither.
+     */
+    function statusIn(workflow, issue) {
+        if (!workflow) return null;
+        if (workflow.statuses.includes(issue.statusId)) return issue.statusId;
+        const name = String(issue.status || '').trim().toLowerCase();
+        return workflow.statuses.find((id) => String(statusOf(id).name || '').trim().toLowerCase() === name) || null;
+    }
+
+    /** The issue's status as its workflow knows it (columns, steps); Jira's own id otherwise. */
+    function wfStatus(issue) {
+        return statusIn(workflowOf(issue).workflow, issue) || issue.statusId;
     }
 
     function matchesChips(issue) {
@@ -602,12 +624,12 @@
         }
         const statuses = catalog.statusesOf(match.workflow);
         const tone = (s) => ({ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[s.category] || 'is-neutral');
-        const current = issue.statusId;
+        const current = wfStatus(issue);
         const next = catalog.stepsFrom(match.workflow, current);
         const from = match.workflow.transitions
             .filter((t) => t.to === current)
             .map((t) => ({ name: t.name, from: statuses.find((s) => s.id === t.from) || { id: t.from, name: t.from, category: 'undefined' } }));
-        const source = match.source === 'default' ? text['Flow.ByDefault'] : text['Flow.Mapped'];
+        const source = { default: text['Flow.ByDefault'], inferred: text['Flow.Inferred'] }[match.source] || text['Flow.Mapped'];
         return `<p class="wf-muted">${esc(match.workflow.displayName || match.workflow.name)} · ${esc(source)}</p>`
             + `<p class="wf-label">${esc(text['Flow.Statuses'])}</p><div class="wf-flow-statuses">`
             + statuses.map((s) => `<span class="tbx-pill ${tone(s)}${s.id === current ? ' is-current' : ''}"${s.id === current ? ` aria-current="step" title="${esc(text.Current)}"` : ''}>${esc(s.name)}</span>`).join('')
@@ -761,10 +783,11 @@
             return live.options.map((o) => ({ to: { id: o.toStatusId, name: o.toStatus, category: o.toCategory }, steps: [{ to: o.toStatusId, name: o.name }], label: o.name }));
         }
         const transitions = match.workflow.transitions;
+        const current = wfStatus(issue);
         const direct = transitions
-            .filter((t) => t.from === issue.statusId && t.to !== issue.statusId)
+            .filter((t) => t.from === current && t.to !== current)
             .map((t) => ({ to: statusOf(t.to), steps: [{ to: t.to, name: t.name }], label: t.name }));
-        const reached = new Set([issue.statusId, ...direct.map((d) => d.to.id)]);
+        const reached = new Set([current, ...direct.map((d) => d.to.id)]);
         const multi = [];
         let frontier = direct.map((d) => ({ at: d.to.id, steps: d.steps }));
         for (let depth = 2; depth <= MAX_STEPS && frontier.length; depth++) {
@@ -1140,8 +1163,8 @@
         const workflow = workflowOf(move.issues[0]).workflow;
         const limit = workflow ? limitOf(workflow.name, move.route.to.id) : 0;
         if (!limit || state.active?.workflow?.name !== workflow.name) return '';
-        const after = issuesOf(state.active).filter((x) => x.statusId === move.route.to.id && workflowOf(x).workflow?.name === workflow.name).length
-            + move.issues.filter((x) => x.statusId !== move.route.to.id).length;
+        const after = issuesOf(state.active).filter((x) => workflowOf(x).workflow?.name === workflow.name && wfStatus(x) === move.route.to.id).length
+            + move.issues.filter((x) => wfStatus(x) !== move.route.to.id).length;
         return after > limit ? fmt(text['Kanban.LimitWillExceed'], move.route.to.name, number(after), number(limit)) : '';
     }
 
@@ -1304,12 +1327,12 @@
             + `<button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-cols="1" aria-label="${esc(text['Kanban.Next'])}" title="${esc(text['Kanban.Next'])}"${start + per >= statuses.length ? ' disabled' : ''}>${icon('chevron-right', 16)}</button>`
             + '</div>';
         const columns = shown.map((status) => {
-            const cards = issues.filter((x) => x.statusId === status.id);
+            const cards = issues.filter((x) => wfStatus(x) === status.id);
             const isPinned = pinned === status.id;
             const tone = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[status.category] || 'is-neutral';
             // A limit counts every issue of the column in this tab, not only those the search shows.
             const limit = limitOf(tab.workflow.name, status.id);
-            const all = limit ? issuesOf(tab).filter((x) => x.statusId === status.id && workflowOf(x).workflow?.name === tab.workflow.name).length : cards.length;
+            const all = limit ? issuesOf(tab).filter((x) => workflowOf(x).workflow?.name === tab.workflow.name && wfStatus(x) === status.id).length : cards.length;
             const over = Boolean(limit) && all > limit;
             const count = limit
                 ? `<span class="tbx-chip-count wf-col-count${over ? ' is-over' : ''}" title="${esc(over ? text['Kanban.OverLimit'] : text['Kanban.Limit'])}">${esc(fmt(text['Kanban.LimitOf'], number(all), number(limit)))}</span>`
@@ -1531,7 +1554,7 @@
         card.classList.add('is-dragging');
         els.board.querySelectorAll('[data-wf-col]').forEach((col) => {
             const id = col.dataset.wfCol;
-            if (id === issue.statusId) return;
+            if (id === wfStatus(issue)) return;
             col.classList.add(routes.some((r) => r.to.id === id) ? 'is-allowed' : 'is-blocked');
         });
     });
@@ -1560,7 +1583,7 @@
         const current = drag;
         endDrag();
         const id = col.dataset.wfCol;
-        if (id === current.issue.statusId) return;
+        if (id === wfStatus(current.issue)) return;
         // Routes come shortest first: the first one to that status is a direct step when there is one.
         const route = current.routes.find((r) => r.to.id === id);
         if (!route) {
@@ -1579,7 +1602,7 @@
     els.board.addEventListener('dragend', () => {
         const current = drag;
         endDrag();
-        if (!current?.over || current.over === current.issue.statusId) return;
+        if (!current?.over || current.over === wfStatus(current.issue)) return;
         if (!current.routes.some((r) => r.to.id === current.over)) {
             notify(fmt(text['Kanban.Refused'], current.issue.key, statusOf(current.over).name, current.issue.status), 'warning');
         }
@@ -1701,6 +1724,7 @@
         state.query = els.search.value;
         renderCounter();
         renderList();
+        renderBoard();
     });
 
     els.refresh.addEventListener('click', () => {
@@ -1759,6 +1783,7 @@
         renderChips();
         renderCounter();
         renderList();
+        renderBoard();
     });
 
     els.list.addEventListener('click', (event) => {
@@ -1953,7 +1978,7 @@
     function orderedIssues() {
         if (!kanbanOn()) return visibleIssues();
         const issues = boardIssues();
-        return state.active.workflow.statuses.flatMap((id) => issues.filter((x) => x.statusId === id));
+        return state.active.workflow.statuses.flatMap((id) => issues.filter((x) => wfStatus(x) === id));
     }
 
     function stepIssue(delta) {
@@ -1964,7 +1989,7 @@
         if (kanbanOn()) {
             // Bring the card's column into view: it becomes the middle one.
             const tab = state.active;
-            const index = tab.workflow.statuses.indexOf(next.statusId);
+            const index = tab.workflow.statuses.indexOf(wfStatus(next));
             const start = state.boardStart.get(tab.id) || 0;
             if (index >= 0 && (index < start || index >= start + perPage())) state.boardStart.set(tab.id, index - Math.floor(perPage() / 2));
         }

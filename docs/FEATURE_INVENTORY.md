@@ -548,6 +548,7 @@ Lưu ý:
 | JWF-15 | Phím tắt: J/K việc sau/trước, T menu chuyển, X chọn việc, [ ] cột Kanban, Shift+L / Shift+K đổi chế độ; lệnh trong Ctrl+K: mở tab workflow, Danh sách, Kanban, làm mới, đồng bộ, xuất Excel | | |
 | JWF-16 | Xuất Excel đúng những việc đang thấy (tab, tìm kiếm, chip): mã, tiêu đề, trạng thái, workflow, loại, ưu tiên, người xử lý, người yêu cầu, hạn, số ngày trễ, ước tính, dự án, cập nhật | | |
 | JWF-17 | Ngưỡng số việc cho từng cột Kanban (nhớ trong trình duyệt theo workflow): vượt thì đầu cột tô cảnh báo "5 / 4"; hộp xác nhận báo trước khi một lần chuyển làm cột vượt ngưỡng | | |
+| JWF-18 | Dự án mà tài khoản không quản trị (không có trong danh mục): workflow được suy ra từ scheme dùng chung theo loại issue, nếu trạng thái của việc thuộc workflow đó; tab Luồng workflow ghi "suy ra từ scheme dùng chung". Việc vẫn không xác định được chỉ hiện ở Danh sách. Bảng Kanban lọc theo chip và ô tìm như danh sách | | |
 
 ### Đã biết / chưa kiểm tra
 

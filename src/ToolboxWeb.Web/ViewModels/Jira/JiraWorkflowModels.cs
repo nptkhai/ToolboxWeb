@@ -85,6 +85,14 @@ public sealed record JiraWorkflowMatch(JiraWorkflow? Workflow, JiraWorkflowSchem
 {
     public const string Mapped = "mapped";
     public const string ByDefault = "default";
+
+    /// <summary>
+    /// The project is not in the catalog, but a scheme read is shared with projects this account
+    /// cannot see (Jira counts more projects than it lists), and every such scheme sends this
+    /// issue type to the same workflow: the project most likely uses it. Check the issue's status.
+    /// </summary>
+    public const string Inferred = "inferred";
+
     public const string Unknown = "unknown";
 }
 
