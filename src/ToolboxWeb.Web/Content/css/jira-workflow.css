@@ -1102,6 +1102,29 @@
     box-shadow: inset 0 2px 0 var(--warning);
 }
 
+/* A change that is not one step away: said before anything is written. */
+.wf-move-alert {
+    background: var(--warning-tint);
+    border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--line));
+    border-radius: var(--radius-panel);
+    color: var(--text);
+    display: flex;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .wf-move-alert > .tbx-icon {
+        color: var(--warning);
+        flex: none;
+        margin-top: 2px;
+    }
+
+    .wf-move-alert p {
+        font-size: var(--text-sm);
+        margin: 2px 0 0;
+    }
+
 .wf-move-warn {
     align-items: center;
     color: var(--warning);
