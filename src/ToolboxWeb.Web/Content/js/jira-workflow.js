@@ -802,7 +802,13 @@
             });
             frontier = next;
         }
-        return direct.concat(multi);
+        // One choice per status the issue can reach, in the workflow's order: whether it takes one
+        // step or several is told in the confirm dialog, not in the pickers.
+        const seen = new Set();
+        const order = match.workflow.statuses;
+        return direct.concat(multi)
+            .filter((r) => (seen.has(r.to.id) ? false : seen.add(r.to.id)))
+            .sort((a, b) => order.indexOf(a.to.id) - order.indexOf(b.to.id));
     }
 
     async function loadLive(issue) {
@@ -818,10 +824,13 @@
         renderBulk();
     }
 
+    /** A choice is the status to reach; the steps it takes are shown when the change is confirmed. */
     function routeLabel(route) {
-        return route.steps.length === 1
-            ? `${route.label} → ${route.to.name}`
-            : `${route.to.name} (${fmt(text['Move.Steps'], route.steps.length)})`;
+        return route.to.name;
+    }
+
+    function toneOf(category) {
+        return { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[category] || 'is-neutral';
     }
 
     // ------------------------------------------------------------------ Kendo ComboBox for the pickers
@@ -866,6 +875,8 @@
             suggest: true,
             clearButton: false,
             placeholder,
+            // Statuses show as their pill, as everywhere else on the page.
+            template: items.some((i) => i.category) ? (d) => `<span class="tbx-pill ${toneOf(d.category)}">${esc(d.text)}</span>` : undefined,
             index: -1,
             change() {
                 if (this.value() && this.select() < 0) this.value('');
@@ -877,16 +888,12 @@
     }
 
     function routeItems(routes) {
-        return routes.map((r, i) => ({ text: routeLabel(r), value: String(i), group: r.steps.length === 1 ? text['Move.Direct'] : text['Move.Multi'] }));
+        return routes.map((r, i) => ({ text: routeLabel(r), value: String(i), category: r.to.category }));
     }
 
     function routeOptions(routes) {
-        const direct = routes.filter((r) => r.steps.length === 1);
-        const multi = routes.filter((r) => r.steps.length > 1);
-        const option = (r, i) => `<option value="${i}">${esc(routeLabel(r))}</option>`;
         return `<option value="">${esc(text['Move.Pick'])}</option>`
-            + (direct.length ? `<optgroup label="${esc(text['Move.Direct'])}">${direct.map((r) => option(r, routes.indexOf(r))).join('')}</optgroup>` : '')
-            + (multi.length ? `<optgroup label="${esc(text['Move.Multi'])}">${multi.map((r) => option(r, routes.indexOf(r))).join('')}</optgroup>` : '');
+            + routes.map((r, i) => `<option value="${i}">${esc(routeLabel(r))}</option>`).join('');
     }
 
     function moveBlock(issue) {
@@ -990,11 +997,9 @@
         if (routes === null) items.push(`<p class="wf-menu-note">${esc(text['Move.LoadingSteps'])}</p>`);
         else if (!routes.length) items.push(`<p class="wf-menu-note">${esc(text['Move.NoSteps'])}</p>`);
         else {
-            const direct = routes.filter((r) => r.steps.length === 1);
-            const multi = routes.filter((r) => r.steps.length > 1);
-            const item = (r) => `<button type="button" role="menuitem" data-wf-menu-route="${routes.indexOf(r)}">${icon('chevron-right', 14)}<span>${esc(routeLabel(r))}</span></button>`;
-            if (direct.length) items.push(`<p class="wf-menu-head">${esc(text['Move.Direct'])}</p>`, ...direct.map(item));
-            if (multi.length) items.push(`<p class="wf-menu-head">${esc(text['Move.Multi'])}</p>`, ...multi.map(item));
+            items.push(`<p class="wf-menu-head">${esc(text['Move.Label'])}</p>`);
+            routes.forEach((r, i) => items.push(`<button type="button" role="menuitem" data-wf-menu-route="${i}">`
+                + `<span class="tbx-pill ${toneOf(r.to.category)}">${esc(routeLabel(r))}</span></button>`));
         }
         items.push('<hr>',
             `<button type="button" role="menuitem" data-wf-menu-open>${icon('external-link', 14)}<span>${esc(text.OpenInJira)}</span></button>`,
@@ -1088,7 +1093,14 @@
         const path = [move.issues[0].status].concat(route.steps.map((s) => statusOf(s.to).name || s.to));
         const tone = (category) => ({ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[category] || 'is-neutral');
         const pill = (name, category) => `<span class="tbx-pill ${tone(category)}">${esc(name)}</span>`;
-        let html = `<p>${esc(route.steps.length > 1 ? fmt(text['Move.IntroMulti'], number(move.issues.length), number(route.steps.length)) : fmt(text['Move.Intro'], number(move.issues.length)))}</p>`;
+        let html = '';
+        if (route.steps.length > 1) {
+            // Not one step away: say so before anything is written, and ask to go on.
+            const workflow = workflowOf(move.issues[0]).workflow;
+            html += `<div class="wf-move-alert" role="alert">${icon('triangle-alert', 16)}<div><strong>${esc(fmt(text['Move.MultiTitle'], route.to.name, move.issues[0].status))}</strong>`
+                + `<p>${esc(fmt(text['Move.MultiWarn'], number(route.steps.length), workflow ? (workflow.displayName || workflow.name) : ''))}</p></div></div>`;
+        }
+        html += `<p>${esc(fmt(text['Move.Intro'], number(move.issues.length)))}</p>`;
         if (route.steps.length > 1) {
             html += `<p class="wf-label">${esc(text['Move.Path'])}</p><ol class="wf-move-path">`
                 + path.map((name, i) => `<li>${pill(name, i === 0 ? move.issues[0].statusCategory : statusOf(route.steps[i - 1].to).category)}${i > 0 ? `<span class="wf-muted">${esc(route.steps[i - 1].name || '')}</span>` : ''}</li>`).join('')
@@ -1149,7 +1161,8 @@
             els.moveOk.disabled = false;
         } else {
             els.moveOk.textContent = move.phase === 'running' ? text['Move.Running']
-                : okCount === 1 && move.issues.length === 1 ? text['Move.ConfirmOne'] : fmt(text['Move.Confirm'], number(okCount));
+                : route.steps.length > 1 ? fmt(text['Move.ConfirmMulti'], number(route.steps.length))
+                    : okCount === 1 && move.issues.length === 1 ? text['Move.ConfirmOne'] : fmt(text['Move.Confirm'], number(okCount));
             els.moveOk.disabled = move.phase !== 'ready' || !okCount || (resolution.required && !move.resolution);
         }
         if (move.phase === 'ready' && !okCount) {
