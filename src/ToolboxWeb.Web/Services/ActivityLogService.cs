@@ -10,6 +10,9 @@ public interface IActivityLogService
 {
     Task LogAsync(string userId, ActivityActionType actionType, ActivityEntityType entityType, string? entityId, string summary);
 
+    /// <summary>Is there already an entry of this kind for this item?</summary>
+    Task<bool> HasAsync(string userId, ActivityActionType actionType, ActivityEntityType entityType, string entityId);
+
     Task<IReadOnlyList<ActivityLog>> GetRecentAsync(string userId, int take);
 
     /// <summary>One page of the user's activity, newest first, optionally for one kind of item.</summary>
@@ -41,6 +44,10 @@ public class ActivityLogService : IActivityLogService
 
         await _db.SaveChangesAsync();
     }
+
+    public Task<bool> HasAsync(string userId, ActivityActionType actionType, ActivityEntityType entityType, string entityId) =>
+        _db.ActivityLogs.AsNoTracking()
+            .AnyAsync(x => x.UserId == userId && x.ActionType == actionType && x.EntityType == entityType && x.EntityId == entityId);
 
     public async Task<IReadOnlyList<ActivityLog>> GetRecentAsync(string userId, int take)
     {

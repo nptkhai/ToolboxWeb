@@ -15,7 +15,7 @@
     string[] keys =
     [
         "Status.NeedOne", "Status.None", "Status.All", "Status.Some", "Status.PickAll", "Status.PickOpen", "Status.NoMatch",
-        "TabShort", "Crumbs", "WorkflowChip", "Move.CardTitle", "Move.CardIntro", "Move.CardIntroLive",
+        "TabShort", "Crumbs", "WorkflowChip",
         "Counter", "Syncing", "SyncDone", "SyncFailed", "TabAll", "TabOther", "TabMeta", "TabMetaAll", "Pin", "Unpin",
         "Chip.Overdue", "Chip.Waiting", "Chip.NoEstimate", "NoCatalog", "NoCatalogSync", "OpenCatalogs", "Loading", "LoadFailed",
         "Retry", "EmptyTab", "EmptySearch", "Truncated", "PickIssue", "Back", "OpenInJira", "CopyKey", "Copied", "Field.Reporter",
@@ -23,11 +23,7 @@
         "Tab.Content", "Tab.Flow", "Tab.Comments", "NoDescription", "NoComments", "CommentsMore", "DetailLoading", "DetailFailed",
         "Flow.Statuses", "Flow.Next", "Flow.From", "Flow.NoNext", "Flow.NoFrom", "Flow.Unknown", "Flow.ByDefault", "Flow.Mapped", "Flow.Inferred", "Late",
         "Waiting", "Unassigned", "NoDue", "NoEstimate", "ListLabel", "Current", "Count.Unknown",
-        "Move.Label", "Move.Pick", "Move.Button", "Move.Title", "Move.Intro", "Move.MultiTitle", "Move.MultiWarn", "Move.ConfirmMulti",
-        "Move.Path", "Move.Checking", "Move.CheckOk", "Move.CheckFailed", "Move.Resolution", "Move.ResolutionNeeded", "Move.ResolutionOptional",
-        "Move.Confirm", "Move.ConfirmOne", "Move.Running", "Move.Done", "Move.Partial", "Move.ResultOk", "Move.ResultSteps", "Move.Close",
-        "Move.NoneOk", "Move.LoadingSteps", "Move.NoSteps", "Move.Menu", "Move.Select", "Move.Selected", "Move.ClearSelection",
-        "Move.OtherStatus", "Move.Failed", "Move.NeedsResolution",
+        "Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.Selected", "Move.ClearSelection", "Move.OtherStatus",
         "Kanban.OnlyWorkflow", "Kanban.Columns", "Kanban.Prev", "Kanban.Next", "Kanban.Pin", "Kanban.Unpin", "Kanban.Empty",
         "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen", "Kanban.ListOnly",
         "Kanban.Limit", "Kanban.LimitOf", "Kanban.OverLimit", "Kanban.LimitTitle", "Kanban.LimitWillExceed",
@@ -45,9 +41,6 @@
         searchUrl = Url.Action("Search", "JiraWorkflow"),
         countUrl = Url.Action("Count", "JiraWorkflow"),
         issueUrl = Url.Action("Issue", "JiraWorkflow"),
-        transitionsUrl = Url.Action("Transitions", "JiraWorkflow"),
-        checkUrl = Url.Action("Check", "JiraWorkflow"),
-        transitionUrl = Url.Action("Transition", "JiraWorkflow"),
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
@@ -124,25 +117,7 @@
     <p class="tbx-shortcuts" data-shortcuts-line></p>
 </div>
 
-@* Every status change asks here first: the issues, old → new status, the steps of a longer
-   path, what Jira says about each issue now, and the resolution when a step asks for one. *@
-<div class="modal fade" id="wf-move-modal" tabindex="-1" aria-labelledby="wf-move-title" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
-        <form class="modal-content" data-wf-move-form data-no-unsaved novalidate>
-            <div class="modal-header">
-                <h2 class="modal-title fs-5" id="wf-move-title">@T["JiraWorkflow.Move.Title"]</h2>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
-            </div>
-            <div class="modal-body" data-wf-move-body></div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-wf-move-cancel>@T["Action.Cancel"]</button>
-                <button type="submit" class="btn btn-primary" data-wf-move-ok disabled></button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<div class="wf-menu" role="menu" data-wf-menu hidden></div>
+<partial name="_JiraMoveDialog" model="Model" />
 
 @* Kanban: how many issues a column should hold at most (kept in this browser, per workflow). *@
 <div class="modal fade" id="wf-limit-modal" tabindex="-1" aria-labelledby="wf-limit-title" aria-hidden="true">
@@ -191,5 +166,6 @@
     <script src="~/js/jira-common.js" asp-append-version="true"></script>
     <partial name="_JiraCatalogScript" model="Model" />
     <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <script src="~/js/jira-move.js" asp-append-version="true"></script>
     <script src="~/js/jira-workflow.js" asp-append-version="true"></script>
 }

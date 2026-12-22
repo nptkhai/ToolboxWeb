@@ -76,7 +76,7 @@ public class JiraWorkflowController : Controller
 
         try
         {
-            return Json(JiraApiResponse<object>.Ok(await _work.SearchAsync(session, request!.Jql!, HttpContext.RequestAborted)));
+            return Json(JiraApiResponse<object>.Ok(await _work.SearchAsync(session, request!.Jql!, cancellationToken: HttpContext.RequestAborted)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -1,0 +1,163 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@model string
+@inject ICurrentUserService CurrentUser
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Requests (Jira group): my subtasks by where they are in their life, and the parents without a
+    subtask of mine. Status changes are confirmed in _JiraMoveDialog, new subtasks in _SubtaskDialog, work logs in _LogDialog. Tabs, list and detail are drawn by Content/js/jira-requests.js;
+    which tab an issue goes to is in Content/js/jira-request-rules.js. The look is the Workflow
+    screen's (jira-workflow.css).
+*@
+@{
+    ViewData["Title"] = T["JiraRequests.Title"];
+    string[] keys =
+    [
+        "Tab.all", "Tab.waiting", "Tab.accepted", "Tab.doing", "Tab.done", "Tab.pending", "Tab.reopened", "Tab.today", "Tab.rejected",
+        "Empty.all", "Empty.waiting", "Empty.accepted", "Empty.doing", "Empty.done", "Empty.pending", "Empty.reopened", "Empty.today", "EmptySearch",
+        "Chip.overdue", "Chip.nodue", "Chip.noestimate", "Chip.rejected",
+        "Counter", "Loaded", "Logged", "LoggedOf", "Loading", "LoadFailed", "Retry", "Truncated", "ListLabel",
+        "NoSubtask", "NoOwnSubtask", "Late", "Today", "NoDue", "NoEstimate", "Unassigned", "Waiting", "ParentUnreadable",
+        "Sync.pending", "Sync.reopened",
+        "Banner.waiting", "Banner.waitingOthers", "Banner.pending", "Banner.reopened", "Banner.ahead", "Banner.guessed",
+        "Note.Guessed", "OpenCatalogs", "Note.HistoryReading", "Note.HistoryFailed",
+        "PickIssue", "Back", "Crumbs", "OpenInJira", "CopyKey", "Copied",
+        "Field.Parent", "Field.ParentStatus", "Field.ParentAssignee", "Field.Reporter", "Field.Due", "Field.Estimate", "Field.TypePriority", "Field.Created", "Field.Updated",
+        "DetailTabs", "DetailTab.content", "DetailTab.siblings", "DetailTab.history", "DetailLoading", "DetailFailed",
+        "Content.Subtask", "Content.Parent", "NoDescription", "Comments", "CommentsMore",
+        "Push.Button", "Push.Reading", "Push.NoRoute", "Push.NoDirect", "Push.Counting", "Push.CountFailed", "Push.Progress",
+        "Push.WarnOpen", "Push.WarnUnknown", "Push.WarnReview", "Push.WarnForeign", "Push.WarnUnassigned",
+        "Bulk.Selected", "Bulk.SelectedHidden", "Bulk.Some", "Bulk.Limit", "Bulk.MenuTitle", "Skip.there", "Skip.noroute",
+        "Siblings.None", "Siblings.Done", "Siblings.Others",
+        "History.Created", "History.Move", "History.Log", "History.LogTotal", "History.LogTotalOf", "History.OnParent", "History.Empty",
+        "Keys.NextPrev", "Cmd.Tab", "Cmd.Refresh",
+        "New.accept", "New.redo", "New.add", "Keys.New", "Cmd.New", "Create.Title.accept", "Create.Title.redo", "Create.Title.add", "Create.RedoPrefix", "Create.NoType",
+        "Create.FormFailed", "Create.ParentIsSubtask", "Create.NotAllowed", "Create.OtherRequired", "Create.ParentDue", "Create.TitleNeeded", "Create.TooMany", "Create.TitleLong",
+        "Create.TitleTwice", "Create.EstimateWrong", "Create.DueWrong", "Create.WarnTaken", "Create.WarnClosed", "Create.WarnDueLater", "Create.WarnDuePast", "Create.MoveParent",
+        "Create.ParentMoved", "Create.ParentNotMoved", "Create.CopiedFiles", "Create.Submit.one", "Create.Submit.many", "Create.Working", "Create.Row.wait", "Create.Row.running",
+        "Create.Row.created", "Create.Row.failed", "Create.Row.unknown", "Create.NoAnswer", "Create.StartFailed", "Create.StartRetry", "Create.Summary", "Create.Check",
+        "Create.Again", "Create.Close", "Create.Cancel", "Create.LeftUnknown",
+        "Log.Button", "Keys.Log", "Cmd.Log", "Log.TooMany", "Log.Target.none", "Log.FormFailed", "Log.DayFailed", "Log.DayReading", "Log.Day", "Log.DayOff",
+        "Log.Facts", "Log.FactsNoEstimate", "Log.Path", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment", "Log.UseTitle", "Log.Fill.left", "Log.Fill.day",
+        "Log.DateLater", "Log.SpentWrong", "Log.SpentNeeded", "Log.StartWrong", "Log.DayFull",
+        "Log.WarnOver", "Log.WarnOverHint", "Log.WarnDayOff", "Log.WarnOverlap", "Log.WarnLater", "Log.WarnEstimate", "Log.WarnBack", "Log.WarnNoTime",
+        "Log.Submit", "Log.SubmitMove", "Log.Working", "Log.Summary", "Log.Again", "Log.NoAnswer", "Log.LeftUnknown",
+        "Log.Row.running", "Log.Row.created", "Log.Row.failed", "Log.Row.moving", "Log.Row.moved", "Log.Row.notMoved", "Log.Row.notMovedYet"
+    ];
+    // Said the same way as on the Workflow screen.
+    string[] shared = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.ClearSelection", "Move.ResolutionNeeded", "Move.ResolutionOptional", "Keys.Move", "Keys.Tick"];
+    var config = new
+    {
+        browseBase = Model.TrimEnd('/'),
+        storageKey = BrowserStorageKey.ForUser("toolbox.jiraRequests.prefs.v1", CurrentUser.UserId),
+        dataUrl = Url.Action("Data", "JiraRequests"),
+        historyUrl = Url.Action("History", "JiraRequests"),
+        siblingsUrl = Url.Action("Siblings", "JiraRequests"),
+        timelineUrl = Url.Action("Timeline", "JiraRequests"),
+        subtaskFormUrl = Url.Action("SubtaskForm", "JiraRequests"),
+        subtaskUrl = Url.Action("Subtask", "JiraRequests"),
+        logFormUrl = Url.Action("LogForm", "JiraRequests"),
+        logDayUrl = Url.Action("LogDay", "JiraRequests"),
+        logUrl = Url.Action("Worklog", "JiraRequests"),
+        issueUrl = Url.Action("Issue", "JiraWorkflow"),
+        todayHoursUrl = Url.Action("TodayHours", "Jira"),
+        catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        maxKeys = JiraRequestService.MaxKeys,
+        maxIssues = JiraWorkService.MaxIssuesPerTab,
+        maxMoves = JiraTransitionService.MaxIssues,
+        maxLogIssues = JiraWorklogService.MaxIssues,
+        maxLogComment = JiraWorklogService.MaxCommentLength,
+        maxTitles = JiraSubtaskService.MaxTitles,
+        maxTitleLength = JiraSubtaskService.MaxTitleLength,
+        text = keys.Select(k => (Key: k, Name: "JiraRequests." + k)).Concat(shared.Select(k => (Key: k, Name: "JiraWorkflow." + k)))
+            .ToDictionary(x => x.Key, x => T[x.Name].Value)
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+}
+
+<div class="wf-page rq-page" data-rq-page>
+    <div class="tbx-toolbar tbx-list-toolbar wf-toolbar" role="toolbar" aria-label="@T["JiraRequests.Toolbar"]">
+        <div class="wf-search rq-search">
+            <label class="visually-hidden" for="rq-search">@T["JiraRequests.Search"]</label>
+            <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+            <input class="form-control form-control-sm" id="rq-search" type="search" autocomplete="off"
+                   placeholder="@T["JiraRequests.SearchPlaceholder"]" data-rq-search />
+        </div>
+        <div class="rq-field">
+            <label class="wf-status-label" for="rq-days">@T["JiraRequests.Days"]</label>
+            <select class="form-select form-select-sm" id="rq-days" data-rq-days>
+                @foreach (var days in JiraRequestService.DayChoices)
+                {
+                    <option value="@days">@T["JiraRequests.DaysOption", days]</option>
+                }
+            </select>
+        </div>
+        <div class="rq-field">
+            <label class="wf-status-label" for="rq-sort">@T["JiraRequests.Sort"]</label>
+            <select class="form-select form-select-sm" id="rq-sort" data-rq-sort>
+                <option value="due">@T["JiraRequests.Sort.due"]</option>
+                <option value="priority">@T["JiraRequests.Sort.priority"]</option>
+                <option value="updated">@T["JiraRequests.Sort.updated"]</option>
+            </select>
+        </div>
+        <span class="tbx-toolbar-spacer"></span>
+        <span class="wf-muted rq-logged" data-rq-logged></span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-rq-refresh title="@T["JiraRequests.Refresh"]" aria-label="@T["JiraRequests.Refresh"]">
+            <tbx-icon name="refresh-cw" /><span class="wf-btn-text">@T["JiraRequests.Refresh"]</span>
+        </button>
+    </div>
+
+    <div class="tbx-panel wf-workspace">
+        <div class="wf-tabs-row">
+            <div class="wf-tabs rq-tabs" role="tablist" aria-label="@T["JiraRequests.TabsLabel"]" data-rq-tabs></div>
+        </div>
+        <div class="wf-chips-row" data-rq-chips-row hidden>
+            <div class="wf-chips" role="group" aria-label="@T["JiraRequests.ChipsLabel"]" data-rq-chips></div>
+            <span class="wf-counter" data-rq-counter aria-live="polite"></span>
+        </div>
+        <div class="rq-notes" data-rq-notes role="status"></div>
+
+        <div class="wf-bulk" data-rq-bulk hidden></div>
+
+        <div class="wf-body" data-rq-body>
+            <section class="wf-list-panel" aria-label="@T["JiraRequests.ListLabel"]">
+                <div class="wf-list-head rq-list-head">
+                    <input class="form-check-input wf-check" type="checkbox" id="rq-check-all" data-rq-check-all disabled />
+                    <label for="rq-check-all">@T["JiraRequests.CheckAll"]</label>
+                    <span class="wf-muted">@T["JiraRequests.CheckHint"]</span>
+                </div>
+                <div class="wf-list-scroll" data-rq-list></div>
+            </section>
+            <section class="wf-detail-panel" aria-label="@T["JiraRequests.DetailTabs"]" data-rq-detail></section>
+        </div>
+    </div>
+
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+</div>
+
+<partial name="_JiraMoveDialog" model="Model" />
+<partial name="_SubtaskDialog" />
+<partial name="_LogDialog" />
+
+<script id="jira-requests-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_JiraCatalogScript" model="Model" />
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
+    <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    <script src="~/js/jira-subtask.js" asp-append-version="true"></script>
+    <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
+    <script src="~/js/jira-requests.js" asp-append-version="true"></script>
+}

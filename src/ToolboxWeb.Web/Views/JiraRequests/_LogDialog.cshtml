@@ -1,0 +1,58 @@
+@using ToolboxWeb.Web.Services
+@*
+    Logging time (Content/js/jira-worklog.js): one row per subtask, and the status to move them to
+    afterwards. Filling it in and pressing the button is the confirmation; nothing is written to
+    Jira before that.
+*@
+<div class="modal fade" id="rq-log-modal" tabindex="-1" aria-labelledby="rq-log-title" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <form class="modal-content" data-rq-log-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="rq-log-title">@T["JiraRequests.Log.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div data-rq-log-state></div>
+                <div data-rq-log-fields hidden>
+                    <div class="rq-log-common">
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="rq-log-date">@T["JiraRequests.Log.Date"]</label>
+                            <input class="form-control" id="rq-log-date" autocomplete="off" aria-describedby="rq-log-date-error" />
+                            <span class="tbx-field-error" id="rq-log-date-error"></span>
+                        </div>
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="rq-log-target">@T["JiraRequests.Log.Target"]</label>
+                            <select class="form-select" id="rq-log-target"></select>
+                        </div>
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="rq-log-remaining">@T["JiraRequests.Log.Remaining"]</label>
+                            <select class="form-select" id="rq-log-remaining">
+                                <option value="auto">@T["JiraRequests.Log.Remaining.auto"]</option>
+                                <option value="leave">@T["JiraRequests.Log.Remaining.leave"]</option>
+                                <option value="zero">@T["JiraRequests.Log.Remaining.zero"]</option>
+                            </select>
+                        </div>
+                        <div class="form-check rq-log-overtime" data-rq-log-overtime hidden>
+                            <input class="form-check-input" type="checkbox" id="rq-log-overtime" />
+                            <label class="form-check-label" for="rq-log-overtime">@T["JiraRequests.Log.Overtime"]</label>
+                        </div>
+                        <div class="tbx-field rq-log-resolution" data-rq-log-resolution hidden>
+                            <label class="tbx-field-label" for="rq-log-resolution">@T["JiraWorkflow.Move.Resolution"]</label>
+                            <select class="form-select" id="rq-log-resolution" aria-describedby="rq-log-resolution-error"></select>
+                            <span class="tbx-field-error" id="rq-log-resolution-error"></span>
+                        </div>
+                    </div>
+                    <div class="rq-log-day" data-rq-log-day role="status"></div>
+                    <ul class="rq-log-rows" data-rq-log-rows></ul>
+                </div>
+            </div>
+            <div class="rq-new-warnings" data-rq-log-warnings role="status"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link me-auto" data-rq-log-move-only hidden>@T["JiraRequests.Log.MoveOnly"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-rq-log-cancel>@T["Action.Cancel"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-rq-log-edit hidden>@T["JiraRequests.Create.Edit"]</button>
+                <button type="submit" class="btn btn-primary" data-rq-log-ok disabled></button>
+            </div>
+        </form>
+    </div>
+</div>

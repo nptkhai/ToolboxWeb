@@ -60,6 +60,7 @@ Lưu ý:
 |---|---|---|---|---|
 | Thống kê | `/statistics.html` (link cũ `/jira-dashboard.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G J |
 | Quản lý công việc (3 tab) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G W |
+| Yêu cầu (subtask Jira) | `/requests.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G Y |
 | Danh mục | `/catalogs.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G M |
 | Quy trình | `/workflow.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G R |
 | Tổng quan | `/dashboard.html` | CÁ NHÂN | Mọi tài khoản | G D |
@@ -553,8 +554,45 @@ Lưu ý:
 ### Đã biết / chưa kiểm tra
 
 - Mới thử với dữ liệu Jira giả (bản Server và Web). Chưa thử Jira thật: độ dài JQL khi scheme có hàng trăm dự án, ảnh trong mô tả (cần đang đăng nhập Jira trên trình duyệt mới hiện).
-- Chuyển trạng thái mới thử với dữ liệu giả: điều kiện, validator và màn nhập của bước trên Jira thật chưa kiểm tra (bước đòi trường khác Resolution thì báo và mở Jira).
+- Chuyển trạng thái đã ghi thật trên 2 issue test (22/12/2026): một bước, và hai bước liền. Bước có Resolution hoặc validator trên Jira thật chưa kiểm tra (bước đòi trường khác Resolution thì báo và mở Jira).
 - Kanban và tiện ích (phím tắt, tự làm mới, xuất Excel) làm ở các giai đoạn sau.
+
+---
+
+## 12c. Yêu cầu (JREQ)
+
+Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong giai đoạn A (xem), B (chuyển trạng thái), C (tạo subtask) và D (log giờ). Mọi lần ghi lên Jira đều hỏi xác nhận.
+
+### Chức năng đang có
+
+| Mã | Chức năng | Đánh giá | Ghi chú của bạn |
+|---|---|---|---|
+| JREQ-01 | Màn **Yêu cầu** (`/requests.html`) lấy subtask của tôi làm đơn vị, 8 tab: Tất cả, Chờ tiếp nhận, Đã tiếp nhận, Đang xử lý, Đã hoàn tất, Chưa hoàn tất (vàng), Đã mở lại (đỏ), Ngày hôm nay. Số đếm là tổng của tab, không đổi theo ô lọc | | |
+| JREQ-02 | Dòng tạm (nền sọc) cho issue cha giao cho tôi mà tôi chưa có subtask: "(chưa có subtask)", hoặc "(bạn chưa có subtask)" khi người khác đã có | | |
+| JREQ-03 | "Chưa hoàn tất": subtask đã xong nhưng issue cha chưa tới `Ready To Test`, theo workflow của cha. Cha không có bước này (Epic, Task, Build Release) thì tính là đã hoàn tất | | |
+| JREQ-04 | "Đã mở lại": issue cha bị kéo về trước `Ready To Test` sau khi subtask xong; hết cảnh báo khi tôi có subtask mới cùng cha | | |
+| JREQ-05 | Lọc theo mã, tiêu đề, issue cha; chip Quá hạn, Chưa có hạn, Chưa ước tính, Bị từ chối (tab Tất cả); sắp xếp theo hạn, ưu tiên, cập nhật; việc đã xong trong 30 / 60 / 90 ngày | | |
+| JREQ-06 | Chi tiết: đường dẫn dự án › cha › subtask, chép mã, mở trên Jira, cảnh báo, thông tin, 3 tab Nội dung, Subtask cùng cha (của tôi, người khác chỉ đếm), Lịch sử (chuyển trạng thái và log theo thời gian) | | |
+| JREQ-07 | "Hôm nay đã log x / 8h", giờ tải gần nhất, Làm mới. Không tự tải lại theo giờ | | |
+| JREQ-08 | Phím: `/` hoặc Ctrl+P tìm, J/K việc sau/trước, T menu chuyển trạng thái, L log giờ, N tiếp nhận hoặc thêm subtask, X chọn hoặc bỏ chọn; lệnh mở từng tab, tạo subtask, log giờ và làm mới trong Ctrl+K | | |
+| JREQ-09 | Chuyển trạng thái một subtask từ chi tiết, menu chuột phải (hoặc Shift+F10) hay phím T, cùng hộp xác nhận với màn Quy trình (JWF-07). Chuyển xong thì dòng tự sang đúng tab. Chọn `Done` thì mở hộp log giờ trước (JREQ-15) | | |
+| JREQ-10 | Chọn nhiều subtask (tối đa 50), kể cả khác trạng thái: mỗi việc đi đường riêng, việc không tới được thì giữ nguyên và ghi lý do. "Chọn các dòng đang hiện", Shift + bấm chọn một dải; ghi rõ số việc đã chọn mà đang không hiện. Một việc lỗi không chặn việc khác và vẫn được chọn để thử lại | | |
+| JREQ-11 | Đẩy issue cha sang `Ready To Test` ngay trong cảnh báo "Chưa hoàn tất": ghi "3/5 subtask đã xong", chỉ là nút chính khi mọi subtask của cha đã xong; cảnh báo riêng khi còn subtask chưa xong, khi đi qua `Review Code`, khi cha không giao cho tôi | | |
+| JREQ-12 | Tạo subtask trên Jira: **Tiếp nhận** (việc chờ tiếp nhận), **Tạo subtask xử lý lại** (việc bị mở lại; tiêu đề có `[Xử lý lại]`, loại `Fixing bug`), **Thêm subtask cùng cha**; từ cảnh báo, tab Subtask cùng cha, menu chuột phải hoặc phím N. Điền sẵn tiêu đề, Sub-task Type, hạn, ưu tiên theo cha, giao cho tôi; ước tính `4h`, `1d 2h`, `1,5h`; chép mô tả của cha. Cảnh báo khi trùng tiêu đề, hạn đã qua hoặc muộn hơn cha, cha đã đóng | | |
+| JREQ-13 | Mỗi dòng tiêu đề tạo một subtask (tối đa 10). Tạo xong tự chuyển sang `In Progress` (hoặc để `To Do`); chuyển lỗi thì giữ subtask và cho thử lại riêng bước này. Tùy chọn chuyển luôn issue cha sang `In Developing`, mặc định tắt | | |
+| JREQ-14 | Không tạo trùng khi mất mạng hoặc bấm hai lần: kết quả chưa rõ thì phải bấm "Kiểm tra lại trên Jira", Jira chưa có mới được tạo lại | | |
+| JREQ-15 | **Log giờ** cho một hoặc nhiều subtask (tối đa 20) từ chi tiết, thanh chọn nhiều, menu chuột phải hoặc phím L: ngày, thời gian làm (`1h 30m`, `1,5h`), giờ bắt đầu tự nối tiếp (bỏ giờ nghỉ trưa và log đã có, sửa được), nội dung, ước tính còn lại (tự giảm, giữ nguyên, về 0). Bấm một lần để điền phần ước tính còn lại hoặc phần còn thiếu của ngày | | |
+| JREQ-16 | Ô **Làm thêm giờ (OT)** ghi vào "Over Time?" của WorklogPRO, đọc lại sau khi ghi và báo nếu Jira lưu khác. Jira không có WorklogPRO thì ẩn ô này | | |
+| JREQ-17 | Log xong tự chuyển trạng thái (tùy chọn): log trước, chuyển sau; log lỗi thì giữ nguyên trạng thái, việc khác vẫn tiếp tục. "Chỉ chuyển trạng thái, không log" khi không cần log | | |
+| JREQ-18 | Cảnh báo, không chặn: quá giờ trong ngày mà không đánh dấu OT, ngày nghỉ, trùng khung giờ, giờ chưa tới, vượt ước tính, quá giới hạn ngày của WorklogPRO. Không ghi trùng khi mất mạng hoặc bấm hai lần, như JREQ-14 | | |
+
+### Đã biết / chưa kiểm tra
+
+- Số đếm từng tab đã đối chiếu với Jira thật (22/12/2026). "Đã mở lại" chưa có trường hợp thật, mới kiểm bằng dữ liệu giả.
+- Chuyển trạng thái và đẩy issue cha đã ghi thật trên 1 subtask và 1 Story test (22/12/2026). Chuyển nhiều việc một lần mới kiểm bằng dữ liệu giả.
+- Tạo subtask và log giờ (cả OT) chưa ghi trên Jira thật; các bước tự thử ở mục 9 của kế hoạch.
+- Subtask đã `Done` không chuyển ngược được trên Jira thật.
+- Chưa có (giai đoạn E): chia giờ còn thiếu cho nhiều subtask, gợi ý giờ theo workflow, xóa log vừa ghi.
 
 ---
 

@@ -786,7 +786,124 @@
         }
     };
 
+    // ------------------------------------------------------------ requests, times, people, Jira's HTML
+    /**
+     * GET, or POST when there is a body, answering JiraApiResponse.data; throws with the server's
+     * message. settings: { token, loginUrl }; an ended Jira session goes to loginUrl.
+     */
+    async function request(url, body, settings) {
+        const response = await fetch(url, {
+            method: body ? 'POST' : 'GET',
+            headers: Object.assign(
+                { 'X-Requested-With': 'XMLHttpRequest' },
+                body ? { 'Content-Type': 'application/json', 'RequestVerificationToken': settings.token || '' } : {}),
+            body: body ? JSON.stringify(body) : undefined
+        });
+        const result = await response.json().catch(() => null);
+        if (result?.requiresLogin) {
+            (window.Toolbox?.goTop || ((href) => { window.location.href = href; }))(settings.loginUrl);
+            throw new Error(result.message || '');
+        }
+        if (!response.ok || !result || result.success === false) {
+            // answered: Toolkit itself said no. Without it (no network, an error page) a write may have happened.
+            throw Object.assign(new Error(result?.message || String(response.status)), { answered: Boolean(result) });
+        }
+        return result.data;
+    }
+
+    /** Two letters for a person: first and last word of the name ("Khai Nguyen" → "KN"). */
+    function initials(name) {
+        const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return '–';
+        const first = words[0].charAt(0);
+        const last = words.length > 1 ? words[words.length - 1].charAt(0) : (words[0].charAt(1) || '');
+        return (first + last).toUpperCase();
+    }
+
+    // Jira times come from the server already in the app's time zone, without an offset
+    // ("2026-12-11T09:42:00"): read them as that wall clock, never through the browser's zone.
+    function wallClock(value) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(value || ''));
+        if (!m || !window.Toolbox?.format) return null;
+        const local = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+        const f = window.Toolbox.format;
+        return {
+            date: f.date(local),
+            time: local.toLocaleTimeString(f.locale, { hour: '2-digit', minute: '2-digit', hour12: !/^vi/i.test(f.locale) })
+        };
+    }
+
+    function wallDateTime(value) {
+        const w = wallClock(value);
+        return w ? `${w.date} ${w.time}` : '–';
+    }
+
+    /** The time of the last change: the hour when it was today (in the app's time zone), the date otherwise. */
+    function whenText(value) {
+        const w = wallClock(value);
+        if (!w) return '';
+        return w.date === window.Toolbox.format.instantDate(new Date()) ? w.time : w.date;
+    }
+
+    function priorityTone(priority) {
+        const p = String(priority || '').toLowerCase();
+        if (p === 'highest' || p === 'blocker' || p === 'critical') return 'is-danger';
+        if (p === 'high' || p === 'major') return 'is-warning';
+        return 'is-neutral';
+    }
+
+    /** Jira's rendered HTML, cleaned (needs DOMPurify): no scripts or handlers, links and images pointed at Jira. */
+    function cleanHtml(html, browseBase) {
+        if (!window.DOMPurify) {
+            const div = document.createElement('div');
+            div.textContent = String(html || '').replace(/<[^>]*>/g, ' ');
+            return escapeHtml(div.textContent);
+        }
+        const clean = window.DOMPurify.sanitize(String(html || ''), { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'] });
+        const holder = document.createElement('div');
+        holder.innerHTML = clean;
+        const base = browseBase || '';
+        // Addresses Jira wrote relative to itself point at Jira, not at Toolkit.
+        const onJira = (url) => (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('#') ? url : base + (url.startsWith('/') ? '' : '/') + url);
+        holder.querySelectorAll('a[href]').forEach((a) => {
+            a.setAttribute('href', onJira(a.getAttribute('href') || ''));
+            a.setAttribute('target', '_blank');
+            a.setAttribute('rel', 'noopener noreferrer');
+        });
+        holder.querySelectorAll('img[src]').forEach((img) => {
+            img.setAttribute('src', onJira(img.getAttribute('src') || ''));
+            img.setAttribute('loading', 'lazy');
+        });
+        return holder.innerHTML;
+    }
+
+    // Plain http has no clipboard API: a hidden text box and the copy command do the same.
+    async function copyText(value) {
+        try {
+            await navigator.clipboard.writeText(value);
+            return true;
+        } catch (error) {
+            const box = document.createElement('textarea');
+            box.value = value;
+            box.setAttribute('readonly', '');
+            box.style.position = 'fixed';
+            box.style.opacity = '0';
+            document.body.appendChild(box);
+            box.select();
+            const done = document.execCommand && document.execCommand('copy');
+            box.remove();
+            return Boolean(done);
+        }
+    }
+
     window.ToolboxJira = {
+        request,
+        copyText,
+        cleanHtml,
+        wallDateTime,
+        whenText,
+        initials,
+        priorityTone,
         escapeHtml,
         template,
         parseJsonScript,

@@ -7,7 +7,8 @@ namespace ToolboxWeb.Web.Infrastructure.Jira;
 
 // Sample data for the Workflow screen (Jira__UseFakeData=true): issues that follow the sample
 // workflows of FakeJiraClient, and a small JQL reader for the queries that screen builds
-// (project / issuetype / assignee / status / statusCategory with in, not in, =, !=, AND, OR, NOT).
+// (project / issuetype / assignee / status / statusCategory with in, not in, =, !=, AND, OR, NOT),
+// and for the Requests screen (parent, updated >= -Nd, subTaskIssueTypes(), standardIssueTypes()).
 public sealed partial class FakeJiraClient
 {
     private List<JiraWorkIssue>? _workIssues;
@@ -21,7 +22,7 @@ public sealed partial class FakeJiraClient
         }
     }
 
-    public Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, CancellationToken cancellationToken = default)
+    public Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default)
     {
         var matches = Matching(jql);
         var page = matches.Take(maxIssues).Select(Copy).ToList();
@@ -125,6 +126,11 @@ public sealed partial class FakeJiraClient
                 ?? throw new InvalidOperationException("Jira API lỗi 404: Issue Does Not Exist");
             var option = FakeTransitions(issue).FirstOrDefault(x => x.Id == transitionId)
                 ?? throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[\"It seems that you have tried to perform a workflow operation that is not valid for the current state of this issue.\"],\"errors\":{}}");
+            if (issue.Summary.Contains("[stuck]", StringComparison.OrdinalIgnoreCase) && _playedOnce.Add(issue.Summary))
+            {
+                throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[\"The sample Jira refuses the first move.\"],\"errors\":{}}");
+            }
+
             if (option.OtherRequired.Count > 0)
             {
                 throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[],\"errors\":{\"fixVersions\":\"Fix Version/s is required.\"}}");
@@ -164,8 +170,8 @@ public sealed partial class FakeJiraClient
     {
         Key = x.Key, Summary = x.Summary, Project = x.Project, StatusId = x.StatusId, Status = x.Status, StatusCategory = x.StatusCategory,
         IssueTypeId = x.IssueTypeId, IssueType = x.IssueType, Subtask = x.Subtask, Priority = x.Priority, Assignee = x.Assignee,
-        AssigneeName = x.AssigneeName, Reporter = x.Reporter, DueDate = x.DueDate, EstimateSeconds = x.EstimateSeconds, Updated = x.Updated,
-        Parent = x.Parent, ParentSummary = x.ParentSummary
+        AssigneeName = x.AssigneeName, CreatorName = x.CreatorName, Reporter = x.Reporter, DueDate = x.DueDate, EstimateSeconds = x.EstimateSeconds, Updated = x.Updated,
+        Parent = x.Parent, ParentSummary = x.ParentSummary, Created = x.Created, SubtaskCount = x.SubtaskCount
     };
 
     private List<JiraWorkIssue> BuildWorkIssues()
@@ -176,7 +182,7 @@ public sealed partial class FakeJiraClient
         var issues = new List<JiraWorkIssue>();
         var sequence = 100;
 
-        void Add(string project, string typeId, string status, string summary, string priority, double hours, int? due, bool mine = true, string parent = "")
+        string Add(string project, string typeId, string status, string summary, string priority, double hours, int? due, bool mine = true, string parent = "")
         {
             var sample = SampleStatuses.First(x => x.Name == status);
             sequence += 3;
@@ -198,8 +204,10 @@ public sealed partial class FakeJiraClient
                 DueDate = due is null ? null : today.AddDays(due.Value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 EstimateSeconds = hours <= 0 ? null : (long)(hours * 3600),
                 Updated = AppClock.Now.AddMinutes(-sequence * 13),
+                Created = AppClock.Now.AddDays(-10).AddMinutes(sequence),
                 Parent = parent
             });
+            return issues[^1].Key;
         }
 
         // Bug Workflow ver1.0 (Bug, Bug after release; Enhancement, Improvement, New Feature by default)
@@ -243,6 +251,7 @@ public sealed partial class FakeJiraClient
         // A project no workflow scheme is known for ("Other" tab)
         Add("ASC", "10100", "In Progress", "Rà soát quy trình hỗ trợ nội bộ", "Medium", 3, 2);
         Add("ASC", "10100", "To Do", "Chuẩn bị báo cáo tháng", "Low", 2, 6);
+        AddRequestSamples(issues, Add);
         return issues;
     }
 
@@ -371,17 +380,22 @@ public sealed partial class FakeJiraClient
             Func<JiraWorkIssue, string, bool> test = field switch
             {
                 "project" => (x, v) => string.Equals(x.Project, v, StringComparison.OrdinalIgnoreCase),
-                "issuetype" or "type" => (x, v) => x.IssueTypeId == v || string.Equals(x.IssueType, v, StringComparison.OrdinalIgnoreCase),
+                "issuetype" or "type" => (x, v) => v.Equals("subTaskIssueTypes()", StringComparison.OrdinalIgnoreCase) ? x.Subtask
+                    : v.Equals("standardIssueTypes()", StringComparison.OrdinalIgnoreCase) ? !x.Subtask
+                    : x.IssueTypeId == v || string.Equals(x.IssueType, v, StringComparison.OrdinalIgnoreCase),
                 "assignee" => (x, v) => string.Equals(v, "currentUser()", StringComparison.OrdinalIgnoreCase)
                     ? string.Equals(x.AssigneeName, me, StringComparison.OrdinalIgnoreCase)
                     : string.Equals(x.AssigneeName, v, StringComparison.OrdinalIgnoreCase),
+                "parent" => (x, v) => string.Equals(x.Parent, v, StringComparison.OrdinalIgnoreCase),
+                // Only the relative form the Requests screen sends: updated >= -30d.
+                "updated" => (x, v) => x.Updated >= AppClock.Now.AddDays(int.Parse(v.TrimEnd('d'), CultureInfo.InvariantCulture)),
                 "status" => (x, v) => x.StatusId == v || string.Equals(x.Status, v, StringComparison.OrdinalIgnoreCase),
                 "statuscategory" => (x, v) => CategoryMatches(x.StatusCategory, v),
                 "key" or "issuekey" => (x, v) => string.Equals(x.Key, v, StringComparison.OrdinalIgnoreCase),
                 "text" or "summary" => (x, v) => x.Summary.Contains(v, StringComparison.OrdinalIgnoreCase),
                 _ => (_, _) => true
             };
-            if (field is not ("project" or "issuetype" or "type" or "assignee" or "status" or "statuscategory" or "key" or "issuekey" or "text" or "summary"))
+            if (field is not ("project" or "issuetype" or "type" or "assignee" or "status" or "statuscategory" or "key" or "issuekey" or "text" or "summary" or "parent" or "updated"))
             {
                 return _ => true;
             }

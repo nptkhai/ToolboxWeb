@@ -143,6 +143,11 @@ public sealed partial class FakeJiraClient : IJiraClient
                 .ToList();
         }
 
+        if (jql.Contains("worklogAuthor", StringComparison.OrdinalIgnoreCase))
+        {
+            issues.AddRange(LoggedSamples());
+        }
+
         if (!includeWorklogs)
         {
             foreach (var issue in issues)

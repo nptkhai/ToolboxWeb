@@ -1,0 +1,83 @@
+@using ToolboxWeb.Web.Services
+@*
+    New subtasks (Content/js/jira-subtask.js): the fields, then what became of each one. Filling it
+    in and pressing the button is the confirmation; nothing is written to Jira before that.
+*@
+<div class="modal fade" id="rq-new-modal" tabindex="-1" aria-labelledby="rq-new-title" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" data-rq-new-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="rq-new-title"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="rq-new-parent" data-rq-new-parent></div>
+                <div data-rq-new-state></div>
+                <div class="tbx-form-grid rq-new-fields" data-rq-new-fields hidden>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="rq-new-titles">@T["JiraRequests.Create.Titles"]<span class="tbx-required" aria-hidden="true">*</span></label>
+                        <textarea class="form-control" id="rq-new-titles" rows="2" required aria-describedby="rq-new-titles-hint rq-new-titles-error"></textarea>
+                        <span class="tbx-field-hint" id="rq-new-titles-hint">@T["JiraRequests.Create.TitlesHint", JiraSubtaskService.MaxTitles]</span>
+                        <span class="tbx-field-error" id="rq-new-titles-error"></span>
+                    </div>
+                    <div class="tbx-form-grid is-two">
+                        <div class="tbx-field" data-rq-new-field="type">
+                            <label class="tbx-field-label" for="rq-new-type">@T["JiraRequests.Create.Type"]</label>
+                            <select class="form-select" id="rq-new-type"></select>
+                        </div>
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="rq-new-start">@T["JiraRequests.Create.Start"]</label>
+                            <select class="form-select" id="rq-new-start">
+                                <option value="1">In Progress</option>
+                                <option value="">To Do</option>
+                            </select>
+                        </div>
+                        <div class="tbx-field" data-rq-new-field="timetracking">
+                            <label class="tbx-field-label" for="rq-new-estimate">@T["JiraRequests.Field.Estimate"]</label>
+                            <div class="rq-new-estimate">
+                                <input class="form-control" id="rq-new-estimate" autocomplete="off" maxlength="40" placeholder="@T["JiraRequests.Create.EstimateExample"]" aria-describedby="rq-new-estimate-error" />
+                                @foreach (var quick in new[] { "2h", "4h", "1d" })
+                                {
+                                    <button type="button" class="tbx-chip" data-rq-new-quick="@quick">@quick</button>
+                                }
+                            </div>
+                            <span class="tbx-field-error" id="rq-new-estimate-error"></span>
+                        </div>
+                        <div class="tbx-field" data-rq-new-field="duedate">
+                            <label class="tbx-field-label" for="rq-new-due">@T["JiraRequests.Field.Due"]</label>
+                            <input class="form-control" id="rq-new-due" autocomplete="off" aria-describedby="rq-new-due-error" />
+                            <span class="tbx-field-error" id="rq-new-due-error"></span>
+                        </div>
+                        <div class="tbx-field" data-rq-new-field="priority">
+                            <label class="tbx-field-label" for="rq-new-priority">@T["JiraRequests.Create.Priority"]</label>
+                            <select class="form-select" id="rq-new-priority"></select>
+                        </div>
+                        <div class="tbx-field">
+                            <span class="tbx-field-label">@T["JiraRequests.Create.Assignee"]</span>
+                            <p class="rq-new-assignee">@T["JiraRequests.Create.Me"]</p>
+                        </div>
+                    </div>
+                    <div class="tbx-field" data-rq-new-field="description">
+                        <div class="rq-new-label-row">
+                            <label class="tbx-field-label" for="rq-new-description">@T["JiraRequests.Create.Description"]</label>
+                            <button type="button" class="btn btn-link btn-sm" data-rq-new-copy><tbx-icon name="copy" />@T["JiraRequests.Create.CopyDescription"]</button>
+                        </div>
+                        <textarea class="form-control" id="rq-new-description" rows="4" maxlength="@JiraSubtaskService.MaxDescriptionLength" aria-describedby="rq-new-description-hint"></textarea>
+                        <span class="tbx-field-hint" id="rq-new-description-hint"></span>
+                    </div>
+                    <div class="form-check" data-rq-new-parent-move hidden>
+                        <input class="form-check-input" type="checkbox" id="rq-new-parent-move" aria-describedby="rq-new-parent-move-hint" />
+                        <label class="form-check-label" for="rq-new-parent-move"></label>
+                        <span class="tbx-field-hint d-block" id="rq-new-parent-move-hint"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="rq-new-warnings" data-rq-new-warnings role="status"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-rq-new-cancel>@T["Action.Cancel"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-rq-new-edit hidden>@T["JiraRequests.Create.Edit"]</button>
+                <button type="submit" class="btn btn-primary" data-rq-new-ok disabled></button>
+            </div>
+        </form>
+    </div>
+</div>

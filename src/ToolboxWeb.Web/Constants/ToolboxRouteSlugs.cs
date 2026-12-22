@@ -19,6 +19,7 @@ public static class ToolboxRouteSlugs
         public const string JiraWorklist = "tasks";
         public const string JiraCatalog = "catalogs";
         public const string JiraWorkflow = "workflow";
+        public const string JiraRequests = "requests";
         public const string TextCompare = "text-compare";
         public const string CodePlayground = "code-playground";
         public const string CodePlaygroundRun = "code-playground/run.html";
@@ -48,6 +49,7 @@ public static class ToolboxRouteSlugs
         public const string JiraWorklist = "tasks.html";
         public const string JiraCatalog = "catalogs.html";
         public const string JiraWorkflow = "workflow.html";
+        public const string JiraRequests = "requests.html";
         public const string TextCompare = "text-compare.html";
         public const string CodePlayground = "code-playground.html";
         public const string Files = "files.html";
@@ -72,7 +74,7 @@ public static class ToolboxRouteSlugs
     private static readonly string[] JiraScreenPaths =
     [
         Pages.JiraDashboard, HtmlPages.JiraDashboard, Pages.JiraWorklist, HtmlPages.JiraWorklist, Pages.JiraCatalog, HtmlPages.JiraCatalog,
-        Pages.JiraWorkflow, HtmlPages.JiraWorkflow,
+        Pages.JiraWorkflow, HtmlPages.JiraWorkflow, Pages.JiraRequests, HtmlPages.JiraRequests,
         LegacyPages.JiraDashboard, LegacyPages.JiraDashboardHtml, LegacyPages.JiraWorklist, LegacyPages.JiraWorklistHtml
     ];
 
@@ -106,6 +108,7 @@ public static class ToolboxRouteSlugs
         public const string JiraWorklistHtml = "jira-worklist-html";
         public const string JiraCatalogHtml = "jira-catalog-html";
         public const string JiraWorkflowHtml = "jira-workflow-html";
+        public const string JiraRequestsHtml = "jira-requests-html";
         public const string TextCompareHtml = "text-compare-html";
         public const string CodePlaygroundHtml = "code-playground-html";
         public const string CodePlaygroundRun = "code-playground-run";

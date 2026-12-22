@@ -38,7 +38,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJiraCatalogService, JiraCatalogService>();
         services.AddSingleton<JiraCatalogProgress>();
         services.AddScoped<IJiraWorkService, JiraWorkService>();
+        services.AddScoped<IJiraRequestService, JiraRequestService>();
         services.AddScoped<IJiraTransitionService, JiraTransitionService>();
+        services.AddScoped<IJiraSubtaskService, JiraSubtaskService>();
+        services.AddScoped<IJiraWorklogService, JiraWorklogService>();
         services.AddScoped<IUserClaimsPrincipalFactory<Domain.ApplicationUser>, ToolboxUserClaimsPrincipalFactory>();
 
         services.AddOptions<SqlSchemaOptions>().BindConfiguration("SchemaCompare");

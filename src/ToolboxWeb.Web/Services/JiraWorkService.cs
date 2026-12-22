@@ -11,7 +11,10 @@ namespace ToolboxWeb.Web.Services;
 /// </summary>
 public interface IJiraWorkService
 {
-    Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, CancellationToken cancellationToken = default);
+    Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default);
+
+    /// <summary>One issue as the lists show it, read by its key; null when Jira has none.</summary>
+    Task<JiraWorkIssue?> GetRowAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default);
 
     /// <summary>One total per query, in the same order; null where Jira refused the query.</summary>
     Task<List<int?>> CountAsync(JiraSession session, IReadOnlyList<string> jqls, CancellationToken cancellationToken = default);
@@ -44,23 +47,40 @@ public sealed class JiraWorkService : IJiraWorkService
     public static bool IsValidKey(string? key) =>
         !string.IsNullOrWhiteSpace(key) && key.Length <= 64 && key.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
 
-    public async Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, CancellationToken cancellationToken = default)
+    public async Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default)
     {
         var rules = await _catalogs.GetRulesAsync(session.BaseUrl, cancellationToken);
-        var result = await session.Client.SearchWorkAsync(jql, MaxIssuesPerTab, cancellationToken);
-        var today = AppClock.Today;
+        var result = await session.Client.SearchWorkAsync(jql, MaxIssuesPerTab, extraFields, cancellationToken);
         foreach (var issue in result.Issues)
         {
-            issue.StatusTone = JiraStatus.Tone(issue.Status, issue.StatusCategory);
-            issue.IsWaiting = rules.IsWaiting(issue.Status);
-            issue.EstimateHours = issue.EstimateSeconds is > 0 ? Math.Round(issue.EstimateSeconds.Value / 3600m, 2) : null;
-            issue.DaysLate = issue.StatusTone == JiraStatus.Done || issue.IsWaiting
-                || !DateTime.TryParseExact(issue.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)
-                ? 0
-                : Math.Max(0, (today - due.Date).Days);
+            Complete(issue, rules);
         }
 
         return result;
+    }
+
+    public async Task<JiraWorkIssue?> GetRowAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default)
+    {
+        var rules = await _catalogs.GetRulesAsync(session.BaseUrl, cancellationToken);
+        var issue = await session.Client.GetWorkIssueAsync(issueKey, cancellationToken);
+        if (issue is not null)
+        {
+            Complete(issue, rules);
+        }
+
+        return issue;
+    }
+
+    // What the lists show that Jira does not send: tone, waiting, hours, days late.
+    private static void Complete(JiraWorkIssue issue, JiraRules rules)
+    {
+        issue.StatusTone = JiraStatus.Tone(issue.Status, issue.StatusCategory);
+        issue.IsWaiting = rules.IsWaiting(issue.Status);
+        issue.EstimateHours = issue.EstimateSeconds is > 0 ? Math.Round(issue.EstimateSeconds.Value / 3600m, 2) : null;
+        issue.DaysLate = issue.StatusTone == JiraStatus.Done || issue.IsWaiting
+            || !DateTime.TryParseExact(issue.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)
+            ? 0
+            : Math.Max(0, (AppClock.Today - due.Date).Days);
     }
 
     public async Task<List<int?>> CountAsync(JiraSession session, IReadOnlyList<string> jqls, CancellationToken cancellationToken = default)

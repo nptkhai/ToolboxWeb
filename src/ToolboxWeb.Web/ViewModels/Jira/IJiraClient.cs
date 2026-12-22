@@ -36,8 +36,11 @@ public interface IJiraClient : IDisposable
 
     // The Workflow screen (Services/JiraWorkService.cs).
 
-    /// <summary>Issues of a query with the Workflow screen's fields, at most <paramref name="maxIssues"/>; the query goes in the body (POST), with Jira's checks set to warn.</summary>
-    Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Issues of a query with the Workflow screen's fields, at most <paramref name="maxIssues"/>; the query goes in the
+    /// body (POST), with Jira's checks set to warn. <paramref name="extraFields"/>: "created" and "subtasks" when a screen needs them.
+    /// </summary>
+    Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default);
 
     /// <summary>How many issues a query finds, without reading them.</summary>
     Task<int> CountIssuesAsync(string jql, CancellationToken cancellationToken = default);
@@ -45,11 +48,51 @@ public interface IJiraClient : IDisposable
     /// <summary>One issue's description and comments, as Jira renders them (HTML).</summary>
     Task<JiraIssueDetail> GetIssueDetailAsync(string issueKey, CancellationToken cancellationToken = default);
 
+    /// <summary>Status changes of several issues, oldest first; an issue this account cannot see is left out.</summary>
+    Task<Dictionary<string, List<JiraStatusMove>>> GetStatusHistoryAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default);
+
+    /// <summary>One issue's status changes and work logs.</summary>
+    Task<JiraIssueTimeline> GetTimelineAsync(string issueKey, CancellationToken cancellationToken = default);
+
     /// <summary>The steps Jira offers for an issue now, with the fields their screens ask for.</summary>
     Task<List<JiraTransitionOption>> GetTransitionsAsync(string issueKey, CancellationToken cancellationToken = default);
 
     /// <summary>Takes one step; the resolution (id) is sent only when given.</summary>
     Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default);
+
+    // Creating subtasks (Services/JiraSubtaskService.cs).
+
+    /// <summary>The account's name in Jira, as fields such as "assignee" take it.</summary>
+    Task<string> GetMyNameAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>One issue with the list's fields, its creation date and creator, read by its key (not from the search index); null when Jira has none.</summary>
+    Task<JiraWorkIssue?> GetWorkIssueAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Every subtask of a parent, read from the parent (not from the search index).</summary>
+    Task<List<JiraSubtaskRef>> GetSubtasksOfAsync(string parentKey, CancellationToken cancellationToken = default);
+
+    /// <summary>The parent as it is now and what Jira's create screen for a subtask of it takes.</summary>
+    Task<JiraSubtaskForm> GetSubtaskFormAsync(string parentKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Creates one subtask and returns its key.</summary>
+    Task<string> CreateSubtaskAsync(JiraNewSubtask subtask, CancellationToken cancellationToken = default);
+
+    // Logging time (Services/JiraWorklogService.cs).
+
+    /// <summary>An issue's estimate, time spent and left, and the signed-in account's own logs, read by its key.</summary>
+    Task<JiraIssueTime> GetIssueTimeAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>The fields WorklogPRO asks for on a log of this issue; null when this Jira does not have the add-on.</summary>
+    Task<List<JiraLogAttribute>?> GetLogAttributesAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>How many days back WorklogPRO is set to allow a log; null without a limit.</summary>
+    Task<int?> GetLogDaysBackAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>WorklogPRO's fields of one log: field id → value as it stores it.</summary>
+    Task<Dictionary<int, string>> GetLogAttributeValuesAsync(string worklogId, CancellationToken cancellationToken = default);
+
+    /// <summary>Writes one work log. A good answer does not prove it exists: read the issue again.</summary>
+    Task AddWorklogAsync(JiraNewLog log, CancellationToken cancellationToken = default);
 
     /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
     Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);

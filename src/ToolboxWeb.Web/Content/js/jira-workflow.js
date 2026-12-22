@@ -46,11 +46,6 @@
         drawerBody: document.querySelector('[data-wf-drawer-body]'),
         drawerTitle: document.querySelector('[data-wf-drawer-title]'),
         drawerReopen: document.querySelector('[data-wf-drawer-reopen]'),
-        menu: document.querySelector('[data-wf-menu]'),
-        modal: document.getElementById('wf-move-modal'),
-        moveForm: document.querySelector('[data-wf-move-form]'),
-        moveBody: document.querySelector('[data-wf-move-body]'),
-        moveOk: document.querySelector('[data-wf-move-ok]'),
         limitModal: document.getElementById('wf-limit-modal'),
         limitForm: document.querySelector('[data-wf-limit-form]'),
         limitTitle: document.querySelector('[data-wf-limit-title]'),
@@ -59,11 +54,10 @@
     };
 
     // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
-    if (els.modal) {
+    if (els.limitModal) {
         const host = document.createElement('div');
         host.className = 'content-area tbx-modal-host';
-        host.appendChild(els.modal);
-        if (els.limitModal) host.appendChild(els.limitModal);
+        host.appendChild(els.limitModal);
         if (els.drawer) host.appendChild(els.drawer);
         if (els.drawerReopen) host.appendChild(els.drawerReopen);
         document.body.appendChild(host);
@@ -83,8 +77,7 @@
         countToken: 0,
         boardStart: new Map(),  // tab id → first column shown on the board
         drawerCollapsed: false, // Kanban: detail slid away but the card stays picked
-        checked: new Set(),     // issue keys ticked for a change of several at once
-        live: new Map()         // issue key → steps Jira offers now (issues whose workflow is not known)
+        checked: new Set()      // issue keys ticked for a change of several at once
     };
     let statusBox = null;
 
@@ -96,6 +89,19 @@
     }
 
     const esc = J.escapeHtml;
+    const { wallDateTime, whenText, initials, priorityTone, copyText } = J;
+    const request = (url, body) => J.request(url, body, config);
+
+    // Where an issue can go, the menu and the confirm dialog (Content/js/jira-move.js).
+    const mover = window.ToolboxJiraMove.create({
+        onDone: applyResults,
+        onLive(key) {
+            if (state.selected === key) renderDetail();
+            renderBulk();
+        }
+    });
+    const { statusOf, workflowOf, wfStatus, routesFor, loadLive, shortName, unwidget } = mover;
+    const cleanHtml = (html) => J.cleanHtml(html, config.browseBase);
     const icon = (name, size) => (window.Toolbox?.icon ? window.Toolbox.icon(name, size || 16) : '');
     const number = (value) => (window.Toolbox?.format ? window.Toolbox.format.number(value, 0) : String(value));
 
@@ -127,25 +133,6 @@
         } catch (error) {
             // Only a convenience.
         }
-    }
-
-    async function request(url, body) {
-        const response = await fetch(url, {
-            method: body ? 'POST' : 'GET',
-            headers: Object.assign(
-                { 'X-Requested-With': 'XMLHttpRequest' },
-                body ? { 'Content-Type': 'application/json', 'RequestVerificationToken': config.token || '' } : {}),
-            body: body ? JSON.stringify(body) : undefined
-        });
-        const result = await response.json().catch(() => null);
-        if (result?.requiresLogin) {
-            (window.Toolbox?.goTop || ((href) => { window.location.href = href; }))(config.loginUrl);
-            throw new Error(result.message || '');
-        }
-        if (!response.ok || !result || result.success === false) {
-            throw new Error(result?.message || String(response.status));
-        }
-        return result.data;
     }
 
     // ------------------------------------------------------------------ queries
@@ -290,7 +277,7 @@
 
     function resetData() {
         state.checked.clear();
-        state.live.clear();
+        mover.live.clear();
         state.data.clear();
         state.counts.clear();
         state.details.clear();
@@ -334,33 +321,6 @@
         return entry?.status === 'ready' ? entry.issues : [];
     }
 
-    // The workflow an issue follows. A project missing from the catalog (the account does not
-    // administer it) gets the workflow its shared scheme gives ("inferred"), but only while the
-    // issue's status is one of that workflow's: otherwise the project uses another scheme.
-    function workflowOf(issue) {
-        const match = catalog.workflowFor(issue.project, issue.issueTypeId || issue.issueType) || { workflow: null, scheme: null, source: 'unknown' };
-        if (match.workflow && match.source === 'inferred' && !statusIn(match.workflow, issue)) {
-            return { workflow: null, scheme: null, source: 'unknown' };
-        }
-        return match;
-    }
-
-    /**
-     * The id the issue's status has in a workflow: its own id, or the workflow's status with the
-     * same name (Jira can hold two statuses of one name); null when the workflow has neither.
-     */
-    function statusIn(workflow, issue) {
-        if (!workflow) return null;
-        if (workflow.statuses.includes(issue.statusId)) return issue.statusId;
-        const name = String(issue.status || '').trim().toLowerCase();
-        return workflow.statuses.find((id) => String(statusOf(id).name || '').trim().toLowerCase() === name) || null;
-    }
-
-    /** The issue's status as its workflow knows it (columns, steps); Jira's own id otherwise. */
-    function wfStatus(issue) {
-        return statusIn(workflowOf(issue).workflow, issue) || issue.statusId;
-    }
-
     function matchesChips(issue) {
         for (const chip of state.chips) {
             if (chip === 'overdue' && !(issue.daysLate > 0)) return false;
@@ -382,12 +342,6 @@
     }
 
     // ------------------------------------------------------------------ rendering: tabs, chips, counter
-
-    /** A workflow's name for the tab: the version at the end ("ver1.0", "v1.0") is left out. */
-    function shortName(name) {
-        const short = String(name || '').replace(/[\s_-]+v(?:er(?:sion)?)?\.?\s*\d+(?:\.\d+)*\s*$/i, '').trim();
-        return short || String(name || '');
-    }
 
     function renderTabs() {
         if (!state.tabs.length) {
@@ -455,13 +409,6 @@
 
     // ------------------------------------------------------------------ rendering: list
 
-    function priorityTone(priority) {
-        const p = String(priority || '').toLowerCase();
-        if (p === 'highest' || p === 'blocker' || p === 'critical') return 'is-danger';
-        if (p === 'high' || p === 'major') return 'is-warning';
-        return 'is-neutral';
-    }
-
     function statusPill(issue) {
         return J.statusPill(issue.status, issue.statusTone);
     }
@@ -523,40 +470,6 @@
             + (entry.truncated ? `<p class="wf-note">${esc(fmt(text.Truncated, number(config.maxIssues || 1000), number(entry.total)))}</p>` : '');
     }
 
-    /** Two letters for a person: first and last word of the name ("Khai Nguyen" → "KN"). */
-    function initials(name) {
-        const words = String(name || '').trim().split(/\s+/).filter(Boolean);
-        if (!words.length) return '–';
-        const first = words[0].charAt(0);
-        const last = words.length > 1 ? words[words.length - 1].charAt(0) : (words[0].charAt(1) || '');
-        return (first + last).toUpperCase();
-    }
-
-    // Jira times come from the server already in the app's time zone, without an offset
-    // ("2026-12-11T09:42:00"): read them as that wall clock, never through the browser's zone.
-    function wallClock(value) {
-        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(value || ''));
-        if (!m || !window.Toolbox?.format) return null;
-        const local = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
-        const f = window.Toolbox.format;
-        return {
-            date: f.date(local),
-            time: local.toLocaleTimeString(f.locale, { hour: '2-digit', minute: '2-digit', hour12: !/^vi/i.test(f.locale) })
-        };
-    }
-
-    function wallDateTime(value) {
-        const w = wallClock(value);
-        return w ? `${w.date} ${w.time}` : '–';
-    }
-
-    /** The time of the last change: the hour when it was today (in the app's time zone), the date otherwise. */
-    function whenText(value) {
-        const w = wallClock(value);
-        if (!w) return '';
-        return w.date === window.Toolbox.format.instantDate(new Date()) ? w.time : w.date;
-    }
-
     function rowHtml(issue) {
         const selected = issue.key === state.selected;
         const checked = state.checked.has(issue.key);
@@ -586,31 +499,6 @@
 
     function selectedIssue() {
         return issuesOf(state.active).find((x) => x.key === state.selected) || null;
-    }
-
-    // Jira's rendered HTML, cleaned: no scripts or handlers, links and images pointed at Jira.
-    function cleanHtml(html) {
-        if (!window.DOMPurify) {
-            const div = document.createElement('div');
-            div.textContent = String(html || '').replace(/<[^>]*>/g, ' ');
-            return esc(div.textContent);
-        }
-        const clean = window.DOMPurify.sanitize(String(html || ''), { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'] });
-        const holder = document.createElement('div');
-        holder.innerHTML = clean;
-        const base = config.browseBase || '';
-        // Addresses Jira wrote relative to itself point at Jira, not at Toolkit.
-        const onJira = (url) => (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('#') ? url : base + (url.startsWith('/') ? '' : '/') + url);
-        holder.querySelectorAll('a[href]').forEach((a) => {
-            a.setAttribute('href', onJira(a.getAttribute('href') || ''));
-            a.setAttribute('target', '_blank');
-            a.setAttribute('rel', 'noopener noreferrer');
-        });
-        holder.querySelectorAll('img[src]').forEach((img) => {
-            img.setAttribute('src', onJira(img.getAttribute('src') || ''));
-            img.setAttribute('loading', 'lazy');
-        });
-        return holder.innerHTML;
     }
 
     function field(label, value) {
@@ -704,7 +592,7 @@
             + `<h2 class="wf-detail-title">${esc(issue.summary)}</h2>`
             + `<div class="wf-detail-status">${statusPill(issue)}${issue.isWaiting ? `<span class="wf-muted">${icon('pause', 12)}${esc(text.Waiting)}</span>` : ''}`
             + `<span class="wf-wf-chip">${icon('workflow', 12)}${esc(match.workflow ? fmt(text.WorkflowChip, match.workflow.displayName || match.workflow.name, number(steps)) : text['Flow.Unknown'])}</span></div>`
-            + moveBlock(issue)
+            + mover.block(issue)
             + '<dl class="wf-fields">'
             + field(text['Field.Reporter'], esc(issue.reporter || '–'))
             + field(text['Field.TypePriority'], `${esc(issue.issueType)} · <span class="wf-prio ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`)
@@ -718,13 +606,7 @@
             + '</div>'
             + `<div class="wf-detail-body" role="tabpanel">${body}</div>`
             + '</div>';
-        const routes = routesFor(issue);
-        if (routes && routes.length) {
-            combo(box.querySelector('[data-wf-move-select]'), routeItems(routes), text['Move.Pick'], (value) => {
-                const go = box.querySelector('[data-wf-move-go]');
-                if (go) go.disabled = value === '';
-            });
-        }
+        mover.bindBlock(box, issue, (route) => startMove([issue], route));
     }
 
     async function loadDetail(key) {
@@ -761,166 +643,7 @@
         fitHeight();
     }
 
-    // ------------------------------------------------------------------ status changes
-
-    const MAX_STEPS = 4;
-
-    function statusOf(id) {
-        const data = workflowData();
-        return (data?.statuses || []).find((s) => s.id === id) || { id: id, name: id, category: 'undefined' };
-    }
-
-    /**
-     * Where an issue can go: the steps its workflow offers from its status (direct), then the
-     * statuses reached only through other steps (shortest path, at most MAX_STEPS steps).
-     * Issues whose workflow the catalog does not know use the steps Jira offers now (direct only).
-     */
-    function routesFor(issue) {
-        const match = workflowOf(issue);
-        if (!match.workflow) {
-            const live = state.live.get(issue.key);
-            if (!live || live.status !== 'ready') return null;
-            return live.options.map((o) => ({ to: { id: o.toStatusId, name: o.toStatus, category: o.toCategory }, steps: [{ to: o.toStatusId, name: o.name }], label: o.name }));
-        }
-        const transitions = match.workflow.transitions;
-        const current = wfStatus(issue);
-        const direct = transitions
-            .filter((t) => t.from === current && t.to !== current)
-            .map((t) => ({ to: statusOf(t.to), steps: [{ to: t.to, name: t.name }], label: t.name }));
-        const reached = new Set([current, ...direct.map((d) => d.to.id)]);
-        const multi = [];
-        let frontier = direct.map((d) => ({ at: d.to.id, steps: d.steps }));
-        for (let depth = 2; depth <= MAX_STEPS && frontier.length; depth++) {
-            const next = [];
-            frontier.forEach((path) => {
-                transitions.filter((t) => t.from === path.at && !reached.has(t.to)).forEach((t) => {
-                    reached.add(t.to);
-                    const steps = path.steps.concat([{ to: t.to, name: t.name }]);
-                    multi.push({ to: statusOf(t.to), steps, label: t.name });
-                    next.push({ at: t.to, steps });
-                });
-            });
-            frontier = next;
-        }
-        // One choice per status the issue can reach, in the workflow's order: whether it takes one
-        // step or several is told in the confirm dialog, not in the pickers.
-        const seen = new Set();
-        const order = match.workflow.statuses;
-        return direct.concat(multi)
-            .filter((r) => (seen.has(r.to.id) ? false : seen.add(r.to.id)))
-            .sort((a, b) => order.indexOf(a.to.id) - order.indexOf(b.to.id));
-    }
-
-    async function loadLive(issue) {
-        if (workflowOf(issue).workflow || state.live.has(issue.key)) return;
-        state.live.set(issue.key, { status: 'loading' });
-        try {
-            const options = await request(config.transitionsUrl + '?key=' + encodeURIComponent(issue.key));
-            state.live.set(issue.key, { status: 'ready', options: options || [] });
-        } catch (error) {
-            state.live.set(issue.key, { status: 'error', error: error?.message });
-        }
-        if (state.selected === issue.key) renderDetail();
-        renderBulk();
-    }
-
-    /** A choice is the status to reach; the steps it takes are shown when the change is confirmed. */
-    function routeLabel(route) {
-        return route.to.name;
-    }
-
-    function toneOf(category) {
-        return { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[category] || 'is-neutral';
-    }
-
-    // ------------------------------------------------------------------ Kendo ComboBox for the pickers
-
-    /** Removes the Kendo widgets inside a box before it is drawn again. */
-    function unwidget(box) {
-        if (box && window.kendo?.destroy) window.kendo.destroy(box);
-    }
-
-    /** The value of a picker, whether Kendo dressed it or not. */
-    function pickedValue(select) {
-        if (!select) return '';
-        const box = $ ? $(select).data('kendoComboBox') : null;
-        return box ? String(box.value() ?? '') : select.value;
-    }
-
-    /**
-     * Dresses a <select> as a Kendo ComboBox (type to filter; only listed values are taken) and
-     * calls onChange(value). Without Kendo the plain select stays and calls the same function.
-     * items: [{ text, value, group? }]; groups keep the order they first appear in.
-     */
-    function combo(select, items, placeholder, onChange) {
-        if (!select) return;
-        if (!$?.fn?.kendoComboBox || !window.kendo?.data) {
-            select.addEventListener('change', () => onChange(select.value));
-            return;
-        }
-        // Kendo copies the select's classes onto its own box: Bootstrap's would size it twice.
-        select.classList.remove('form-select', 'form-select-sm');
-        const initial = select.value || '';
-        const grouped = items.some((i) => i.group);
-        const order = Array.from(new Set(items.map((i) => i.group || '')));
-        const data = items.map((i) => Object.assign({ order: order.indexOf(i.group || '') }, i));
-        $(select).kendoComboBox({
-            dataTextField: 'text',
-            dataValueField: 'value',
-            dataSource: new window.kendo.data.DataSource({
-                data,
-                group: grouped ? { field: 'group', compare: (a, b) => data.find((d) => d.group === a.value).order - data.find((d) => d.group === b.value).order } : undefined
-            }),
-            filter: 'contains',
-            suggest: true,
-            clearButton: false,
-            placeholder,
-            // Statuses show as their pill, as everywhere else on the page.
-            template: items.some((i) => i.category) ? (d) => `<span class="tbx-pill ${toneOf(d.category)}">${esc(d.text)}</span>` : undefined,
-            index: -1,
-            change() {
-                if (this.value() && this.select() < 0) this.value('');
-                onChange(String(this.value() ?? ''));
-            }
-        });
-        // Nothing is picked until the person picks: the button beside it stays off till then.
-        $(select).data('kendoComboBox')?.value(initial);
-    }
-
-    function routeItems(routes) {
-        return routes.map((r, i) => ({ text: routeLabel(r), value: String(i), category: r.to.category }));
-    }
-
-    function routeOptions(routes) {
-        return `<option value="">${esc(text['Move.Pick'])}</option>`
-            + routes.map((r, i) => `<option value="${i}">${esc(routeLabel(r))}</option>`).join('');
-    }
-
-    function moveBlock(issue) {
-        const routes = routesFor(issue);
-        if (routes === null) {
-            loadLive(issue);
-            const live = state.live.get(issue.key);
-            return `<p class="wf-muted wf-move-note">${esc(live?.status === 'error' ? (live.error || text['Move.Failed']) : text['Move.LoadingSteps'])}</p>`;
-        }
-        const match = workflowOf(issue);
-        const reach = new Set(routes.map((r) => r.to.id)).size;
-        const intro = match.workflow
-            ? fmt(text['Move.CardIntro'], issue.status, number(reach), shortName(match.workflow.displayName || match.workflow.name))
-            : fmt(text['Move.CardIntroLive'], issue.status, number(reach));
-        return '<section class="wf-move-card">'
-            + `<h3 class="wf-move-title"><label for="wf-move-select-${esc(issue.key)}">${esc(text['Move.CardTitle'])}</label></h3>`
-            + `<p class="wf-move-intro">${esc(intro)}</p>`
-            + (routes.length
-                ? '<div class="wf-move-row">'
-                  + `<select class="form-select" id="wf-move-select-${esc(issue.key)}" data-wf-move-select>${routeOptions(routes)}</select>`
-                  + `<button type="button" class="btn btn-primary" data-wf-move-go disabled>${icon('chevron-right')}${esc(text['Move.Button'])}</button>`
-                  + '</div>'
-                : `<p class="wf-muted wf-move-note">${esc(text['Move.NoSteps'])}</p>`)
-            + '</section>';
-    }
-
-    // ------------------------------------------------------------------ several at once
+    // ------------------------------------------------------------------ status changes: several at once
 
     function checkedIssues() {
         const issues = issuesOf(state.active);
@@ -952,16 +675,10 @@
         unwidget(els.bulk);
         els.bulk.innerHTML = `<span class="wf-bulk-count">${esc(fmt(text['Move.Selected'], number(issues.length), issues[0].status))}</span>`
             + (routes && routes.length
-                ? `<label class="visually-hidden" for="wf-bulk-select">${esc(text['Move.Label'])}</label><select class="form-select form-select-sm" id="wf-bulk-select" data-wf-bulk-select>${routeOptions(routes)}</select>`
-                  + `<button type="button" class="btn btn-primary btn-sm" data-wf-bulk-go disabled>${icon('workflow')}${esc(text['Move.Button'])}</button>`
+                ? `<label class="visually-hidden" for="wf-bulk-select">${esc(text['Move.Label'])}</label>${mover.picker('wf-bulk-select', mover.choicesOf(routes), true)}`
                 : `<span class="wf-muted">${esc(routes ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
             + `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`;
-        if (routes && routes.length) {
-            combo(els.bulk.querySelector('[data-wf-bulk-select]'), routeItems(routes), text['Move.Pick'], (value) => {
-                const go = els.bulk.querySelector('[data-wf-bulk-go]');
-                if (go) go.disabled = value === '';
-            });
-        }
+        if (routes && routes.length) mover.bindPicker(els.bulk, mover.choicesOf(routes), (choice) => startMove(checkedIssues(), choice.route));
     }
 
     // From the keyboard (X) the row or card keeps the focus: a focused box would swallow the next keys.
@@ -978,254 +695,30 @@
 
     // ------------------------------------------------------------------ right-click menu
 
-    function closeMenu() {
-        if (els.menu.hidden) return;
-        els.menu.hidden = true;
-        els.menu.innerHTML = '';
-        menuReturn?.focus();
-        menuReturn = null;
-    }
-
-    let menuReturn = null;
-
     function openMenu(issue, x, y, origin) {
         // A ticked row moves every ticked issue; another row moves only itself.
         const issues = state.checked.has(issue.key) && state.checked.size > 1 ? checkedIssues() : [issue];
         const routes = routesFor(issue);
         if (routes === null) loadLive(issue);
-        const items = [];
-        if (routes === null) items.push(`<p class="wf-menu-note">${esc(text['Move.LoadingSteps'])}</p>`);
-        else if (!routes.length) items.push(`<p class="wf-menu-note">${esc(text['Move.NoSteps'])}</p>`);
-        else {
-            items.push(`<p class="wf-menu-head">${esc(text['Move.Label'])}</p>`);
-            routes.forEach((r, i) => items.push(`<button type="button" role="menuitem" data-wf-menu-route="${i}">`
-                + `<span class="tbx-pill ${toneOf(r.to.category)}">${esc(routeLabel(r))}</span></button>`));
-        }
-        items.push('<hr>',
-            `<button type="button" role="menuitem" data-wf-menu-open>${icon('external-link', 14)}<span>${esc(text.OpenInJira)}</span></button>`,
-            `<button type="button" role="menuitem" data-wf-menu-copy>${icon('copy', 14)}<span>${esc(text.CopyKey)}</span></button>`);
-        els.menu.innerHTML = items.join('');
-        els.menu.setAttribute('aria-label', fmt(text['Move.Menu'], issue.key));
-        els.menu.hidden = false;
-        menuReturn = origin || null;
-        const box = els.menu.getBoundingClientRect();
-        els.menu.style.left = Math.max(8, Math.min(x, window.innerWidth - box.width - 8)) + 'px';
-        els.menu.style.top = Math.max(8, Math.min(y, window.innerHeight - box.height - 8)) + 'px';
-        els.menu.querySelector('[role="menuitem"]')?.focus();
-        els.menu.onclick = async (event) => {
-            const button = event.target.closest('button');
-            if (!button) return;
-            if (button.hasAttribute('data-wf-menu-route')) {
-                const route = routes[Number(button.dataset.wfMenuRoute)];
-                closeMenu();
-                startMove(issues, route);
-            } else if (button.hasAttribute('data-wf-menu-open')) {
-                closeMenu();
-                window.open(J.browseUrl(config.browseBase, issue.key), '_blank', 'noopener');
-            } else if (button.hasAttribute('data-wf-menu-copy')) {
-                closeMenu();
-                if (await copyText(issue.key)) notify(fmt(text.Copied, issue.key), 'success');
-            }
-        };
+        mover.openMenu({ key: issue.key, choices: routes && mover.choicesOf(routes), onPick: (choice) => startMove(issues, choice.route), x, y, origin });
     }
-
-    els.menu.addEventListener('keydown', (event) => {
-        const items = Array.from(els.menu.querySelectorAll('[role="menuitem"]'));
-        const at = items.indexOf(document.activeElement);
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            closeMenu();
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-        } else if (event.key === 'Tab') {
-            closeMenu();
-        }
-    });
-    document.addEventListener('mousedown', (event) => {
-        if (!els.menu.hidden && !els.menu.contains(event.target)) closeMenu();
-    });
-    window.addEventListener('blur', closeMenu);
-    window.addEventListener('resize', closeMenu);
 
     // ------------------------------------------------------------------ confirm and write
 
-    let move = null;   // { issues, route, checks, phase: 'checking'|'ready'|'running'|'done', results }
-
     function startMove(issues, route) {
-        if (!issues.length || !route) return;
-        move = { issues, route, checks: null, phase: 'checking', results: null, resolution: '' };
-        renderMove();
-        window.bootstrap?.Modal.getOrCreateInstance(els.modal).show();
-        request(config.checkUrl, payload()).then((checks) => {
-            if (!move) return;
-            move.checks = new Map((checks || []).map((c) => [c.key, c]));
-            move.phase = 'ready';
-            renderMove();
-        }).catch((error) => {
-            if (!move) return;
-            move.checks = new Map(move.issues.map((i) => [i.key, { key: i.key, ok: false, message: error?.message || text['Move.CheckFailed'] }]));
-            move.phase = 'ready';
-            renderMove();
-        });
-    }
-
-    function payload(onlyOk) {
-        const issues = onlyOk ? move.issues.filter((i) => move.checks?.get(i.key)?.ok) : move.issues;
-        return {
-            items: issues.map((i) => ({ key: i.key, from: i.statusId, steps: move.route.steps })),
-            resolutionId: move.resolution || null
-        };
-    }
-
-    function needsResolution() {
-        if (!move?.checks) return { show: false, required: false };
-        const checks = Array.from(move.checks.values()).filter((c) => c.ok);
-        const required = checks.some((c) => c.needsResolution);
-        // Later steps of a longer path are checked only when taken: offer a resolution when one ends in "done".
-        const laterDone = move.route.steps.slice(1).some((s) => statusOf(s.to).category === 'done');
-        return { show: required || laterDone || checks.some((c) => c.offersResolution), required };
-    }
-
-    function renderMove() {
-        if (!move) return;
-        const route = move.route;
-        const path = [move.issues[0].status].concat(route.steps.map((s) => statusOf(s.to).name || s.to));
-        const tone = (category) => ({ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[category] || 'is-neutral');
-        const pill = (name, category) => `<span class="tbx-pill ${tone(category)}">${esc(name)}</span>`;
-        let html = '';
-        if (route.steps.length > 1) {
-            // Not one step away: say so before anything is written, and ask to go on.
-            const workflow = workflowOf(move.issues[0]).workflow;
-            html += `<div class="wf-move-alert" role="alert">${icon('triangle-alert', 16)}<div><strong>${esc(fmt(text['Move.MultiTitle'], route.to.name, move.issues[0].status))}</strong>`
-                + `<p>${esc(fmt(text['Move.MultiWarn'], number(route.steps.length), workflow ? (workflow.displayName || workflow.name) : ''))}</p></div></div>`;
-        }
-        html += `<p>${esc(fmt(text['Move.Intro'], number(move.issues.length)))}</p>`;
-        if (route.steps.length > 1) {
-            html += `<p class="wf-label">${esc(text['Move.Path'])}</p><ol class="wf-move-path">`
-                + path.map((name, i) => `<li>${pill(name, i === 0 ? move.issues[0].statusCategory : statusOf(route.steps[i - 1].to).category)}${i > 0 ? `<span class="wf-muted">${esc(route.steps[i - 1].name || '')}</span>` : ''}</li>`).join('')
-                + '</ol>';
-        }
-        html += '<ul class="wf-move-issues">' + move.issues.map((issue) => {
-            const check = move.checks?.get(issue.key);
-            const result = move.results?.find((r) => r.key === issue.key);
-            let note = '';
-            if (result) {
-                note = result.ok
-                    ? `<span class="wf-move-ok">${icon('check', 14)}${esc(text['Move.ResultOk'])}</span>`
-                    : `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc((result.stepsDone ? fmt(text['Move.ResultSteps'], result.stepsDone, result.stepsTotal) + ' ' : '') + (result.message || text['Move.Failed']))}</span>`;
-            } else if (move.phase === 'checking' || !check) {
-                note = `<span class="wf-muted">${esc(text['Move.Checking'])}</span>`;
-            } else if (!check.ok) {
-                note = `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc(check.message || text['Move.CheckFailed'])}</span>`;
-            }
-            return `<li><span class="wf-key">${esc(issue.key)}</span><span class="wf-move-summary">${esc(issue.summary)}</span>`
-                + `<span class="wf-move-change">${pill(issue.status, issue.statusCategory)}${icon('chevron-right', 14)}${pill(route.to.name, route.to.category)}</span>${note}</li>`;
-        }).join('') + '</ul>';
-
-        const wouldExceed = move.phase !== 'done' ? limitWarning() : '';
-        if (wouldExceed) html += `<p class="wf-move-warn">${icon('triangle-alert', 14)}${esc(wouldExceed)}</p>`;
-
-        const resolution = needsResolution();
-        if (resolution.show && move.phase !== 'done') {
-            const resolutions = catalog.items(catalog.state, 'resolutions');
-            html += '<div class="tbx-field wf-move-resolution">'
-                + `<label class="tbx-field-label" for="wf-move-resolution">${esc(text['Move.Resolution'])}</label>`
-                + `<select class="form-select" id="wf-move-resolution" data-wf-move-resolution${move.phase === 'running' ? ' disabled' : ''}>`
-                + `<option value="">${esc(resolution.required ? text['Move.ResolutionNeeded'] : text['Move.ResolutionOptional'])}</option>`
-                + resolutions.map((r) => `<option value="${esc(r.id)}"${r.id === move.resolution ? ' selected' : ''}>${esc(r.name)}</option>`).join('')
-                + '</select></div>';
-        }
-        if (move.phase === 'done') {
-            const ok = move.results.filter((r) => r.ok).length;
-            html += `<p class="wf-move-summary-line" role="status">${esc(ok === move.results.length ? text['Move.Done'] : fmt(text['Move.Partial'], number(ok), number(move.results.length)))}</p>`;
-        }
-        unwidget(els.moveBody);
-        els.moveBody.innerHTML = html;
-        const resolutionSelect = els.moveBody.querySelector('[data-wf-move-resolution]:not(:disabled)');
-        if (resolutionSelect) {
-            combo(resolutionSelect,
-                catalog.items(catalog.state, 'resolutions').map((r) => ({ text: r.name, value: String(r.id) })),
-                resolution.required ? text['Move.ResolutionNeeded'] : text['Move.ResolutionOptional'],
-                (value) => {
-                    if (!move || move.resolution === value) return;
-                    move.resolution = value;
-                    // Drawn again after Kendo has finished its own change.
-                    window.setTimeout(renderMove, 0);
-                });
-        }
-
-        const okCount = move.checks ? Array.from(move.checks.values()).filter((c) => c.ok).length : 0;
-        if (move.phase === 'done') {
-            els.moveOk.textContent = text['Move.Close'];
-            els.moveOk.disabled = false;
-        } else {
-            els.moveOk.textContent = move.phase === 'running' ? text['Move.Running']
-                : route.steps.length > 1 ? fmt(text['Move.ConfirmMulti'], number(route.steps.length))
-                    : okCount === 1 && move.issues.length === 1 ? text['Move.ConfirmOne'] : fmt(text['Move.Confirm'], number(okCount));
-            els.moveOk.disabled = move.phase !== 'ready' || !okCount || (resolution.required && !move.resolution);
-        }
-        if (move.phase === 'ready' && !okCount) {
-            els.moveBody.insertAdjacentHTML('beforeend', `<p class="wf-move-bad">${esc(text['Move.NoneOk'])}</p>`);
-        }
-        focusMove();
+        const warning = limitWarning(issues, route);
+        mover.start({ rows: issues.map((issue) => ({ issue, route })), notes: warning ? [warning] : [] });
     }
 
     // A Kanban limit the move would go over (a warning only: Jira has no such limit).
-    function limitWarning() {
-        const workflow = workflowOf(move.issues[0]).workflow;
-        const limit = workflow ? limitOf(workflow.name, move.route.to.id) : 0;
+    function limitWarning(issues, route) {
+        const workflow = issues.length ? workflowOf(issues[0]).workflow : null;
+        const limit = workflow ? limitOf(workflow.name, route.to.id) : 0;
         if (!limit || state.active?.workflow?.name !== workflow.name) return '';
-        const after = issuesOf(state.active).filter((x) => workflowOf(x).workflow?.name === workflow.name && wfStatus(x) === move.route.to.id).length
-            + move.issues.filter((x) => wfStatus(x) !== move.route.to.id).length;
-        return after > limit ? fmt(text['Kanban.LimitWillExceed'], move.route.to.name, number(after), number(limit)) : '';
+        const after = issuesOf(state.active).filter((x) => workflowOf(x).workflow?.name === workflow.name && wfStatus(x) === route.to.id).length
+            + issues.filter((x) => wfStatus(x) !== route.to.id).length;
+        return after > limit ? fmt(text['Kanban.LimitWillExceed'], route.to.name, number(after), number(limit)) : '';
     }
-
-    // Keys stay in the dialog (Esc closes it, Enter confirms): focus the next useful control.
-    function focusMove() {
-        if (!move || !els.modal.classList.contains('show')) return;
-        const active = document.activeElement;
-        if (els.modal.contains(active) && active !== els.modal && !(active === els.moveOk && els.moveOk.disabled)) return;
-        const select = els.moveBody.querySelector('[data-wf-move-resolution]:not(:disabled)');
-        const field = select && ($ ? $(select).data('kendoComboBox')?.input?.[0] : null) || select;
-        // An unchosen resolution first; once it is chosen, the confirm button.
-        const target = (field && !move.resolution ? field : null)
-            || (!els.moveOk.disabled ? els.moveOk : field || els.modal.querySelector('[data-wf-move-cancel]'));
-        target?.focus();
-    }
-
-    els.modal.addEventListener('shown.bs.modal', focusMove);
-
-
-    els.moveForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        if (!move) return;
-        if (move.phase === 'done') {
-            window.bootstrap?.Modal.getInstance(els.modal)?.hide();
-            return;
-        }
-        if (els.moveOk.disabled) return;
-        move.phase = 'running';
-        renderMove();
-        try {
-            move.results = await request(config.transitionUrl, payload(true));
-        } catch (error) {
-            move.results = payload(true).items.map((i) => ({ key: i.key, ok: false, message: error?.message || text['Move.Failed'] }));
-        }
-        // Issues not sent (the check refused them) keep their check message.
-        move.issues.filter((i) => !move.results.some((r) => r.key === i.key)).forEach((i) => {
-            move.results.push({ key: i.key, ok: false, message: move.checks?.get(i.key)?.message || text['Move.CheckFailed'] });
-        });
-        move.phase = 'done';
-        applyResults(move.results);
-        renderMove();
-        els.moveOk.focus();
-    });
-
-    els.modal.addEventListener('hidden.bs.modal', () => {
-        move = null;
-        els.moveBody.innerHTML = '';
-    });
 
     // The rows as Jira has them now replace the old ones in every tab read; counts are read again.
     function applyResults(results) {
@@ -1234,9 +727,6 @@
         state.data.forEach((entry) => {
             if (entry.status !== 'ready') return;
             entry.issues = entry.issues.map((issue) => fresh.get(issue.key) || issue);
-        });
-        fresh.forEach((issue, key) => {
-            state.live.delete(key);
         });
         state.checked.clear();
         const active = state.active && state.data.get(state.active.id);
@@ -1857,24 +1347,9 @@
             renderBoard();
             return;
         }
-        if (event.target.closest('[data-wf-bulk-go]')) {
-            const issues = checkedIssues();
-            const routes = issues.length ? routesFor(issues[0]) : null;
-            const value = pickedValue(els.bulk.querySelector('[data-wf-bulk-select]'));
-            const route = value === '' ? null : routes?.[Number(value)];
-            if (route) startMove(issues, route);
-        }
     });
 
     [els.detail, els.drawerBody].forEach((box) => box.addEventListener('click', async (event) => {
-        if (event.target.closest('[data-wf-move-go]')) {
-            const issue = selectedIssue();
-            const routes = issue ? routesFor(issue) : null;
-            const value = pickedValue(box.querySelector('[data-wf-move-select]'));
-            const route = value === '' ? null : routes?.[Number(value)];
-            if (route) startMove([issue], route);
-            return;
-        }
         const tab = event.target.closest('[data-wf-detail-tab]');
         if (tab) {
             state.detailTab = tab.dataset.wfDetailTab;
@@ -1900,25 +1375,6 @@
             if (await copyText(copy.dataset.wfCopy)) notify(fmt(text.Copied, copy.dataset.wfCopy), 'success');
         }
     }));
-
-    // Plain http has no clipboard API: a hidden text box and the copy command do the same.
-    async function copyText(value) {
-        try {
-            await navigator.clipboard.writeText(value);
-            return true;
-        } catch (error) {
-            const box = document.createElement('textarea');
-            box.value = value;
-            box.setAttribute('readonly', '');
-            box.style.position = 'fixed';
-            box.style.opacity = '0';
-            document.body.appendChild(box);
-            box.select();
-            const done = document.execCommand && document.execCommand('copy');
-            box.remove();
-            return Boolean(done);
-        }
-    }
 
     // ------------------------------------------------------------------ Excel (what is shown now)
 
@@ -2015,7 +1471,7 @@
         return el && el.offsetParent ? el : null;
     }
 
-    const noMenu = () => els.menu.hidden;
+    const noMenu = () => !mover.menuOpen();
     const keys = window.Toolbox?.keys;
     if (keys) {
         keys.add({ keys: '/', label: keys.label('search'), run: () => { els.search.focus(); els.search.select(); } });

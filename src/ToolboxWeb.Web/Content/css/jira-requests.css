@@ -1,0 +1,613 @@
+/* Requests screen (Views/JiraRequests/Index.cshtml, Content/js/jira-requests.js). The list, detail
+   and tab strip are the Workflow screen's (jira-workflow.css); only what differs is here. */
+
+.rq-page .rq-search {
+    flex: 0 1 320px;
+}
+
+.rq-field {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+}
+
+    .rq-field .form-select {
+        width: auto;
+    }
+
+/* Room for the arrow; above vendor-sync's .content-area .form-select, which loads after this file. */
+.content-area .rq-page .rq-field .form-select {
+    padding-right: 36px;
+}
+
+.rq-logged {
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ eight tabs of one width */
+
+.rq-tabs {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(144px, 1fr));
+}
+
+.rq-page .rq-tabs .wf-tab {
+    max-width: none;
+    min-width: 0;
+}
+
+    .rq-page .rq-tabs .wf-tab:last-child {
+        border-right: 0;
+    }
+
+.rq-page .rq-tabs .wf-tab-open {
+    flex: 1 1 auto;
+    gap: var(--space-1);
+    justify-content: center;
+    padding: var(--space-2) var(--space-1);
+}
+
+/* Two tabs ask for attention while they hold something. */
+.rq-tab.is-warning .wf-tab-count,
+.rq-tab.is-danger .wf-tab-count {
+    border-radius: var(--radius-pill);
+    font-weight: var(--weight-semibold);
+    padding: 0 var(--space-1);
+}
+
+.rq-page .rq-tab.is-warning .wf-tab-count {
+    background: var(--warning-tint);
+    color: var(--warning);
+}
+
+.rq-page .rq-tab.is-danger .wf-tab-count {
+    background: var(--danger-tint);
+    color: var(--danger);
+}
+
+/* ------------------------------------------------------------------ notes under the chips */
+
+.rq-note {
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+}
+
+    .rq-note .btn {
+        font-size: var(--text-sm);
+        padding: 0;
+    }
+
+/* ------------------------------------------------------------------ rows */
+
+.rq-row-icon {
+    color: var(--muted);
+    display: inline-flex;
+    flex: none;
+    margin-top: 2px;
+}
+
+.rq-row.is-waiting .rq-row-icon {
+    color: var(--accent);
+}
+
+.rq-row.is-done .rq-row-icon {
+    color: var(--success);
+}
+
+.rq-row.is-pending .rq-row-icon {
+    color: var(--warning);
+}
+
+.rq-row.is-reopened .rq-row-icon {
+    color: var(--danger);
+}
+
+/* The room of a tick box, where there is no subtask to move. */
+.rq-no-check {
+    visibility: hidden;
+}
+
+.rq-list-head {
+    font-size: var(--text-sm);
+    padding: var(--space-1) var(--space-3);
+}
+
+    .rq-page .rq-list-head .wf-check {
+        margin-top: 0;
+    }
+
+        .rq-page .rq-list-head .wf-check:indeterminate {
+            background-color: var(--accent);
+            border-color: var(--accent);
+        }
+
+    .rq-list-head .wf-muted {
+        margin-left: auto;
+    }
+
+/* A row that stands for a parent: no subtask exists yet. */
+.rq-row.is-virtual {
+    background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--accent) 3%, transparent) 8px 16px);
+}
+
+    .rq-row.is-virtual:hover {
+        background: var(--hover);
+    }
+
+    .rq-row.is-virtual.is-selected {
+        background: var(--accent-tint);
+    }
+
+.rq-row .wf-row-top {
+    flex-wrap: wrap;
+    row-gap: 2px;
+}
+
+.rq-row-hint {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.rq-due {
+    flex: none;
+    font-size: var(--text-xs);
+    margin-left: auto;
+}
+
+    .rq-due.is-today {
+        color: var(--warning);
+        font-weight: var(--weight-semibold);
+    }
+
+    .rq-due.is-late {
+        color: var(--danger);
+        font-weight: var(--weight-semibold);
+    }
+
+    .rq-due.is-plain {
+        color: var(--muted);
+    }
+
+/* ------------------------------------------------------------------ detail */
+
+.rq-banner {
+    --rq-tone: var(--accent);
+    align-items: flex-start;
+    background: color-mix(in srgb, var(--rq-tone) 10%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--rq-tone) 40%, var(--line));
+    border-radius: var(--radius-panel);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .rq-banner.is-warning {
+        --rq-tone: var(--warning);
+    }
+
+    .rq-banner.is-danger {
+        --rq-tone: var(--danger);
+    }
+
+    .rq-banner > .tbx-icon {
+        color: var(--rq-tone);
+        flex: none;
+        margin-top: 2px;
+    }
+
+    .rq-banner p {
+        margin: 0;
+    }
+
+.rq-banners:empty {
+    display: none;
+}
+
+/* Moving the parent on, inside the "not finished" banner. */
+.rq-push {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin-top: var(--space-2);
+}
+
+    .rq-push .btn {
+        height: auto;
+        text-align: left;
+    }
+
+.rq-siblings-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    justify-content: space-between;
+}
+
+    .rq-siblings-head p {
+        margin: 0;
+    }
+
+.rq-block + .rq-block {
+    border-top: 1px solid var(--line);
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+}
+
+.rq-siblings,
+.rq-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .rq-siblings li {
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+        display: grid;
+        gap: var(--space-1) var(--space-2);
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        padding: var(--space-2) 0;
+    }
+
+        .rq-siblings li.is-current {
+            background: var(--accent-tint);
+        }
+
+.rq-sibling-key {
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+}
+
+    .rq-sibling-key:hover {
+        text-decoration: underline;
+    }
+
+    .rq-sibling-key:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.rq-sibling-title {
+    font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rq-timeline li {
+    border-left: 2px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-left: 7px;
+    padding: 0 0 var(--space-3) var(--space-4);
+    position: relative;
+}
+
+    .rq-timeline li:last-child {
+        padding-bottom: 0;
+    }
+
+.rq-timeline-icon {
+    align-items: center;
+    background: var(--surface);
+    border-radius: 50%;
+    color: var(--muted);
+    display: inline-flex;
+    height: 18px;
+    justify-content: center;
+    left: -10px;
+    position: absolute;
+    top: 0;
+    width: 18px;
+}
+
+    .rq-timeline-icon.is-log {
+        color: var(--accent);
+    }
+
+    .rq-timeline-icon.is-back {
+        color: var(--danger);
+    }
+
+.rq-timeline-what {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+}
+
+.rq-timeline-text {
+    font-size: var(--text-sm);
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+/* ------------------------------------------------------------------ new subtasks */
+
+.rq-new-parent {
+    align-items: center;
+    background: var(--hover);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .rq-new-parent p {
+        flex: 1 1 100%;
+        font-size: var(--text-sm);
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+.rq-new-fields,
+.rq-new-fields .tbx-form-grid {
+    gap: var(--space-2) var(--space-4);
+}
+
+/* The page's text boxes are taller: here the whole form should fit a laptop. */
+.content-area .rq-new-fields #rq-new-titles {
+    min-height: 64px;
+}
+
+.content-area .rq-new-fields #rq-new-description {
+    min-height: 84px;
+}
+
+/* Outside the part that scrolls: seen before the button is pressed. */
+.rq-new-warnings:not(:empty) {
+    border-top: 1px solid var(--line);
+    max-height: 30vh;
+    overflow-y: auto;
+    padding: var(--space-1) var(--space-3) var(--space-2);
+}
+
+    .rq-new-warnings .wf-move-warn {
+        margin-top: var(--space-1);
+    }
+
+.rq-new-estimate {
+    align-items: center;
+    display: flex;
+    gap: var(--space-1);
+}
+
+    .rq-new-estimate .form-control {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+.rq-new-assignee {
+    align-items: center;
+    display: flex;
+    margin: 0;
+    min-height: 38px;
+}
+
+.rq-new-label-row {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    justify-content: space-between;
+}
+
+    .rq-new-label-row .btn {
+        padding: 0;
+    }
+
+.rq-new-rows {
+    list-style: none;
+    margin: 0 0 var(--space-3);
+    padding: 0;
+}
+
+    .rq-new-rows li {
+        border-bottom: 1px solid var(--line);
+        padding: var(--space-2) 0;
+    }
+
+        .rq-new-rows li > p {
+            margin: var(--space-1) 0 0;
+        }
+
+    .rq-new-rows .wf-move-bad .btn {
+        padding: 0;
+        vertical-align: baseline;
+    }
+
+.rq-new-row {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+}
+
+.rq-new-name {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.rq-new-unknown {
+    align-items: center;
+    color: var(--warning);
+    display: inline-flex;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+}
+
+/* ------------------------------------------------------------------ logging time */
+
+.rq-log-button {
+    margin-left: auto;
+}
+
+.rq-log-common {
+    align-items: start;
+    display: grid;
+    gap: var(--space-2) var(--space-4);
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+}
+
+/* On the line of the boxes beside it, below their labels. */
+.rq-log-overtime {
+    margin-top: 30px;
+}
+
+/* Its hint is a sentence. */
+.rq-log-resolution {
+    grid-column: span 2;
+}
+
+.rq-log-day {
+    align-items: center;
+    background: var(--hover);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-3);
+    margin: var(--space-2) 0;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .rq-log-day progress {
+        accent-color: var(--accent);
+        flex: 1 1 120px;
+        height: 8px;
+        max-width: 240px;
+    }
+
+.rq-log-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .rq-log-rows > li {
+        border-top: 1px solid var(--line);
+        padding: var(--space-3) 0;
+    }
+
+        .rq-log-rows > li:first-child {
+            border-top: 0;
+        }
+
+.rq-log-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+}
+
+.rq-log-name {
+    flex: 1 1 240px;
+    font-weight: var(--weight-medium);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.rq-log-path {
+    margin: var(--space-1) 0 0;
+}
+
+.rq-log-inputs {
+    align-items: start;
+    display: grid;
+    gap: var(--space-2) var(--space-4);
+    grid-template-columns: 200px 120px minmax(0, 1fr);
+    margin-top: var(--space-2);
+}
+
+.rq-log-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+/* The page's text boxes are taller: here several rows should fit a laptop. */
+.content-area .rq-log-comment textarea.form-control:not(.k-input-inner):not(.k-input) {
+    min-height: 64px;
+}
+
+/* Its label stays on the line of the ones beside it. */
+.rq-log-comment .rq-new-label-row .btn {
+    line-height: inherit;
+    padding-block: 0;
+}
+
+/* ------------------------------------------------------------------ narrow windows */
+
+@media (max-width: 899.98px) {
+    /* A picked row scrolls its detail to the top, below the page header. */
+    .rq-page .wf-detail-panel {
+        scroll-margin-top: calc(var(--header-height, 48px) + var(--space-2));
+        /* Tall enough to reach the top before its content has loaded, and to stay there. */
+        min-height: calc(100dvh - var(--header-height, 48px) - var(--space-4));
+        overflow-anchor: none;
+    }
+
+    .rq-page .rq-search {
+        flex: 1 1 100%;
+    }
+
+    /* Shift + click needs a keyboard. */
+    .rq-list-head .wf-muted {
+        display: none;
+    }
+
+    .rq-field {
+        flex: 1 1 40%;
+    }
+
+        .rq-field .form-select {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+    .rq-log-common {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .rq-log-resolution {
+        grid-column: auto;
+    }
+
+    .rq-log-overtime {
+        margin-top: 0;
+    }
+
+    .rq-log-inputs {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .rq-log-comment {
+        grid-column: 1 / -1;
+    }
+
+    .rq-siblings li {
+        grid-template-columns: auto auto 1fr;
+    }
+
+    .rq-sibling-title {
+        grid-column: 1 / -1;
+        white-space: normal;
+    }
+}

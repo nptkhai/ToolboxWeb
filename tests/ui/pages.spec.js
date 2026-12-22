@@ -60,6 +60,7 @@ const JIRA_PAGES = [
   { name: 'jira-worklist-board', path: '/tasks.html', click: '#jira-tab-board' },
   { name: 'jira-worklist-auto', path: '/tasks.html', click: '#jira-tab-auto' },
   { name: 'jira-catalogs', path: '/catalogs.html' },
+  { name: 'jira-requests', path: '/requests.html' },
   { name: 'jira-workflow', path: '/workflow.html' }
 ];
 

@@ -20,7 +20,7 @@ namespace ToolboxWeb.Web.Infrastructure.Jira;
 /// issue with more worklogs than the answer holds is read again, a few issues at a time. Times
 /// arrive in UTC and are turned into the app time zone (App:TimeZone).
 /// </remarks>
-public sealed class JiraClient : IJiraClient
+public sealed partial class JiraClient : IJiraClient
 {
     /// <summary>The most issues one search reads; the Search tab says so when there are more.</summary>
     public const int MaxIssues = 5000;
@@ -645,14 +645,15 @@ public sealed class JiraClient : IJiraClient
 
     private const string WorkFields = "summary,status,issuetype,priority,assignee,reporter,duedate,timetracking,updated,project,parent";
 
-    public async Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, CancellationToken cancellationToken = default)
+    public async Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default)
     {
+        var fields = extraFields is { Count: > 0 } ? WorkFields + "," + string.Join(',', extraFields) : WorkFields;
         var issues = new List<JiraWorkIssue>();
         var warnings = new List<string>();
         var total = 0;
         while (issues.Count < maxIssues)
         {
-            using var doc = JsonDocument.Parse(await PostSearchAsync(jql, issues.Count, Math.Min(PageSize, maxIssues - issues.Count), true, cancellationToken));
+            using var doc = JsonDocument.Parse(await PostSearchAsync(jql, issues.Count, Math.Min(PageSize, maxIssues - issues.Count), fields, cancellationToken));
             var root = doc.RootElement;
             total = root.TryGetProperty("total", out var totalValue) && totalValue.TryGetInt32(out var t) ? t : total;
             ReadWarnings(root, warnings);
@@ -673,7 +674,7 @@ public sealed class JiraClient : IJiraClient
 
     public async Task<int> CountIssuesAsync(string jql, CancellationToken cancellationToken = default)
     {
-        using var doc = JsonDocument.Parse(await PostSearchAsync(jql, 0, 0, false, cancellationToken));
+        using var doc = JsonDocument.Parse(await PostSearchAsync(jql, 0, 0, "status", cancellationToken));
         return doc.RootElement.TryGetProperty("total", out var total) && total.TryGetInt32(out var n) ? n : 0;
     }
 
@@ -721,6 +722,84 @@ public sealed class JiraClient : IJiraClient
             Comments = comments,
             CommentTotal = commentTotal
         };
+    }
+
+    // GET /rest/api/2/search?expand=changelog: the whole history of every issue found, about
+    // 10 KB each, so the callers ask for the issues that need it only.
+    public async Task<Dictionary<string, List<JiraStatusMove>>> GetStatusHistoryAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default)
+    {
+        using var doc = JsonDocument.Parse(await GetStringAsync(
+            "/rest/api/2/search?fields=status&expand=changelog&validateQuery=false&maxResults=" + issueKeys.Count.ToString(CultureInfo.InvariantCulture)
+                + "&jql=" + Uri.EscapeDataString("key in (" + string.Join(", ", issueKeys) + ")"),
+            cancellationToken));
+        var result = new Dictionary<string, List<JiraStatusMove>>();
+        if (doc.RootElement.TryGetProperty("issues", out var issues) && issues.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in issues.EnumerateArray())
+            {
+                result[ReadString(item, "key") ?? string.Empty] = ReadStatusMoves(item);
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<JiraIssueTimeline> GetTimelineAsync(string issueKey, CancellationToken cancellationToken = default)
+    {
+        var path = "/rest/api/2/issue/" + Uri.EscapeDataString(issueKey);
+        var issueTask = GetStringAsync(path + "?fields=created&expand=changelog", cancellationToken);
+        var logsTask = GetStringAsync(path + "/worklog", cancellationToken);
+        await Task.WhenAll(issueTask, logsTask);
+        using var issue = JsonDocument.Parse(issueTask.Result);
+        using var logs = JsonDocument.Parse(logsTask.Result);
+        return new JiraIssueTimeline
+        {
+            Created = issue.RootElement.TryGetProperty("fields", out var fields) ? ParseJiraDate(ReadString(fields, "created")) : null,
+            Moves = ReadStatusMoves(issue.RootElement),
+            Logs = logs.RootElement.TryGetProperty("worklogs", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray()
+                    .Select(x => new JiraTimelineLog
+                    {
+                        At = ParseJiraDate(ReadString(x, "started")) ?? DateTime.MinValue,
+                        By = x.TryGetProperty("author", out var author) ? ReadString(author, "displayName") ?? ReadString(author, "name") ?? string.Empty : string.Empty,
+                        Seconds = ReadLong(x, "timeSpentSeconds") ?? 0,
+                        Comment = ReadString(x, "comment") ?? string.Empty
+                    })
+                    .OrderBy(x => x.At)
+                    .ToList()
+                : []
+        };
+    }
+
+    // changelog.histories[].items[] with field "status": from/to are ids, fromString/toString names.
+    private static List<JiraStatusMove> ReadStatusMoves(JsonElement issue)
+    {
+        var moves = new List<JiraStatusMove>();
+        if (!issue.TryGetProperty("changelog", out var changelog) || !changelog.TryGetProperty("histories", out var histories))
+        {
+            return moves;
+        }
+
+        foreach (var history in histories.EnumerateArray())
+        {
+            if (ParseJiraDate(ReadString(history, "created")) is not { } at || !history.TryGetProperty("items", out var items))
+            {
+                continue;
+            }
+
+            var by = history.TryGetProperty("author", out var author) ? ReadString(author, "displayName") ?? ReadString(author, "name") : null;
+            moves.AddRange(items.EnumerateArray()
+                .Where(x => ReadString(x, "field") == "status")
+                .Select(x => new JiraStatusMove(
+                    at,
+                    ReadString(x, "from") ?? string.Empty,
+                    ReadString(x, "fromString") ?? string.Empty,
+                    ReadString(x, "to") ?? string.Empty,
+                    ReadString(x, "toString") ?? string.Empty,
+                    by ?? string.Empty)));
+        }
+
+        return moves.OrderBy(x => x.At).ToList();
     }
 
     public async Task<List<JiraTransitionOption>> GetTransitionsAsync(string issueKey, CancellationToken cancellationToken = default)
@@ -800,9 +879,8 @@ public sealed class JiraClient : IJiraClient
     // management screen sends it, while the address stays short enough.
     private const int MaxGetSearchLength = 6000;
 
-    private async Task<string> PostSearchAsync(string jql, int startAt, int maxResults, bool withFields, CancellationToken cancellationToken)
+    private async Task<string> PostSearchAsync(string jql, int startAt, int maxResults, string fields, CancellationToken cancellationToken)
     {
-        var fields = withFields ? WorkFields : "status";
         var body = JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["jql"] = jql,
@@ -866,12 +944,17 @@ public sealed class JiraClient : IJiraClient
             Priority = ReadString(Obj("priority"), "name") ?? string.Empty,
             Assignee = ReadString(assignee, "displayName") ?? string.Empty,
             AssigneeName = ReadString(assignee, "name") ?? string.Empty,
+            CreatorName = ReadString(Obj("creator"), "name") ?? string.Empty,
             Reporter = ReadString(Obj("reporter"), "displayName") ?? string.Empty,
             DueDate = ReadString(fields, "duedate"),
             EstimateSeconds = ReadLong(Obj("timetracking"), "originalEstimateSeconds"),
             Updated = ParseJiraDate(ReadString(fields, "updated")),
             Parent = ReadString(parent, "key") ?? string.Empty,
-            ParentSummary = parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty("fields", out var pf) ? ReadString(pf, "summary") ?? string.Empty : string.Empty
+            ParentSummary = parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty("fields", out var pf) ? ReadString(pf, "summary") ?? string.Empty : string.Empty,
+            Created = ParseJiraDate(ReadString(fields, "created")),
+            SubtaskCount = fields.ValueKind == JsonValueKind.Object && fields.TryGetProperty("subtasks", out var subtasks) && subtasks.ValueKind == JsonValueKind.Array
+                ? subtasks.GetArrayLength()
+                : null
         };
     }
 

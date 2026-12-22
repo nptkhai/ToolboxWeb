@@ -27,6 +27,9 @@ public sealed class JiraWorkIssue
     public string Priority { get; set; } = string.Empty;
     public string Assignee { get; set; } = string.Empty;
     public string AssigneeName { get; set; } = string.Empty;
+
+    /// <summary>Who created it; only when one issue is read by its key.</summary>
+    public string CreatorName { get; set; } = string.Empty;
     public string Reporter { get; set; } = string.Empty;
 
     /// <summary>yyyy-MM-dd, or null.</summary>
@@ -45,6 +48,12 @@ public sealed class JiraWorkIssue
 
     public string Parent { get; set; } = string.Empty;
     public string ParentSummary { get; set; } = string.Empty;
+
+    /// <summary>When it was created, in the app time zone; only when the search asked for "created".</summary>
+    public DateTime? Created { get; set; }
+
+    /// <summary>How many subtasks it has; only when the search asked for "subtasks".</summary>
+    public int? SubtaskCount { get; set; }
 }
 
 /// <summary>One page of issues for a tab; Truncated when Jira has more than were read.</summary>

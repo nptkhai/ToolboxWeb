@@ -8,7 +8,7 @@ using ToolboxWeb.Web.ViewModels.Jira;
 namespace ToolboxWeb.Web.Services;
 
 /// <summary>
-/// Status changes from the Workflow screen. Every step is matched, at the moment it is taken,
+/// Status changes from the Workflow and Requests screens. Every step is matched, at the moment it is taken,
 /// against the steps Jira offers for the issue (by target status, and by name when given), so the
 /// page cannot ask for a step Jira would not allow; a multi-step change stops at the first step
 /// that fails. Issues are moved one after the other; each moved issue writes one activity entry.
@@ -189,7 +189,7 @@ public sealed partial class JiraTransitionService : IJiraTransitionService
     {
         var list = keys.ToList();
         var jql = "key in (" + string.Join(", ", list) + ")";
-        var found = await _work.SearchAsync(session, jql, ct);
+        var found = await _work.SearchAsync(session, jql, cancellationToken: ct);
         return found.Issues.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
     }
 

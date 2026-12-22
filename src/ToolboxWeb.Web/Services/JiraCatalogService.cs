@@ -113,10 +113,9 @@ public sealed class JiraCatalogService : IJiraCatalogService
     {
         var key = NormalizeBaseUrl(session.BaseUrl);
         var kinds = JiraCatalogKinds.All.Where(k => request.Kinds.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList();
-        List<JiraCatalog> stored = _mode.IsWeb ? [] : await Rows(key).ToListAsync(cancellationToken);
         var settings = _mode.IsWeb
             ? new JiraCatalogSettings { WaitingStatuses = ReadWaitingCookie(), VersionProjects = Clean(request.VersionProjects) }
-            : ReadSettings(stored);
+            : ReadSettings(await Rows(key).Where(x => x.Kind == JiraCatalogKinds.Settings).AsNoTracking().ToListAsync(cancellationToken));
 
         var now = DateTime.UtcNow;
         var read = new Dictionary<string, JiraCatalogEntryState>(StringComparer.Ordinal);
@@ -158,21 +157,15 @@ public sealed class JiraCatalogService : IJiraCatalogService
             return new JiraCatalogState { BaseUrl = key, StoredInBrowser = true, Catalogs = read, Settings = settings };
         }
 
-        foreach (var (kind, entry) in read.Where(x => x.Value.Error is null))
+        await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken))
         {
-            var row = stored.FirstOrDefault(x => x.Kind == kind);
-            if (row is null)
+            foreach (var (kind, entry) in read.Where(x => x.Value.Error is null))
             {
-                row = new JiraCatalog { UserId = _currentUser.UserId, BaseUrl = key, Kind = kind };
-                _db.JiraCatalogs.Add(row);
+                await SaveRowAsync(key, kind, entry.Data?.ToJsonString(Json) ?? "[]", entry.Count, now, cancellationToken);
             }
 
-            row.Data = entry.Data?.ToJsonString(Json) ?? "[]";
-            row.ItemCount = entry.Count;
-            row.SyncedAt = now;
+            await transaction.CommitAsync(cancellationToken);
         }
-
-        await _db.SaveChangesAsync(cancellationToken);
 
         var synced = read.Where(x => x.Value.Error is null).Select(x => _localizer[$"JiraCatalog.Kind.{x.Key}"].Value).ToList();
         if (synced.Count > 0 && !request.First)
@@ -206,17 +199,7 @@ public sealed class JiraCatalogService : IJiraCatalogService
         }
 
         var key = NormalizeBaseUrl(baseUrl);
-        var row = await Rows(key).FirstOrDefaultAsync(x => x.Kind == JiraCatalogKinds.Settings, cancellationToken);
-        if (row is null)
-        {
-            row = new JiraCatalog { UserId = _currentUser.UserId, BaseUrl = key, Kind = JiraCatalogKinds.Settings };
-            _db.JiraCatalogs.Add(row);
-        }
-
-        row.Data = JsonSerializer.Serialize(clean, Json);
-        row.ItemCount = clean.WaitingStatuses.Count;
-        row.SyncedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(cancellationToken);
+        await SaveRowAsync(key, JiraCatalogKinds.Settings, JsonSerializer.Serialize(clean, Json), clean.WaitingStatuses.Count, DateTime.UtcNow, cancellationToken);
         return clean;
     }
 
@@ -342,6 +325,16 @@ public sealed class JiraCatalogService : IJiraCatalogService
         var userId = _currentUser.UserId;
         return _db.JiraCatalogs.Where(x => x.UserId == userId && x.BaseUrl == baseUrl);
     }
+
+    // One statement that adds the row or replaces it: two pages of the same user can save the same
+    // catalog at once, so reading first and then adding fails on the unique index. The last one wins.
+    private Task<int> SaveRowAsync(string baseUrl, string kind, string data, int count, DateTime syncedAt, CancellationToken ct) =>
+        _db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "JiraCatalogs" ("UserId", "BaseUrl", "Kind", "Data", "ItemCount", "SyncedAt")
+            VALUES ({_currentUser.UserId}, {baseUrl}, {kind}, {data}, {count}, {syncedAt})
+            ON CONFLICT ("UserId", "BaseUrl", "Kind") DO UPDATE SET
+                "Data" = excluded."Data", "ItemCount" = excluded."ItemCount", "SyncedAt" = excluded."SyncedAt"
+            """, ct);
 
     private static async Task<(JsonNode Data, int Count)> ReadAsync(IJiraClient client, string kind, IReadOnlyList<string> versionProjects, CancellationToken ct)
     {

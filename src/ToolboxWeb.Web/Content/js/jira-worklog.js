@@ -1,0 +1,584 @@
+// The "log time" dialog of the Requests screen (window.ToolboxJiraWorklog, markup in
+// Views/JiraRequests/_LogDialog.cshtml).
+//
+// const dialog = window.ToolboxJiraWorklog.create({
+//   config,               // the page's config: logFormUrl, logDayUrl, logUrl, limits, text
+//   mover,                // jira-move.js: moves a subtask once its time is logged
+//   choicesFor(issues),   // where they can go together (rules.moveChoices), null while it is being read
+//   onMoveOnly(choice),   // the person wants to change the status without logging
+//   onLogged(keys)        // time was logged on these issues
+// });
+// dialog.open({ issues, today, choice })   // choice: the status picked before the dialog opened
+//
+// Per subtask: the log first, and its status only when the log is in Jira, since a finished
+// subtask often cannot be opened again. One that fails does not stop the others. A log without an
+// answer is "unknown": the only way on is to look in Jira first (checkOnly), so a lost connection
+// never logs twice (Services/JiraWorklogService.cs looks again before each log too).
+(function (window, document) {
+    'use strict';
+
+    function create({ config, mover, choicesFor, onMoveOnly, onLogged }) {
+        const J = window.ToolboxJira;
+        const rules = window.ToolboxJiraRequestRules;
+        const $ = window.jQuery;
+        const text = config.text;
+        const esc = J.escapeHtml;
+        const fmt = J.template;
+        const icon = (name, size) => (window.Toolbox?.icon ? window.Toolbox.icon(name, size || 14) : '');
+        const number = (value) => (window.Toolbox?.format ? window.Toolbox.format.number(value, 0) : String(value));
+        const hours = (seconds) => J.displayHours(Math.round(seconds / 36) / 100);
+        const notify = (message, tone) => window.Toolbox?.notify?.(message, tone);
+        const pill = (name, category) => `<span class="tbx-pill ${mover.toneOf(category)}">${esc(name)}</span>`;
+
+        const modal = document.getElementById('rq-log-modal');
+        const find = (name) => modal.querySelector(`[data-rq-log-${name}]`);
+        const field = (name) => document.getElementById('rq-log-' + name);
+        const els = {
+            form: find('form'), state: find('state'), fields: find('fields'), day: find('day'), rows: find('rows'), warnings: find('warnings'),
+            overtimeBox: find('overtime'), resolutionBox: find('resolution'), moveOnly: find('move-only'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
+        };
+        const inputs = { date: field('date'), target: field('target'), remaining: field('remaining'), overtime: field('overtime'), resolution: field('resolution') };
+
+        // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
+        const host = document.createElement('div');
+        host.className = 'content-area tbx-modal-host';
+        host.appendChild(modal);
+        document.body.appendChild(host);
+
+        // { issues, today, choice, form, day, target, resolution, checks, phase: 'loading'|'error'|'edit'|'running'|'done', error, rows }
+        // rows: [{ issue, time, spent, start, own, comment, tried, log, move, sent, route, message, warning, moveError }]
+        //   spent, start, comment: as typed; own: the start was typed, not placed
+        //   log: none | wait | running | created | failed | missing | unknown;  move: none | wait | running | ok | failed
+        let now = null;
+        const drafts = new Map();   // issue keys → what was typed in a dialog that was closed
+
+        const logged = (row) => row.log === 'created';
+        // Nothing left to do for it; a row nobody asked anything of is settled once the button was pressed.
+        const settled = (row) => row.tried && (logged(row) || row.log === 'none') && (row.move === 'ok' || row.move === 'none');
+
+        // -------------------------------------------------------------- the date
+
+        let picker = null;
+
+        function setDate(iso) {
+            if (!picker && $?.fn?.kendoDatePicker) {
+                const locale = window.Toolbox?.format?.locale;
+                if (locale && window.kendo.cultures?.[locale]) window.kendo.culture(locale);
+                picker = $(inputs.date).kendoDatePicker({ format: window.Toolbox?.format?.datePattern || 'dd/MM/yyyy', change: dateChanged }).data('kendoDatePicker');
+            } else if (!picker) {
+                inputs.date.type = 'date';
+                inputs.date.addEventListener('change', dateChanged);
+            }
+            if (picker) picker.value(J.dates.parseIsoDate(iso));
+            else inputs.date.value = iso;
+        }
+
+        /** yyyy-MM-dd, or null when what is typed is not a date. */
+        const pickedDate = () => (inputs.date.value.trim() && (picker ? J.dates.formatIsoDate(picker.value()) : inputs.date.value)) || null;
+
+        function dateChanged() {
+            setError(inputs.date, field('date-error'), '');
+            readDay();
+        }
+
+        /** The minute of the day it is now, in the app time zone. */
+        function minuteNow() {
+            const zone = document.documentElement.dataset.timeZone;
+            const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone || undefined }).format(new Date());
+            return rules.minuteOf(parts);
+        }
+
+        // -------------------------------------------------------------- open and read
+
+        const draftId = (issues) => issues.map((x) => x.key).sort().join(' ');
+
+        async function open({ issues, today, choice }) {
+            const current = now = { issues, today, choice: choice || null, form: null, day: null, target: '', resolution: '', checks: { id: '', found: new Map() }, phase: 'loading', error: '', rows: [] };
+            render();
+            window.bootstrap?.Modal.getOrCreateInstance(modal).show();
+            await read(current);
+        }
+
+        async function read(current) {
+            current.phase = 'loading';
+            render();
+            try {
+                current.form = await J.request(config.logFormUrl + '?keys=' + encodeURIComponent(current.issues.map((x) => x.key).join(',')), null, config);
+                current.phase = 'edit';
+            } catch (error) {
+                current.phase = 'error';
+                current.error = (error?.answered && error.message) || text['Log.FormFailed'];
+            }
+            if (now !== current) return;
+            if (current.phase === 'edit') fill();
+            render();
+            focus();
+            if (current.phase === 'edit') {
+                readDay();
+                checkSteps();
+            }
+        }
+
+        function fill() {
+            const draft = drafts.get(draftId(now.issues));
+            now.rows = now.issues.map((issue) => Object.assign({
+                issue, time: now.form.issues.find((x) => x.key.toUpperCase() === issue.key.toUpperCase()) || now.form.issues[0],
+                spent: '', start: '', own: false, comment: '', tried: false, log: 'none', move: 'none', sent: null, route: null, message: '', warning: '', moveError: ''
+            }, draft?.rows[issue.key]));
+            setDate(draft?.date || now.today);
+            inputs.remaining.value = draft?.remaining || 'auto';
+            inputs.overtime.checked = Boolean(draft?.overtime);
+            [[inputs.date, 'date'], [inputs.resolution, 'resolution']].forEach(([input, name]) => setError(input, field(name + '-error'), ''));
+            els.overtimeBox.hidden = !now.form.overtime;
+            now.target = now.choice?.name || draft?.target || '';
+            now.initial = JSON.stringify(typed());
+        }
+
+        const typed = () => ({
+            date: pickedDate(), remaining: inputs.remaining.value, overtime: inputs.overtime.checked, target: now.target,
+            rows: Object.fromEntries(now.rows.map((x) => [x.issue.key, { spent: x.spent, start: x.own ? x.start : '', own: x.own, comment: x.comment }]))
+        });
+
+        /** What is logged on the picked day already: the progress line, and where new logs can start. */
+        async function readDay() {
+            const current = now;
+            const date = pickedDate();
+            if (!date || current.day?.date === date) {
+                update();
+                return;
+            }
+            current.day = { date, status: 'loading', logs: [], workingDay: true };
+            update();
+            let day;
+            try {
+                day = Object.assign({ status: 'ready' }, await J.request(config.logDayUrl + '?date=' + date, null, config));
+            } catch (error) {
+                day = { date, status: 'error', logs: [], workingDay: true };
+            }
+            if (now !== current || current.day.date !== date) return;
+            current.day = day;
+            update();
+        }
+
+        // -------------------------------------------------------------- where they go afterwards
+
+        const choices = () => choicesFor(now.rows.filter((row) => row.move !== 'ok').map((row) => row.issue));
+
+        /** The route of each row to the picked status; rows without one stay where they are. */
+        function routes() {
+            if (!now.target) return new Map();
+            const choice = (choices() || []).find((x) => x.name === now.target);
+            return new Map((choice?.rows || []).map(({ issue, route }) => [issue.key, route]));
+        }
+
+        const moving = () => {
+            const steps = routes();
+            return unsettled().filter((row) => steps.has(row.issue.key)).map((row) => ({ issue: row.issue, route: steps.get(row.issue.key) }));
+        };
+
+        /** Asks Jira about the picked change before anything is logged: a missing resolution must not show up after the log. */
+        async function checkSteps() {
+            const current = now;
+            const rows = moving();
+            const id = JSON.stringify(rows.map(({ issue, route }) => [issue.key, issue.statusId, route.steps]));
+            if (current.checks.id === id) return;
+            const checks = current.checks = { id, found: rows.length ? null : new Map() };
+            update();
+            if (!rows.length) return;
+            checks.found = await mover.check(rows);
+            if (now === current && current.checks === checks) update();
+        }
+
+        function drawResolution() {
+            const asked = mover.resolutionOf(moving(), now.checks.found);
+            const catalog = window.ToolboxJiraCatalog;
+            els.resolutionBox.hidden = !asked.show;
+            inputs.resolution.innerHTML = `<option value="">${esc(text[asked.required ? 'Move.ResolutionNeeded' : 'Move.ResolutionOptional'])}</option>`
+                + (asked.show ? catalog.items(catalog.state, 'resolutions') : []).map((x) => `<option value="${esc(x.id)}"${String(x.id) === now.resolution ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+            return asked;
+        }
+
+        function drawTargets() {
+            const list = choices();
+            const known = list || [];
+            // A status picked before the dialog opened stays picked while the steps are being read.
+            if (list && now.target && !list.some((x) => x.name === now.target)) now.target = '';
+            const names = known.map((x) => x.name).concat(now.target && !known.length ? [now.target] : []);
+            inputs.target.innerHTML = `<option value="">${esc(text['Log.Target.none'])}</option>`
+                + names.map((name) => `<option${name === now.target ? ' selected' : ''}>${esc(name)}</option>`).join('');
+        }
+
+        // -------------------------------------------------------------- the rows while they are filled in
+
+        const unsettled = () => now.rows.filter((row) => !settled(row));
+
+        function rowForm(row) {
+            const { issue, time } = row;
+            const id = 'rq-log-' + issue.key;
+            const facts = time.estimateSeconds
+                ? fmt(text['Log.Facts'], hours(time.spentSeconds), hours(time.estimateSeconds), hours(time.remainingSeconds))
+                : fmt(text['Log.FactsNoEstimate'], hours(time.spentSeconds));
+            const head = `<div class="rq-log-head"><span class="wf-key">${esc(issue.key)}</span>${pill(issue.status, issue.statusCategory)}`
+                + `<span class="rq-log-name" title="${esc(issue.summary)}">${esc(issue.summary)}</span><span class="wf-muted">${esc(facts)}</span></div>`
+                + '<p class="wf-muted rq-log-path" data-rq-log-path hidden></p>';
+            if (logged(row)) return `<li data-rq-log-key="${esc(issue.key)}">${head}<p class="wf-move-ok">${icon('check')}${esc(fmt(text['Log.Row.created'], hours(row.sent.seconds)))}</p></li>`;
+            return `<li data-rq-log-key="${esc(issue.key)}">${head}<div class="rq-log-inputs">`
+                + `<div class="tbx-field"><label class="tbx-field-label" for="${esc(id)}-spent">${esc(text['Log.Spent'])}</label>`
+                + `<input class="form-control" id="${esc(id)}-spent" data-rq-log-input="spent" autocomplete="off" maxlength="20" placeholder="${esc(text['Log.SpentExample'])}" value="${esc(row.spent)}" aria-describedby="${esc(id)}-spent-error">`
+                + '<div class="rq-log-chips"><button type="button" class="tbx-chip" data-rq-log-fill="left" hidden></button><button type="button" class="tbx-chip" data-rq-log-fill="day" hidden></button></div>'
+                + `<span class="tbx-field-error" id="${esc(id)}-spent-error" data-rq-log-error="spent"></span></div>`
+                + `<div class="tbx-field"><label class="tbx-field-label" for="${esc(id)}-start">${esc(text['Log.Start'])}</label>`
+                + `<input class="form-control" id="${esc(id)}-start" data-rq-log-input="start" autocomplete="off" maxlength="5" inputmode="numeric" placeholder="08:00" value="${esc(row.start)}" aria-describedby="${esc(id)}-start-error">`
+                + `<span class="tbx-field-error" id="${esc(id)}-start-error" data-rq-log-error="start"></span></div>`
+                + `<div class="tbx-field rq-log-comment"><div class="rq-new-label-row"><label class="tbx-field-label" for="${esc(id)}-comment">${esc(text['Log.Comment'])}</label>`
+                + `<button type="button" class="btn btn-link btn-sm" data-rq-log-title>${icon('copy')}${esc(text['Log.UseTitle'])}</button></div>`
+                + `<textarea class="form-control" id="${esc(id)}-comment" data-rq-log-input="comment" rows="2" maxlength="${config.maxLogComment}">${esc(row.comment)}</textarea></div>`
+                + '</div></li>';
+        }
+
+        const boxOf = (row) => els.rows.querySelector(`[data-rq-log-key="${CSS.escape(row.issue.key)}"]`);
+        const inputOf = (row, name) => boxOf(row)?.querySelector(`[data-rq-log-input="${name}"]`);
+        const seconds = (row) => rules.secondsOf(row.spent, now.form.hoursPerDay) || 0;
+
+        function setError(input, box, message) {
+            if (box) box.textContent = message || '';
+            if (message) input?.setAttribute('aria-invalid', 'true');
+            else input?.removeAttribute('aria-invalid');
+        }
+
+        const setRowError = (row, name, message) => setError(inputOf(row, name), boxOf(row)?.querySelector(`[data-rq-log-error="${name}"]`), message);
+
+        /** The rows to log, with their starts: the typed ones, and the free time of the day for the others. */
+        function plan() {
+            const rows = unsettled().filter((row) => !logged(row));
+            const wanted = rows.map((row) => ({ seconds: seconds(row), start: row.own ? rules.minuteOf(row.start) : null }));
+            // A start that cannot be read is an error to show, never one to replace.
+            const wrong = rows.map((row, i) => row.own && wanted[i].start === null);
+            const starts = rules.placeLogs(wanted.map((x, i) => (wrong[i] ? { seconds: 0, start: null } : x)), now.day?.logs, inputs.overtime.checked);
+            return rows.map((row, i) => ({ row, seconds: wanted[i].seconds, start: starts[i] }));
+        }
+
+        /** Everything that follows from what is typed, without drawing the inputs again. */
+        function update() {
+            if (now?.phase !== 'edit') return;
+            const items = plan();
+            const { day, form } = now;
+            const before = (day?.logs || []).reduce((sum, x) => sum + x.seconds, 0);
+            const added = items.reduce((sum, x) => sum + x.seconds, 0);
+            const target = day?.workingDay ? form.hoursPerDay * 3600 : 0;
+            const steps = routes();
+
+            items.forEach(({ row, seconds: own, start }) => {
+                const input = inputOf(row, 'start');
+                if (input && !row.own) input.value = row.start = start === null ? '' : rules.clockOf(start);
+                const chip = (name, value) => {
+                    const button = boxOf(row).querySelector(`[data-rq-log-fill="${name}"]`);
+                    button.hidden = !(value >= 60) || value === own;
+                    button.dataset.value = rules.writtenTime(value);
+                    button.textContent = fmt(text['Log.Fill.' + name], button.dataset.value);
+                };
+                chip('left', row.time.remainingSeconds <= 86400 ? row.time.remainingSeconds : 0);
+                // What is missing in the day once the other rows are counted.
+                chip('day', day?.status === 'ready' && !inputs.overtime.checked ? target - before - (added - own) : 0);
+            });
+            unsettled().forEach((row) => {
+                const path = boxOf(row).querySelector('[data-rq-log-path]');
+                const route = steps.get(row.issue.key);
+                path.hidden = !now.target;
+                path.textContent = !now.target ? '' : route ? fmt(text['Log.Path'], [row.issue.status].concat(route.steps.map((s) => s.status)).join(' → '))
+                    : choices() === null ? text['Move.LoadingSteps'] : text['Log.NoPath'];
+            });
+
+            const label = J.displayDate(day?.date || now.today);
+            const line = day?.status === 'loading' ? text['Log.DayReading']
+                : day?.status === 'error' ? text['Log.DayFailed']
+                    : target ? fmt(text['Log.Day'], label, hours(before), hours(target), hours(before + added)) : fmt(text['Log.DayOff'], label, hours(before), hours(before + added));
+            els.day.innerHTML = `<span>${esc(line)}</span>` + (target && day?.status === 'ready' ? `<progress max="${target}" value="${Math.min(target, before + added)}" aria-hidden="true"></progress>` : '');
+
+            drawResolution();
+            warn(items, before + added, target, steps);
+            els.moveOnly.hidden = !now.target || now.rows.some(logged);
+            els.ok.textContent = now.target ? fmt(text['Log.SubmitMove'], now.target) : text['Log.Submit'];
+            els.ok.disabled = day?.status === 'loading' || !now.checks.found;
+        }
+
+        /** What a person should know before pressing the button; none of it stops them. */
+        function warn(items, total, target, steps) {
+            const { day, form, today } = now;
+            const overtime = inputs.overtime.checked;
+            const filled = items.filter((x) => x.seconds);
+            const keys = (list) => list.map((x) => x.row.issue.key).join(', ');
+            const notes = [];
+            if (filled.length && !overtime && target && total > target) notes.push(fmt(text['Log.WarnOver'], hours(total), hours(target)) + (form.overtime ? ' ' + text['Log.WarnOverHint'] : ''));
+            if (filled.length && !overtime && day?.workingDay === false) notes.push(text['Log.WarnDayOff'] + (form.overtime ? ' ' + text['Log.WarnOverHint'] : ''));
+            const both = rules.overlapping(items, day?.logs, overtime).map((i) => items[i]);
+            if (both.length) notes.push(fmt(text['Log.WarnOverlap'], keys(both)));
+            const later = day?.date === today ? filled.filter((x) => x.start !== null && x.start > minuteNow()) : [];
+            if (later.length) notes.push(fmt(text['Log.WarnLater'], keys(later)));
+            const past = filled.filter(({ row, seconds: own }) => row.time.estimateSeconds && row.time.spentSeconds + own > row.time.estimateSeconds);
+            if (past.length) notes.push(fmt(text['Log.WarnEstimate'], keys(past)));
+            const days = day ? Math.round((J.dates.parseIsoDate(today) - J.dates.parseIsoDate(day.date)) / 86400000) : 0;
+            if (form.daysBack !== null && days > form.daysBack) notes.push(fmt(text['Log.WarnBack'], number(form.daysBack)));
+            const bare = items.filter((x) => !x.seconds);
+            const idle = bare.filter((x) => steps.has(x.row.issue.key));
+            if (filled.length && idle.length) notes.push(fmt(text['Log.WarnNoTime'], keys(idle)));
+            (now.checks.found || new Map()).forEach((check) => { if (!check.ok) notes.push(check.key + ': ' + check.message); });
+            (now.choice?.skipped || []).forEach(({ issue, reason }) => notes.push(fmt(text['Log.Skipped'], issue.key, text['Skip.' + reason])));
+            els.warnings.innerHTML = notes.map((note) => `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(note)}</span></p>`).join('');
+        }
+
+        // -------------------------------------------------------------- checking and writing
+
+        /** Marks what is wrong, or fixes what each row sends and returns true. */
+        function prepare() {
+            const items = plan();
+            const steps = routes();
+            const date = pickedDate();
+            setError(inputs.date, field('date-error'), !date ? text['Create.DueWrong'] : date > now.today ? text['Log.DateLater'] : '');
+            items.forEach(({ row, seconds: own, start }) => {
+                setRowError(row, 'spent', rules.secondsOf(row.spent, now.form.hoursPerDay) === null ? text['Log.SpentWrong'] : '');
+                setRowError(row, 'start', own && start === null ? text[row.own ? 'Log.StartWrong' : 'Log.DayFull'] : '');
+            });
+            // Only a change of status has its own button; a row whose log is there already may still have to move.
+            if (!items.some((x) => x.seconds) && !now.rows.some(logged) && !modal.querySelector('[aria-invalid="true"]')) setRowError(items[0].row, 'spent', text['Log.SpentNeeded']);
+            setError(inputs.resolution, field('resolution-error'), drawResolution().required && !inputs.resolution.value ? text['Move.ResolutionNeeded'] : '');
+            const wrong = modal.querySelector('[aria-invalid="true"]');
+            if (wrong) {
+                wrong.focus();
+                return false;
+            }
+            items.forEach(({ row, seconds: own, start }) => {
+                row.log = own ? 'wait' : 'none';
+                row.sent = own ? {
+                    key: row.issue.key, started: date + 'T' + rules.clockOf(start), seconds: own, comment: row.comment.trim(),
+                    overtime: inputs.overtime.checked, remaining: inputs.remaining.value, known: row.time.mine.map((x) => x.id)
+                } : null;
+            });
+            unsettled().forEach((row) => {
+                row.tried = true;
+                row.route = steps.get(row.issue.key) || null;
+                row.move = row.route ? 'wait' : 'none';
+                row.message = row.moveError = '';
+            });
+            return true;
+        }
+
+        async function send(row) {
+            const checkOnly = row.log === 'unknown';
+            row.log = 'running';
+            row.message = '';
+            render();
+            try {
+                const result = await J.request(config.logUrl, Object.assign({ checkOnly }, row.sent), config);
+                row.log = { created: 'created', found: 'created', failed: 'failed', missing: 'missing' }[result.outcome] || 'unknown';
+                row.message = result.message || '';
+                row.warning = result.warning || '';
+                if (logged(row) && result.time) row.time = result.time;
+            } catch (error) {
+                // Toolkit said no: nothing was sent to Jira. No answer at all: it may have been.
+                row.log = error?.answered && !checkOnly ? 'failed' : 'unknown';
+                row.message = error?.answered ? error.message : text['Log.NoAnswer'];
+            }
+        }
+
+        async function move(row) {
+            row.move = 'running';
+            row.moveError = '';
+            render();
+            const result = await mover.write({ issue: row.issue, route: row.route, resolution: now.resolution });
+            if (result.issue) row.issue = result.issue;
+            row.move = result.ok ? 'ok' : 'failed';
+            row.moveError = result.ok ? '' : result.message || '';
+        }
+
+        /** Goes on with what is not there yet, row by row; a row that fails does not stop the others. */
+        async function run() {
+            const current = now;
+            current.phase = 'running';
+            render();
+            const fresh = [];
+            for (const row of current.rows.filter((x) => !settled(x))) {
+                if (row.move === 'failed') {
+                    // Some steps may have been taken: the rest is another route.
+                    row.route = (mover.routesFor(row.issue) || []).find((x) => x.to.name === row.route.to.name) || row.route;
+                }
+                if (row.log !== 'none' && !logged(row)) {
+                    await send(row);
+                    if (logged(row)) fresh.push(row.issue.key);
+                }
+                if ((logged(row) || row.log === 'none') && row.route && row.move !== 'ok') await move(row);
+            }
+            current.phase = 'done';
+            if (current.rows.every(settled)) drafts.delete(draftId(current.issues));
+            if (fresh.length) {
+                current.day = null;
+                onLogged(fresh);
+            }
+            render();
+            focus();
+        }
+
+        // -------------------------------------------------------------- drawing
+
+        const ok = (message) => `<span class="wf-move-ok">${icon('check')}${esc(message)}</span>`;
+        const bad = (message) => `<span class="wf-move-bad">${icon('triangle-alert')}${esc(message)}</span>`;
+        const calm = (message) => `<span class="wf-muted">${esc(message)}</span>`;
+
+        function resultHtml(row) {
+            const marks = {
+                none: '', wait: calm(text['Create.Row.wait']), running: calm(text['Log.Row.running']),
+                created: ok(fmt(text['Log.Row.created'], hours(row.sent?.seconds || 0))), failed: bad(text['Log.Row.failed']), missing: bad(text['Log.Row.failed']),
+                unknown: `<span class="rq-new-unknown">${icon('circle-alert')}${esc(text['Create.Row.unknown'])}</span>`
+            };
+            const blocked = row.log !== 'none' && !logged(row) && now.phase === 'done';
+            const moved = !row.route ? '' : row.move === 'ok' ? ok(fmt(text['Log.Row.moved'], row.route.to.name))
+                : row.move === 'failed' ? bad(fmt(text['Log.Row.notMoved'], row.route.to.name))
+                    : calm(blocked ? fmt(text['Log.Row.notMovedYet'], row.route.to.name) : row.move === 'running' ? text['Log.Row.moving'] : '');
+            return `<li><div class="rq-new-row"><a class="wf-key" href="${esc(J.browseUrl(config.browseBase, row.issue.key))}" target="_blank" rel="noopener noreferrer">${esc(row.issue.key)}</a>`
+                + `<span class="rq-new-name">${esc(row.issue.summary)}</span>${pill(row.issue.status, row.issue.statusCategory)}${marks[row.log]}${moved}</div>`
+                + [row.message, row.moveError].filter(Boolean).map((x) => `<p class="wf-muted">${esc(x)}</p>`).join('')
+                + (row.warning ? `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(row.warning)}</span></p>` : '') + '</li>';
+        }
+
+        function stateHtml() {
+            if (now.phase === 'loading') return `<div class="wf-loading" role="status" aria-label="${esc(text.Loading)}">${'<div class="wf-skeleton-row"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>'.repeat(3)}</div>`;
+            if (now.phase === 'error') return `<div class="tbx-error-state" role="alert">${icon('triangle-alert', 16)}<p class="mb-0">${esc(now.error)}</p></div>`;
+            if (now.phase === 'edit') return '';
+            const asked = now.rows.filter((row) => row.sent || row.route);
+            const line = now.phase === 'running' ? text['Log.Working'] : fmt(text['Log.Summary'], number(asked.filter(settled).length), number(asked.length));
+            return `<ul class="rq-new-rows">${asked.map(resultHtml).join('')}</ul><p class="wf-move-summary-line" role="status">${esc(line)}</p>`;
+        }
+
+        function render() {
+            if (!now) return;
+            const { phase, rows } = now;
+            const running = phase === 'running';
+            const all = rows.length > 0 && rows.every(settled);
+            const unknown = rows.some((row) => row.log === 'unknown');
+            els.state.innerHTML = stateHtml();
+            els.warnings.innerHTML = '';
+            els.fields.hidden = phase !== 'edit';
+            els.moveOnly.hidden = true;
+            els.close.disabled = els.cancel.disabled = running;
+            els.cancel.hidden = phase === 'done' && all;
+            els.cancel.textContent = phase === 'done' || phase === 'error' ? text['Create.Close'] : text['Create.Cancel'];
+            // An unknown one has to be looked for before anything in it can change.
+            els.edit.hidden = phase !== 'done' || unknown || !rows.some((row) => row.log === 'failed' || row.log === 'missing' || row.move === 'failed');
+            els.ok.disabled = running || phase === 'loading';
+            els.ok.textContent = running ? text['Log.Working'] : phase === 'error' ? text.Retry
+                : phase === 'done' ? (all ? text['Create.Close'] : unknown ? text['Create.Check'] : text['Log.Again']) : text['Log.Submit'];
+            if (phase !== 'edit') return;
+            drawTargets();
+            els.rows.innerHTML = unsettled().map(rowForm).join('');
+            update();
+        }
+
+        function focus() {
+            if (!now || !modal.classList.contains('show')) return;
+            if (now.phase === 'edit') els.rows.querySelector('input')?.focus();
+            else (els.ok.disabled ? els.cancel : els.ok).focus();
+        }
+
+        // -------------------------------------------------------------- events
+
+        els.form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            if (!now || els.ok.disabled) return;
+            if (now.phase === 'error') read(now);
+            else if (now.phase === 'done' && now.rows.every(settled)) window.bootstrap?.Modal.getInstance(modal)?.hide();
+            else if (now.phase === 'done' || prepare()) run();
+        });
+
+        els.edit.addEventListener('click', () => {
+            now.rows.forEach((row) => { if (row.log === 'failed' || row.log === 'missing') row.log = 'wait'; });
+            now.phase = 'edit';
+            render();
+            focus();
+            readDay();
+            checkSteps();
+        });
+
+        els.moveOnly.addEventListener('click', () => {
+            const { choice, target } = now;
+            const picked = target === choice?.name ? choice : (choices() || []).find((x) => x.name === target);
+            if (!picked) return;
+            // The other dialog opens when this one is gone: two at once would share a backdrop.
+            modal.addEventListener('hidden.bs.modal', () => onMoveOnly(picked), { once: true });
+            window.bootstrap?.Modal.getInstance(modal)?.hide();
+        });
+
+        const rowAt = (target) => now?.rows.find((row) => row.issue.key === target.closest('[data-rq-log-key]')?.dataset.rqLogKey);
+
+        els.rows.addEventListener('input', (event) => {
+            const name = event.target.dataset.rqLogInput;
+            const row = name && rowAt(event.target);
+            if (!row) return;
+            row[name] = event.target.value;
+            // Emptied: the start is placed again.
+            if (name === 'start') row.own = Boolean(row.start.trim());
+            if (name !== 'comment') setRowError(row, name, '');
+            // While the start is being typed it must not be filled in again.
+            if (name !== 'start' || row.own) update();
+        });
+        els.rows.addEventListener('focusout', (event) => {
+            if (event.target.dataset.rqLogInput === 'start') update();
+        });
+        els.rows.addEventListener('click', (event) => {
+            const row = rowAt(event.target);
+            const chip = event.target.closest('[data-rq-log-fill]');
+            const title = event.target.closest('[data-rq-log-title]');
+            if (row && chip) {
+                const input = inputOf(row, 'spent');
+                input.value = row.spent = chip.dataset.value;
+                setRowError(row, 'spent', '');
+                update();
+                input.focus();
+            } else if (row && title) {
+                const input = inputOf(row, 'comment');
+                input.value = row.comment = [row.comment.trim(), row.issue.summary].filter(Boolean).join('\n');
+                input.focus();
+            }
+        });
+
+        inputs.target.addEventListener('change', () => { now.target = inputs.target.value; checkSteps(); update(); });
+        inputs.resolution.addEventListener('change', () => {
+            now.resolution = inputs.resolution.value;
+            setError(inputs.resolution, field('resolution-error'), '');
+        });
+        inputs.overtime.addEventListener('change', update);
+        inputs.date.addEventListener('input', () => setError(inputs.date, field('date-error'), ''));
+
+        modal.addEventListener('shown.bs.modal', focus);
+        modal.addEventListener('hide.bs.modal', (event) => {
+            if (now?.phase !== 'running') return;
+            // Leaving now would hide what became of the logs.
+            event.preventDefault();
+            notify(text['Log.Working'], 'info');
+        });
+        modal.addEventListener('hidden.bs.modal', () => {
+            const current = now;
+            if (!current) return;
+            if (current.phase === 'edit') {
+                const left = typed();
+                const same = JSON.stringify(left) === current.initial;
+                if (!same && !current.rows.some((row) => row.sent)) drafts.set(draftId(current.issues), left);
+            }
+            now = null;
+            const lost = current.rows.filter((row) => row.log === 'unknown').map((row) => row.issue.key);
+            if (lost.length) notify(fmt(text['Log.LeftUnknown'], lost.join(', ')), 'error');
+        });
+
+        return {
+            open,
+            /** The steps of an issue of an unknown workflow were read. */
+            onLive(key) {
+                if (now?.phase !== 'edit' || !now.rows.some((row) => row.issue.key === key)) return;
+                drawTargets();
+                checkSteps();
+                update();
+            }
+        };
+    }
+
+    window.ToolboxJiraWorklog = { create };
+})(window, document);
