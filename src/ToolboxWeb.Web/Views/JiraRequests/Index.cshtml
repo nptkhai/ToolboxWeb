@@ -40,9 +40,11 @@
         "Create.Row.created", "Create.Row.failed", "Create.Row.unknown", "Create.NoAnswer", "Create.StartFailed", "Create.StartRetry", "Create.Summary", "Create.Check",
         "Create.Again", "Create.Close", "Create.Cancel", "Create.LeftUnknown",
         "Log.Button", "Keys.Log", "Cmd.Log", "Log.TooMany", "Log.Target.none", "Log.FormFailed", "Log.DayFailed", "Log.DayReading", "Log.Day", "Log.DayOff",
-        "Log.Facts", "Log.FactsNoEstimate", "Log.Path", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment", "Log.UseTitle", "Log.Fill.left", "Log.Fill.day",
+        "Log.Facts", "Log.FactsNoEstimate", "Log.Path", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment", "Log.UseTitle", "Log.Fill.left", "Log.Fill.day", "Log.Fill.worked", "Log.WorkedHint", "Log.Share", "Log.Add", "Log.Remove", "Log.Kept",
+        "Log.TooOld", "Log.TooOldRows", "Log.NextFinish", "Log.NextMove", "Log.NextParent", "Log.NextParentMove",
+        "Log.Delete", "Log.DeleteAsk", "Log.DeleteStatus", "Log.DeleteNo", "Log.DeleteNoAnswer", "Log.Row.deleting", "Log.Row.deleted",
         "Log.DateLater", "Log.SpentWrong", "Log.SpentNeeded", "Log.StartWrong", "Log.DayFull",
-        "Log.WarnOver", "Log.WarnOverHint", "Log.WarnDayOff", "Log.WarnOverlap", "Log.WarnLater", "Log.WarnEstimate", "Log.WarnBack", "Log.WarnNoTime",
+        "Log.WarnOver", "Log.WarnOverHint", "Log.WarnDayOff", "Log.WarnOverlap", "Log.WarnLater", "Log.WarnEstimate", "Log.WarnNoTime",
         "Log.Submit", "Log.SubmitMove", "Log.Working", "Log.Summary", "Log.Again", "Log.NoAnswer", "Log.LeftUnknown",
         "Log.Row.running", "Log.Row.created", "Log.Row.failed", "Log.Row.moving", "Log.Row.moved", "Log.Row.notMoved", "Log.Row.notMovedYet"
     ];
@@ -61,6 +63,7 @@
         logFormUrl = Url.Action("LogForm", "JiraRequests"),
         logDayUrl = Url.Action("LogDay", "JiraRequests"),
         logUrl = Url.Action("Worklog", "JiraRequests"),
+        logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
         issueUrl = Url.Action("Issue", "JiraWorkflow"),
         todayHoursUrl = Url.Action("TodayHours", "Jira"),
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),

@@ -138,6 +138,15 @@ public class JiraRequestsController : Controller
             "JiraRequests.Log.Failed",
             async (session, _) => await _worklogs.LogAsync(session, _currentUser.UserId, request!));
 
+    /// <summary>Takes back a log the dialog has just written, after the person confirmed it there.</summary>
+    [HttpPost("/JiraRequests/DeleteWorklog")]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteWorklog([FromBody] JiraLogDeleteRequest? request) =>
+        ReadAsync(
+            JiraWorklogService.IsValid(request),
+            "JiraRequests.Log.DeleteFailed",
+            async (session, _) => await _worklogs.DeleteAsync(session, _currentUser.UserId, request!));
+
     private async Task<IActionResult> ReadAsync(bool valid, string failedKey, Func<JiraSession, CancellationToken, Task<object>> read)
     {
         var session = await _jiraAuth.GetCurrentSessionAsync(HttpContext);

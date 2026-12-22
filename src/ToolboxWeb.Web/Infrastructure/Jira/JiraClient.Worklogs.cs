@@ -54,14 +54,46 @@ public sealed partial class JiraClient
             .ToList();
     }
 
-    public async Task<int?> GetLogDaysBackAsync(CancellationToken cancellationToken = default)
+    public async Task<Dictionary<string, int>> GetLogDaysBackAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default)
     {
+        var limits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         using var doc = await GetWorklogProAsync("/periods/limits", cancellationToken);
         // Sent as text; -1 is "no limit".
-        return doc is not null && int.TryParse(ReadString(doc.RootElement, "daysLimitPast"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days >= 0
-            ? days
-            : null;
+        if (doc is null || !int.TryParse(ReadString(doc.RootElement, "daysLimitPast"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) || days < 0)
+        {
+            return limits;
+        }
+
+        using var exempt = await GetWorklogProAsync("/periods/exempt", cancellationToken);
+        var roles = exempt is not null && exempt.RootElement.TryGetProperty("dateRangeExemption", out var on) && on.ValueKind == JsonValueKind.True
+            ? RoleIds(exempt.RootElement, "exemptRoles")
+            : [];
+
+        // Roles are given per project: one issue answers for all of its project.
+        foreach (var project in issueKeys.GroupBy(x => x[..x.LastIndexOf('-')], StringComparer.OrdinalIgnoreCase))
+        {
+            if (roles.Count > 0)
+            {
+                using var mine = await GetWorklogProAsync("/issues/worklog/permission?issueKey=" + Uri.EscapeDataString(project.First()), cancellationToken);
+                if (mine is not null && RoleIds(mine.RootElement, "projectRoles").Overlaps(roles))
+                {
+                    continue;
+                }
+            }
+
+            foreach (var key in project)
+            {
+                limits[key] = days;
+            }
+        }
+
+        return limits;
     }
+
+    private static HashSet<long> RoleIds(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Select(x => ReadLong(x, "roleId") ?? 0).Where(x => x > 0).ToHashSet()
+            : [];
 
     public async Task<Dictionary<int, string>> GetLogAttributeValuesAsync(string worklogId, CancellationToken cancellationToken = default)
     {
@@ -121,6 +153,18 @@ public sealed partial class JiraClient
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
             };
+            request.Headers.Add("X-Atlassian-Token", "no-check");
+            return request;
+        }, cancellationToken));
+    }
+
+    public async Task DeleteWorklogAsync(string issueKey, string worklogId, string remaining, CancellationToken cancellationToken = default)
+    {
+        var path = "/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "/worklog/" + Uri.EscapeDataString(worklogId)
+            + (remaining is JiraLogRemaining.Auto or JiraLogRemaining.Leave ? "?adjustEstimate=" + remaining : "?adjustEstimate=new&newEstimate=" + Uri.EscapeDataString(remaining));
+        await ReadSuccessAsync(await SendAsync(() =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Delete, Url(path));
             request.Headers.Add("X-Atlassian-Token", "no-check");
             return request;
         }, cancellationToken));

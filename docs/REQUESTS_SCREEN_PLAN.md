@@ -1,6 +1,6 @@
 # Màn hình Yêu cầu (subtask Jira): kế hoạch triển khai
 
-Lập ngày 22/12/2026. **Giai đoạn A (xem), B (chuyển trạng thái), C (tạo subtask) và D (log giờ) đã làm xong ngày 22/12/2026**; riêng lệnh tạo subtask và lệnh ghi log **chưa chạy trên Jira thật**, chủ dự án tự thử (các bước ở mục 9). Giai đoạn E chưa làm. Mục 2 ghi câu nào đã chốt, câu nào còn chờ.
+Lập ngày 22/12/2026. **Cả 5 giai đoạn A–E đã làm xong ngày 22/12/2026.** Chủ dự án tự thử các lệnh ghi (tạo subtask, log giờ, xóa log) trên Jira thật; các bước ở mục 9. Mục 2 ghi câu nào đã chốt, câu nào còn chờ.
 
 Nguồn: mô tả của chủ dự án, mockup `YeuCau.html` (bản 22/12/2026 12:02), code trên nhánh `khainpt_dev`, và dữ liệu Jira thật đọc bằng `GET` ngày 22/12/2026 (chỉ ghi số liệu tổng hợp, không ghi mã issue). Chưa ghi gì lên Jira.
 
@@ -170,7 +170,7 @@ Thời gian nhận `1h 30m`, `1.5h`, `1,5h`, `90m`, `1d` (giờ mỗi ngày lấ
 
 - **Đủ 8 giờ.** Trong 30 ngày qua, cả 20 ngày có log đều đúng 8 giờ. Hộp thoại hiện tổng theo ngày và nút **"Chia phần còn thiếu"** theo tỉ lệ ước tính, làm tròn 15 phút. Người dùng luôn xem và sửa trước khi ghi.
 - **Gợi ý theo workflow.** Từ lúc subtask vào `In Progress` đến hiện tại, chỉ tính giờ làm và trừ giờ đã log. Đây là gợi ý, không tự điền.
-- **Cảnh báo, không chặn:** quá 8 giờ mà không đánh dấu OT, trùng khung giờ, ngày nghỉ, vượt ước tính. **Chặn:** thời gian bằng 0, thời điểm ở tương lai.
+- **Cảnh báo, không chặn:** quá 8 giờ mà không đánh dấu OT, trùng khung giờ, ngày nghỉ, vượt ước tính. **Chặn:** thời gian bằng 0, thời điểm ở tương lai, ngày lùi quá giới hạn của WorklogPRO (chủ dự án xác nhận ngày 22/12/2026 đây là ràng buộc của hệ thống).
 - **Nhắc bước tiếp theo.** Log xong mà ước tính còn lại bằng 0: hỏi có chuyển `Done` không. Mọi subtask cùng cha đã xong: gợi ý đẩy cha.
 - **Áp dụng cho mọi dòng:** ngày, OT, cách tính ước tính còn lại.
 
@@ -181,7 +181,7 @@ Thời gian nhận `1h 30m`, `1.5h`, `1,5h`, `90m`, `1d` (giờ mỗi ngày lấ
 - Có đúng một thuộc tính: id `1`, "Over Time?", kiểu có/không, bắt buộc, mặc định `no`.
 - 150 log của chủ dự án trong một năm: 147 log ghi `no`, 3 log không có thuộc tính. Đọc thêm 1.200 issue có log trong 120 ngày: 1.176 log ghi `no`, 741 log không có thuộc tính. **Không log nào có OT**, nên giá trị khi có OT (`yes`) là suy từ mặc định `no`.
 - Có lệnh tạo log kèm thuộc tính (`POST /worklog`), **chưa chạy thử**. Log do API chuẩn của Jira tạo có thể thiếu ô "Over Time?".
-- WorklogPRO đang đặt giới hạn: log lùi tối đa 1 ngày, trước tối đa 3 ngày. Chưa biết giới hạn này có áp dụng cho tài khoản của chủ dự án và cho log ghi qua API chuẩn không.
+- WorklogPRO đang đặt giới hạn: log lùi tối đa 1 ngày, trước tối đa 3 ngày. Hai vai trò được miễn (`/periods/exempt`); tài khoản của chủ dự án không có vai trò nào trong hai vai trò đó ở 8 issue đã đọc. Trong 334 log của chủ dự án (120 ngày) vẫn có 5 log ghi trễ hơn 1 ngày: 3 log trễ 2 ngày, trong đó có log tạo ngay sau nửa đêm, và 2 log trễ 4 ngày; chưa rõ vì sao Jira nhận.
 
 Cách đã làm ở giai đoạn D: ghi mọi log, có OT hay không, qua WorklogPRO; đọc lại log vừa ghi để chắc là có và đúng ô OT. Máy chủ Jira không có WorklogPRO thì ghi bằng API chuẩn và ẩn ô OT. WorklogPRO có mà đang lỗi thì không ghi, vì ghi bằng API chuẩn sẽ mất ô OT.
 
@@ -254,8 +254,8 @@ Mỗi giai đoạn dùng được ngay và dừng lại để chủ dự án xem
 | **A. Xem** (xong 22/12/2026) | Màn mới, 8 tab, lọc, chi tiết, anh em, lịch sử. Không ghi gì | Lớn | Số đếm khớp với JQL chạy tay trên Jira thật; đúng công thức ở 4.2 |
 | **B. Chuyển trạng thái** (xong 22/12/2026) | Tách `jira-move.js`; chuyển từng dòng, hàng loạt; đẩy cha | Vừa | Màn Quy trình chạy như cũ; trạng thái trộn lẫn đi đúng đường riêng |
 | **C. Tạo subtask** (xong 22/12/2026, chờ chủ dự án tạo thử) | Tiếp nhận, xử lý lại, thêm cùng cha, tách nhiều subtask | Vừa | Tạo trên issue test; mất mạng không tạo trùng |
-| **D. Log** (xong 22/12/2026, chờ chủ dự án log thử) | Bảng log, luồng gộp, tiến độ 8 giờ, chống trùng | Lớn | Log trên issue test; lỗi giữa chừng không để `Done` thiếu log |
-| **E. Hoàn thiện** | Chia giờ còn thiếu, gợi ý theo workflow, nhắc bước tiếp theo, thêm subtask khác vào bảng log, xóa log vừa ghi | Vừa | Chọn từng mục |
+| **D. Log** (xong 22/12/2026) | Bảng log, luồng gộp, tiến độ 8 giờ, chống trùng | Lớn | Log trên issue test; lỗi giữa chừng không để `Done` thiếu log |
+| **E. Hoàn thiện** (xong 22/12/2026, chờ chủ dự án thử) | Chia giờ còn thiếu, gợi ý theo workflow, nhắc bước tiếp theo, thêm subtask khác vào bảng log, xóa log vừa ghi | Vừa | Chọn từng mục |
 
 Thứ tự này đưa phần xem lên trước để kiểm quy tắc trên dữ liệu thật trước khi cho phép ghi.
 
@@ -309,8 +309,30 @@ Chạy dịch vụ và quy tắc thật của màn hình trong một console t�
 1. Chọn một subtask đang làm, bấm **Log giờ** (phím `L`), nhập thời gian, để "Giữ nguyên trạng thái", bấm ghi. Trên Jira: đúng giờ bắt đầu, thời gian, nội dung có dấu, ước tính còn lại giảm.
 2. Log thêm một lần có đánh dấu **OT**. Mở log bằng WorklogPRO: ô "Over Time?" phải được đánh dấu. Toolkit báo ngay nếu Jira không lưu ô này; khi đó gửi lại đúng dòng báo để sửa giá trị gửi đi.
 3. Chọn `Done` cho một subtask sắp xong: hộp log mở ra, nhập giờ, bấm "Ghi log và chuyển sang Done". Trên Jira: log có trước, rồi mới `Done`.
-4. Log cho ngày cách đây hơn 1 ngày: Toolkit cảnh báo; xem Jira có nhận không.
+4. Log cho ngày cách đây hơn 1 ngày: từ giai đoạn E Toolkit chặn và ghi rõ ngày sớm nhất được log.
 5. Đánh dấu hai, ba subtask, bấm **Log giờ**: giờ bắt đầu nối tiếp nhau, bỏ qua giờ nghỉ trưa.
+
+### Kết quả giai đoạn E (22/12/2026)
+
+| Mục | Cách làm |
+|---|---|
+| Giới hạn ngày | Chọn ngày quá giới hạn là báo ngay dưới ô Ngày và không cho ghi; máy chủ kiểm lại trước khi gửi. Giới hạn và vai trò được miễn đọc từ WorklogPRO theo từng dự án; không đọc được thì để Jira quyết định |
+| Chia giờ còn thiếu | Nút trên dòng tổng của ngày, khi có từ 2 dòng trống. Theo ước tính còn lại (không có thì theo ước tính, không có nữa thì tính như mức trung bình), từng 15 phút, tổng luôn khớp. Chỉ điền dòng trống |
+| Gợi ý giờ đã làm | "Đã làm khoảng 3h": giờ làm việc trong ngày đã chọn mà subtask ở trạng thái đang xử lý (không tính trạng thái chờ), trừ giờ đã log. Chỉ điền khi bấm |
+| Nhắc bước tiếp theo | Ước tính còn lại bằng 0 thì hỏi chuyển `Done`; mọi subtask của cha đã xong thì gợi ý chuyển cha. Cả hai đi qua hộp xác nhận thường |
+| Thêm subtask khác | Ô tìm ở cuối danh sách, bỏ dòng bằng nút `x`. Dòng thêm vào giữ nguyên trạng thái cho tới khi được đánh dấu |
+| Xóa log vừa ghi | Ngay ở phần kết quả, hỏi lại một lần. Chỉ xóa log của chính mình và chưa bị sửa; đọc lại để chắc là đã mất; trả ước tính còn lại về như trước khi log. Trạng thái không đổi lại |
+
+- **Jira thật, chỉ `GET`:** đọc được giới hạn 1 ngày cho cả 8 issue. **Lệnh xóa log chưa chạy trên Jira thật**; `JiraClient` thật đã thử với máy chủ giả trên máy (400, 403, 502, rớt kết nối, Jira tắt sau khi xóa, log bị sửa, log của người khác).
+- **Dữ liệu giả:** nội dung log có `[keep]` thì Jira từ chối xóa, `[slow]` thì xóa được nhưng không trả lời; các issue `DNTUM` được miễn giới hạn ngày.
+- Đã bỏ cảnh báo giới hạn ngày cũ (chỉ nhắc, không chặn). Chưa thử: chế độ Desktop.
+
+**Chủ dự án tự thử:**
+
+1. Chọn ngày cách đây 2 ngày: báo lỗi dưới ô Ngày, bấm ghi không gửi gì.
+2. Đánh dấu 2 subtask, bấm **Chia … còn thiếu**, sửa lại nếu cần rồi ghi.
+3. Log một lượt ngắn, bấm **Xóa log**: trên Jira log mất và ước tính còn lại về như cũ.
+4. Log hết ước tính của một subtask: hộp kết quả hỏi có chuyển `Done` không.
 
 ## 10. Kiểm thử và nghiệm thu
 

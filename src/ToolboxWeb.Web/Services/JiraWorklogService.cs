@@ -26,6 +26,13 @@ public interface IJiraWorklogService
 
     /// <summary>Takes no cancellation: a browser that goes away must not leave a write half done and unrecorded.</summary>
     Task<JiraLogResult> LogAsync(JiraSession session, string userId, JiraLogRequest request);
+
+    /// <summary>
+    /// Takes back a log the dialog has just written: only the person's own, only while it is as it
+    /// was written, and gone for good. The remaining estimate goes back to what it was before the
+    /// log, unless it changed since.
+    /// </summary>
+    Task<JiraLogResult> DeleteAsync(JiraSession session, string userId, JiraLogDeleteRequest request);
 }
 
 public sealed partial class JiraWorklogService : IJiraWorklogService
@@ -69,14 +76,21 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
     public static bool IsValid(JiraLogRequest? request) =>
         request is not null
         && JiraWorkService.IsValidKey(request.Key)
-        && StartOf(request) is { } start && start.Year >= 2000 && start.Date <= AppClock.Today
+        && StartOf(request.Started) is { } start && start.Year >= 2000 && start.Date <= AppClock.Today
         && request.Seconds is >= 60 and <= 86400 && request.Seconds % 60 == 0
         && (request.Comment?.Length ?? 0) <= MaxCommentLength
         && request.Remaining is null or JiraLogRemaining.Auto or JiraLogRemaining.Leave or JiraLogRemaining.Zero
         && request.Known is { Count: <= MaxKnown } known && known.All(x => x is { Length: > 0 and <= 20 } && x.All(char.IsAsciiDigit));
 
-    private static DateTime? StartOf(JiraLogRequest request) =>
-        DateTime.TryParseExact(request.Started, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ? start : null;
+    public static bool IsValid(JiraLogDeleteRequest? request) =>
+        request is not null
+        && JiraWorkService.IsValidKey(request.Key)
+        && request.Id is { Length: > 0 and <= 20 } id && id.All(char.IsAsciiDigit)
+        && StartOf(request.Started) is not null
+        && request.Before >= 0 && request.After >= 0;
+
+    private static DateTime? StartOf(string? started) =>
+        DateTime.TryParseExact(started, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ? start : null;
 
     public async Task<JiraLogForm> GetFormAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken = default)
     {
@@ -86,28 +100,30 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
             new ParallelOptions { MaxDegreeOfParallelism = ReadsAtOnce, CancellationToken = cancellationToken },
             async (key, ct) => times[key] = await session.Client.GetIssueTimeAsync(key, ct));
         var attributesTask = session.Client.GetLogAttributesAsync(keys[0], cancellationToken);
-        var limitTask = DaysBackAsync(session, cancellationToken);
+        var limitTask = DaysBackAsync(session, keys, cancellationToken);
         await Task.WhenAll(readTimes, attributesTask, limitTask);
+        var rules = await _catalogs.GetRulesAsync(session.BaseUrl);
         return new JiraLogForm
         {
             Issues = keys.Select(x => times[x]).ToList(),
             Overtime = OvertimeOf(attributesTask.Result)?.Name,
             DaysBack = limitTask.Result,
-            HoursPerDay = (await _catalogs.GetRulesAsync(session.BaseUrl)).HoursPerDay
+            HoursPerDay = rules.HoursPerDay,
+            WaitingStatuses = rules.WaitingStatuses.ToList()
         };
     }
 
-    // Only for a warning: the dialog works without it.
-    private async Task<int?> DaysBackAsync(JiraSession session, CancellationToken cancellationToken)
+    // Without an answer Jira itself decides whether it takes an old day.
+    private async Task<Dictionary<string, int>> DaysBackAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken)
     {
         try
         {
-            return await session.Client.GetLogDaysBackAsync(cancellationToken);
+            return await session.Client.GetLogDaysBackAsync(keys, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning("Could not read WorklogPRO's limits ({Error}).", ex.GetType().Name);
-            return null;
+            return [];
         }
     }
 
@@ -131,13 +147,19 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         };
     }
 
-    public async Task<JiraLogResult> LogAsync(JiraSession session, string userId, JiraLogRequest request)
+    public Task<JiraLogResult> LogAsync(JiraSession session, string userId, JiraLogRequest request) =>
+        AloneAsync(session, request.Key!, () => LogOnceAsync(session, userId, request));
+
+    public Task<JiraLogResult> DeleteAsync(JiraSession session, string userId, JiraLogDeleteRequest request) =>
+        AloneAsync(session, request.Key!, () => DeleteOnceAsync(session, userId, request));
+
+    private static async Task<JiraLogResult> AloneAsync(JiraSession session, string key, Func<Task<JiraLogResult>> write)
     {
-        var gate = Gates[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(session.BaseUrl + "|" + request.Key) % Gates.Length];
+        var gate = Gates[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(session.BaseUrl + "|" + key) % Gates.Length];
         await gate.WaitAsync();
         try
         {
-            return await LogOnceAsync(session, userId, request);
+            return await write();
         }
         finally
         {
@@ -148,7 +170,7 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
     private async Task<JiraLogResult> LogOnceAsync(JiraSession session, string userId, JiraLogRequest request)
     {
         var key = request.Key!;
-        var start = StartOf(request)!.Value;
+        var start = StartOf(request.Started)!.Value;
 
         // Nothing is sent before Jira has said what is there: a failed read here writes nothing.
         JiraIssueTime time;
@@ -179,6 +201,16 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         if (request.Overtime && overtime is null)
         {
             return new JiraLogResult { Outcome = JiraLogResult.Failed, Message = _localizer["JiraRequests.Log.NoOvertime"].Value };
+        }
+
+        if ((AppClock.Today - start.Date).Days is var back and > 0
+            && (await DaysBackAsync(session, [key], CancellationToken.None)).TryGetValue(key, out var allowed) && back > allowed)
+        {
+            return new JiraLogResult
+            {
+                Outcome = JiraLogResult.Failed,
+                Message = _localizer["JiraRequests.Log.TooOld", allowed, AppClock.Today.AddDays(-allowed).ToString("d", CultureInfo.CurrentCulture)].Value
+            };
         }
 
         var values = attributes?.Where(x => x != overtime && x.DefaultValue.Length > 0).ToDictionary(x => x.Id, x => x.DefaultValue);
@@ -253,11 +285,98 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         return (looked, null, null);
     }
 
+    private async Task<JiraLogResult> DeleteOnceAsync(JiraSession session, string userId, JiraLogDeleteRequest request)
+    {
+        JiraLogResult Result(string outcome, string message, JiraIssueTime? time = null) =>
+            new() { Outcome = outcome, Id = request.Id!, Message = message.Length == 0 ? null : _localizer[message].Value, Time = time };
+
+        JiraIssueTime time;
+        try
+        {
+            time = await session.Client.GetIssueTimeAsync(request.Key!);
+        }
+        catch (Exception ex)
+        {
+            return new JiraLogResult { Outcome = JiraLogResult.Failed, Id = request.Id!, Message = DeleteMessage(ex) };
+        }
+
+        var log = time.Mine.FirstOrDefault(x => x.Id == request.Id);
+        if (log is null)
+        {
+            // Deleted by an earlier try, or in Jira itself.
+            return Result(JiraLogResult.Deleted, string.Empty, time);
+        }
+
+        if (log.Seconds != request.Seconds || StartMinute(log) != StartOf(request.Started))
+        {
+            return Result(JiraLogResult.Failed, "JiraRequests.Log.DeleteChanged", time);
+        }
+
+        // "auto" would give back the whole time, also what went past the estimate: the exact value from before is better.
+        var remaining = request.Before == request.After ? JiraLogRemaining.Leave
+            : time.RemainingSeconds == request.After ? (request.Before / 60).ToString(CultureInfo.InvariantCulture) + "m"
+            : request.Remaining is null or JiraLogRemaining.Auto ? JiraLogRemaining.Auto : JiraLogRemaining.Leave;
+        try
+        {
+            await session.Client.DeleteWorklogAsync(request.Key!, request.Id!, remaining);
+        }
+        catch (JiraApiException ex) when ((int)ex.StatusCode < 500 && ex.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.NotFound))
+        {
+            return new JiraLogResult { Outcome = JiraLogResult.Failed, Id = request.Id!, Message = DeleteMessage(ex), Time = time };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Deleting a work log was not answered ({Error}); reading the issue instead.", ex.GetType().Name);
+        }
+
+        foreach (var wait in LookAfter)
+        {
+            await Task.Delay(wait);
+            try
+            {
+                time = await session.Client.GetIssueTimeAsync(request.Key!);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Could not read the issue after deleting a work log ({Error}).", ex.GetType().Name);
+                continue;
+            }
+
+            if (time.Mine.All(x => x.Id != request.Id))
+            {
+                await RecordAsync(userId, ActivityActionType.Delete, request.Key + "/" + request.Id, "ActivityLog.JiraTimeDeleted", request.Seconds, request.Key!);
+                return Result(JiraLogResult.Deleted, string.Empty, time);
+            }
+        }
+
+        // Deleting again does no harm: the second one finds nothing.
+        return Result(JiraLogResult.Unknown, "JiraRequests.Log.DeleteUnknown");
+    }
+
+    private static DateTime StartMinute(JiraOwnLog log) => log.Started.AddTicks(-(log.Started.Ticks % TimeSpan.TicksPerMinute));
+
+    // One entry per change. The change is in Jira: a missing entry must not read as a failure.
+    private async Task RecordAsync(string userId, ActivityActionType action, string entity, string text, long seconds, string key)
+    {
+        try
+        {
+            if (!await _activityLog.HasAsync(userId, action, ActivityEntityType.JiraIssue, entity))
+            {
+                var hours = (seconds / 3600m).ToString("0.##", CultureInfo.CurrentCulture);
+                await _activityLog.LogAsync(userId, action, ActivityEntityType.JiraIssue, entity, _localizer[text, hours, key].Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not record a change of a Jira work log.");
+        }
+    }
+
     // A log of this account with this start and length, made after the dialog opened.
     private static JiraOwnLog? Match(JiraIssueTime time, DateTime start, JiraLogRequest request) =>
         time.Mine.FirstOrDefault(x => !request.Known.Contains(x.Id)
             && x.Seconds == request.Seconds
-            && x.Started.AddTicks(-(x.Started.Ticks % TimeSpan.TicksPerMinute)) == start);
+            && StartMinute(x) == start);
 
     private static JiraLogAttribute? OvertimeOf(List<JiraLogAttribute>? attributes) =>
         attributes?.FirstOrDefault(x => string.Equals(x.Type, "BOOL", StringComparison.OrdinalIgnoreCase) && OvertimeName().IsMatch(x.Name));
@@ -272,25 +391,8 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
     private async Task<JiraLogResult> FinishAsync(
         JiraSession session, string userId, JiraLogRequest request, JiraOwnLog log, JiraIssueTime time, JiraLogAttribute? overtime, string outcome)
     {
-        try
-        {
-            var entity = request.Key + "/" + log.Id;
-            if (!await _activityLog.HasAsync(userId, ActivityActionType.Create, ActivityEntityType.JiraIssue, entity))
-            {
-                var hours = (request.Seconds / 3600m).ToString("0.##", CultureInfo.CurrentCulture);
-                await _activityLog.LogAsync(
-                    userId,
-                    ActivityActionType.Create,
-                    ActivityEntityType.JiraIssue,
-                    entity,
-                    _localizer[request.Overtime ? "ActivityLog.JiraOvertimeLogged" : "ActivityLog.JiraTimeLogged", hours, request.Key!].Value);
-            }
-        }
-        catch (Exception ex)
-        {
-            // It is in Jira: a missing entry here must not read as a failed log.
-            _logger.LogError(ex, "Could not record a Jira work log.");
-        }
+        var text = request.Overtime ? "ActivityLog.JiraOvertimeLogged" : "ActivityLog.JiraTimeLogged";
+        await RecordAsync(userId, ActivityActionType.Create, request.Key + "/" + log.Id, text, request.Seconds, request.Key!);
 
         string? warning = null;
         if (overtime is not null)
@@ -312,6 +414,14 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
 
         return new JiraLogResult { Outcome = outcome, Id = log.Id, Warning = warning, Time = time };
     }
+
+    private string DeleteMessage(Exception ex) => JiraErrorHelper.ToUserMessage(
+        ex,
+        _localizer["JiraRequests.Log.DeleteFailed"].Value,
+        _localizer["JiraRequests.Log.DeleteDenied"].Value,
+        _localizer["Jira.NotFound"].Value,
+        _localizer["JiraRequests.Log.DeleteFailed"].Value,
+        withJiraMessages: true);
 
     private string Message(Exception ex) => JiraErrorHelper.ToUserMessage(
         ex,

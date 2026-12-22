@@ -86,7 +86,10 @@
     const logTime = window.ToolboxJiraWorklog.create({
         config, mover, onLogged,
         choicesFor: (issues) => choicesOf(issues.map((issue) => ({ issue }))),
-        onMoveOnly: moveOnly
+        onMoveOnly: moveOnly,
+        others: (keys) => state.items.filter((x) => !x.virtual && !x.rejected && !keys.includes(x.issue.key)).map((x) => x.issue)
+            .sort((a, b) => (a.statusCategory === 'done') - (b.statusCategory === 'done')),
+        parentsReady
     });
 
     const canLog = (item) => Boolean(item) && !item.virtual;
@@ -101,6 +104,29 @@
         keys.forEach((key) => state.reads.delete('timeline:' + key));
         loadLogged();
         loadPane();
+    }
+
+    /** Parents of these subtasks that can go on to testing now: every subtask of theirs is done, other people's too. */
+    async function parentsReady(keys) {
+        const token = state.token;
+        const items = new Map(state.items.filter((x) => x.tab === 'pending' && keys.includes(x.issue.key)).map((x) => [x.parent.key, x]));
+        const found = await Promise.all(Array.from(items.values(), async (item) => {
+            const { key } = item.parent;
+            let value;
+            try {
+                value = await READERS.siblings(key);
+            } catch (error) {
+                return null;
+            }
+            if (token !== state.token) return null;
+            // Jira's search can be behind: what was just moved is known here.
+            const own = new Map(state.data.subtasks.map((x) => [x.key, x]));
+            state.reads.set('siblings:' + key, { status: 'ready', value: Object.assign({}, value, { mine: value.mine.map((x) => own.get(x.key) || x) }) });
+            if (mover.routesFor(item.parent) === null) await mover.loadLive(item.parent);
+            const push = pushOf(item);
+            return push?.ready ? { key, to: push.route.to.name, push: () => startPush(item) } : null;
+        }));
+        return found.filter(Boolean);
     }
 
     const canAdd = (item) => Boolean(item?.parent);

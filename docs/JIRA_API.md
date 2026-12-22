@@ -112,6 +112,10 @@ for issue in found["issues"]:
 | WorklogPRO: thuộc tính của log (ô OT "Over Time?" có id 1) | `/rest/com.deniz.jira.worklog/1.0/attr/`, `/attr/applicable/{key}` | Yêu cầu (log giờ) |
 | WorklogPRO: log kèm thuộc tính | `/rest/com.deniz.jira.worklog/1.0/worklog/{worklogId}`, `/worklog/issue/{key}` | Yêu cầu (log giờ; chỉ dùng đường dẫn đầu) |
 | WorklogPRO: giới hạn số ngày được log | `/rest/com.deniz.jira.worklog/1.0/periods/limits` | Yêu cầu (log giờ) |
+| WorklogPRO: vai trò được miễn giới hạn ngày | `/rest/com.deniz.jira.worklog/1.0/periods/exempt`, `/periods/roles/exempt` | Yêu cầu (log giờ; chỉ dùng đường dẫn đầu) |
+| WorklogPRO: các kỳ log và kỳ đã khóa | `/rest/com.deniz.jira.worklog/1.0/periods` | |
+| WorklogPRO: quyền log của mình trên một issue, kèm vai trò trong dự án | `/rest/com.deniz.jira.worklog/1.0/issues/worklog/permission?issueKey={key}` | Yêu cầu (log giờ) |
+| WorklogPRO: có xóa được log này không | `/rest/com.deniz.jira.worklog/1.0/worklog/{worklogId}/check/delete` | |
 | WorklogPRO: mô tả mọi lệnh | `/rest/com.deniz.jira.worklog/1.0/application.wadl` | |
 
 - Kết quả tìm kiếm có phân trang: tăng `startAt` cho đến khi đủ `total`.
@@ -159,6 +163,7 @@ Các mẫu dưới đây theo REST API v2, **chưa chạy thử** trên Jira nà
 | Tạo subtask (Yêu cầu) | `POST /rest/api/2/issue` | `{"fields":{"project":{"key":"..."},"parent":{"key":"..."},"issuetype":{"id":"10101"},"summary":"...","customfield_10214":{"id":"..."},"priority":{"id":"..."},"timetracking":{"originalEstimate":"4h"},"duedate":"yyyy-MM-dd","description":"...","assignee":{"name":"..."}}}` |
 | Log giờ kèm OT (WorklogPRO) | `POST /rest/com.deniz.jira.worklog/1.0/worklog` | `{"issueKey":"...","workStart":"yyyy-MM-ddTHH:mm:ss+0700","timeSpent":3600,"comment":"...","adjustEstimate":"auto","workLogAttributes":[{"attrTypeId":1,"attrValue":"no"}]}`. Tên trường lấy từ `application.wadl`; dạng `workStart` và giá trị khi có OT (có thể là `yes`) **chưa xác nhận**. Có người báo lệnh này trả 200 mà không tạo log: luôn đọc lại sau khi ghi |
 | Log giờ, dự phòng khi Jira không có WorklogPRO (Yêu cầu) | `POST /rest/api/2/issue/{key}/worklog?adjustEstimate=auto` (hoặc `leave`, `new&newEstimate=0h`) | `{"started":"yyyy-MM-ddTHH:mm:ss.000+0700","timeSpentSeconds":3600,"comment":"..."}` |
+| Xóa log (Yêu cầu, log vừa ghi) | `DELETE /rest/api/2/issue/{key}/worklog/{id}?adjustEstimate=auto` (hoặc `leave`, `new&newEstimate=90m`) | Không có body. Không khôi phục được |
 | Thêm comment | `POST /rest/api/2/issue/{key}/comment` | `{"body":"..."}` |
 | Tạo issue | `POST /rest/api/2/issue` | `{"fields":{"project":{"key":"..."},"issuetype":{"id":"..."},"summary":"..."}}` |
 | Sửa trường (hạn: `duedate`) | `PUT /rest/api/2/issue/{key}` | `{"fields":{"duedate":"yyyy-MM-dd"}}` |
@@ -185,7 +190,7 @@ Chọn cách nhẹ nhất đủ cho việc đang làm:
 3. **`JiraClient` với Jira thật:** một console project tạm **ngoài repo**, biên dịch kèm file nguồn của app rồi gọi `JiraClient.WithToken` (mẫu bên dưới).
 4. **Cả app với Jira thật:** app **không** đọc `JIRA_BASE_URL` / `JIRA_TOKEN`. Chủ dự án tự đăng nhập, hoặc tự dán token ở trang Cài đặt của bản Desktop; AI không nhập token hay mật khẩu vào form.
 
-Trong `JiraClient`, bốn hàm thay đổi issue là `TransitionAsync` (`POST .../transitions`), `UpdateDueDateAsync` (`PUT /issue/{key}`), `CreateSubtaskAsync` (`POST /issue`) và `AddWorklogAsync` (log giờ, qua WorklogPRO hoặc `POST .../worklog`); hai hàm sau Toolkit không có lệnh xóa, muốn bỏ thì xóa trên Jira: áp dụng mục 5, kể cả khi gọi qua màn Quy trình, Yêu cầu hay Quản lý công việc. `TransitionAsync` đã ghi thật ngày 22/12/2026 trên issue test do chủ dự án chỉ định (subtask một bước, Story hai bước). App cũng dùng `POST` cho đăng nhập, đăng xuất và `/rest/api/2/search` (JQL dài); những lệnh đó không sửa issue. Khi gọi tay thì tìm bằng `GET`.
+Trong `JiraClient`, năm hàm thay đổi issue là `TransitionAsync` (`POST .../transitions`), `UpdateDueDateAsync` (`PUT /issue/{key}`), `CreateSubtaskAsync` (`POST /issue`; Toolkit không có lệnh xóa subtask), `AddWorklogAsync` (log giờ, qua WorklogPRO hoặc `POST .../worklog`) và `DeleteWorklogAsync` (`DELETE .../worklog/{id}`, xóa hẳn): áp dụng mục 5, kể cả khi gọi qua màn Quy trình, Yêu cầu hay Quản lý công việc. `TransitionAsync` đã ghi thật ngày 22/12/2026 trên issue test do chủ dự án chỉ định (subtask một bước, Story hai bước). App cũng dùng `POST` cho đăng nhập, đăng xuất và `/rest/api/2/search` (JQL dài); những lệnh đó không sửa issue. Khi gọi tay thì tìm bằng `GET`.
 
 Mẫu console tạm (`jira-probe.csproj`, sửa `<Web>` theo máy):
 

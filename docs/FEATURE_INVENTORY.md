@@ -584,15 +584,20 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-15 | **Log giờ** cho một hoặc nhiều subtask (tối đa 20) từ chi tiết, thanh chọn nhiều, menu chuột phải hoặc phím L: ngày, thời gian làm (`1h 30m`, `1,5h`), giờ bắt đầu tự nối tiếp (bỏ giờ nghỉ trưa và log đã có, sửa được), nội dung, ước tính còn lại (tự giảm, giữ nguyên, về 0). Bấm một lần để điền phần ước tính còn lại hoặc phần còn thiếu của ngày | | |
 | JREQ-16 | Ô **Làm thêm giờ (OT)** ghi vào "Over Time?" của WorklogPRO, đọc lại sau khi ghi và báo nếu Jira lưu khác. Jira không có WorklogPRO thì ẩn ô này | | |
 | JREQ-17 | Log xong tự chuyển trạng thái (tùy chọn): log trước, chuyển sau; log lỗi thì giữ nguyên trạng thái, việc khác vẫn tiếp tục. "Chỉ chuyển trạng thái, không log" khi không cần log | | |
-| JREQ-18 | Cảnh báo, không chặn: quá giờ trong ngày mà không đánh dấu OT, ngày nghỉ, trùng khung giờ, giờ chưa tới, vượt ước tính, quá giới hạn ngày của WorklogPRO. Không ghi trùng khi mất mạng hoặc bấm hai lần, như JREQ-14 | | |
+| JREQ-18 | Cảnh báo, không chặn: quá giờ trong ngày mà không đánh dấu OT, ngày nghỉ, trùng khung giờ, giờ chưa tới, vượt ước tính. Không ghi trùng khi mất mạng hoặc bấm hai lần, như JREQ-14 | | |
+| JREQ-19 | **Chặn** log cho ngày lùi quá giới hạn của WorklogPRO (đang là 1 ngày): báo ngay dưới ô Ngày, ghi rõ ngày sớm nhất được log; vai trò được miễn thì không chặn | | |
+| JREQ-20 | Chia giờ còn thiếu của ngày cho các dòng trống theo ước tính, từng 15 phút; xem và sửa trước khi ghi | | |
+| JREQ-21 | Gợi ý "Đã làm khoảng …" theo thời gian subtask ở trạng thái đang xử lý, chỉ tính giờ làm và trừ giờ đã log; bấm mới điền | | |
+| JREQ-22 | Thêm hoặc bỏ subtask ngay trong hộp log; chọn từng dòng có chuyển trạng thái hay không | | |
+| JREQ-23 | Sau khi log: ước tính còn lại bằng 0 thì hỏi chuyển `Done`; mọi subtask của cha đã xong thì gợi ý chuyển issue cha | | |
+| JREQ-24 | Xóa log vừa ghi ngay trong hộp kết quả (hỏi lại một lần): chỉ log của mình, trả ước tính còn lại về như cũ, không đổi trạng thái | | |
 
 ### Đã biết / chưa kiểm tra
 
 - Số đếm từng tab đã đối chiếu với Jira thật (22/12/2026). "Đã mở lại" chưa có trường hợp thật, mới kiểm bằng dữ liệu giả.
 - Chuyển trạng thái và đẩy issue cha đã ghi thật trên 1 subtask và 1 Story test (22/12/2026). Chuyển nhiều việc một lần mới kiểm bằng dữ liệu giả.
-- Tạo subtask và log giờ (cả OT) chưa ghi trên Jira thật; các bước tự thử ở mục 9 của kế hoạch.
+- Tạo subtask, log có OT và xóa log chưa được xác nhận trên Jira thật; các bước tự thử ở mục 9 của kế hoạch.
 - Subtask đã `Done` không chuyển ngược được trên Jira thật.
-- Chưa có (giai đoạn E): chia giờ còn thiếu cho nhiều subtask, gợi ý giờ theo workflow, xóa log vừa ghi.
 
 ---
 

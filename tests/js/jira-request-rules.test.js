@@ -256,3 +256,35 @@ test('only finishing asks for hours', () => {
   assert.equal(rules.asksForLog({ name: 'Rejected', category: 'done' }), false);
   assert.equal(rules.asksForLog({ name: 'In Progress', category: 'indeterminate' }), false);
 });
+
+test('the hours that are missing are shared by estimate, in quarters of an hour', () => {
+  const h = (list) => list.map((x) => x / 3600);
+  const share = (total, weights) => h(rules.shareTime(total * 3600, weights));
+  assert.deepEqual(share(5, [3, 2]), [3, 2]);
+  assert.deepEqual(share(8, [1, 1, 1]), [2.75, 2.75, 2.5]);
+  // No estimate counts as an average one.
+  assert.deepEqual(share(4, [0, 0]), [2, 2]);
+  assert.deepEqual(share(6, [4, 0, 2]), [2.75, 2, 1.25]);
+  // A small one still gets a quarter, and fewer quarters than rows leave some empty.
+  assert.deepEqual(share(8, [100, 1]), [7.75, 0.25]);
+  assert.deepEqual(share(0.5, [1, 3, 2]), [0, 0.25, 0.25]);
+  // What is not a whole quarter is not lost.
+  assert.equal(rules.shareTime(4000, [1, 1]).reduce((a, b) => a + b), 4000);
+});
+
+test('time in progress counts working hours only, without what is logged', () => {
+  const move = (at, to) => ({ at, to });
+  const active = (m) => m.to === 'In Progress';
+  const worked = (moves, date, minute, existing = []) => { const x = rules.workedTime(moves, active, { date, minute }, existing); return [x.total / 3600, x.onDay / 3600]; };
+  assert.deepEqual(worked([move('2026-12-22T08:00:00', 'In Progress')], '2026-12-22', 660), [3, 3]);
+  // Lunch does not count, nor does the evening.
+  assert.deepEqual(worked([move('2026-12-22T11:00:00', 'In Progress')], '2026-12-22', 870), [2, 2]);
+  assert.deepEqual(worked([move('2026-12-22T17:00:00', 'In Progress')], '2026-12-22', 1200), [0.5, 0.5]);
+  // Friday 15:30 to Monday 10:00, over a weekend.
+  assert.deepEqual(worked([move('2026-12-18T15:30:12.345', 'In Progress')], '2026-12-21', 600), [4, 2]);
+  // Waiting is not work.
+  assert.deepEqual(worked([move('2026-12-22T08:00:00', 'In Progress'), move('2026-12-22T09:00:00', 'Pending'), move('2026-12-22T10:00:00', 'In Progress')], '2026-12-22', 660), [2, 2]);
+  assert.deepEqual(worked([move('2026-12-22T08:00:00', 'In Progress')], '2026-12-22', 660, [{ start: 480, seconds: 5400 }]), [3, 1.5]);
+  assert.deepEqual(worked([move('2026-12-22T14:00:00', 'In Progress')], '2026-12-21', 1440), [0, 0]);
+  assert.deepEqual(worked([], '2026-12-22', 660), [0, 0]);
+});

@@ -11,11 +11,14 @@ namespace ToolboxWeb.Web.Infrastructure.Jira;
 //   [late]       no answer, and the log only shows up ten seconds later
 //   [gone]       answered as if it went well the first time, but nothing was logged
 //   [noot]       logged, but the overtime box stays empty
+//   [keep]       logged, but Jira refuses to delete it again
+//   [slow]       logged; deleting it works, but the answer never arrives
 public sealed partial class FakeJiraClient
 {
     private sealed record SampleLog(string Key, JiraOwnLog Log, string Comment, string Overtime);
 
     private readonly List<SampleLog> _logs = [];
+    private int _logCount;
     private readonly Dictionary<string, long> _remaining = new(StringComparer.OrdinalIgnoreCase);
 
     public async Task<JiraIssueTime> GetIssueTimeAsync(string issueKey, CancellationToken cancellationToken = default)
@@ -42,7 +45,9 @@ public sealed partial class FakeJiraClient
     public Task<List<JiraLogAttribute>?> GetLogAttributesAsync(string issueKey, CancellationToken cancellationToken = default) =>
         Task.FromResult<List<JiraLogAttribute>?>([new JiraLogAttribute(1, "Over Time?", "BOOL", true, "no")]);
 
-    public Task<int?> GetLogDaysBackAsync(CancellationToken cancellationToken = default) => Task.FromResult<int?>(1);
+    // One day back, but in DNTUM the account has a role that lifts the limit.
+    public Task<Dictionary<string, int>> GetLogDaysBackAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default) =>
+        Task.FromResult(issueKeys.Where(x => !x.StartsWith("DNTUM-", StringComparison.OrdinalIgnoreCase)).ToDictionary(x => x, _ => 1, StringComparer.OrdinalIgnoreCase));
 
     public Task<Dictionary<int, string>> GetLogAttributeValuesAsync(string worklogId, CancellationToken cancellationToken = default)
     {
@@ -88,11 +93,36 @@ public sealed partial class FakeJiraClient
             lock (_workLock)
             {
                 var overtime = Plays("[noot]") ? "no" : log.Attributes?.GetValueOrDefault(1) ?? "no";
-                _logs.Add(new SampleLog(log.IssueKey, new JiraOwnLog((9500 + _logs.Count).ToString(CultureInfo.InvariantCulture), log.Started, log.Seconds), log.Comment, overtime));
+                _logs.Add(new SampleLog(log.IssueKey, new JiraOwnLog((9500 + ++_logCount).ToString(CultureInfo.InvariantCulture), log.Started, log.Seconds), log.Comment, overtime));
                 if (log.Remaining == JiraLogRemaining.Zero)
                 {
                     _remaining[log.IssueKey] = 0;
                 }
+            }
+        }
+    }
+
+    public async Task DeleteWorklogAsync(string issueKey, string worklogId, string remaining, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(300, cancellationToken);
+        lock (_workLock)
+        {
+            var log = _logs.FirstOrDefault(x => x.Log.Id == worklogId)
+                ?? throw new JiraApiException(HttpStatusCode.NotFound, "{\"errorMessages\":[\"Cannot find worklog.\"],\"errors\":{}}");
+            if (log.Comment.Contains("[keep]", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new JiraApiException(HttpStatusCode.BadRequest, "{\"errorMessages\":[\"The sample Jira keeps this log.\"],\"errors\":{}}");
+            }
+
+            _logs.Remove(log);
+            if (remaining.EndsWith('m'))
+            {
+                _remaining[issueKey] = long.Parse(remaining[..^1], CultureInfo.InvariantCulture) * 60;
+            }
+
+            if (log.Comment.Contains("[slow]", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new TaskCanceledException("The sample Jira did not answer.");
             }
         }
     }

@@ -52,9 +52,15 @@ public sealed class JiraLogForm
     /// <summary>The add-on's overtime box as Jira names it; null when this Jira has none.</summary>
     public string? Overtime { get; init; }
 
-    /// <summary>How many days back WorklogPRO is set to allow; null when there is no limit or it is not known.</summary>
-    public int? DaysBack { get; init; }
+    /// <summary>
+    /// Issue key → how many days back WorklogPRO lets this account log there. An issue that is not
+    /// listed has no limit (none is set, or a project role lifts it), or it could not be read.
+    /// </summary>
+    public Dictionary<string, int> DaysBack { get; init; } = [];
     public decimal HoursPerDay { get; init; }
+
+    /// <summary>Statuses that wait for somebody else: time spent in them is not work.</summary>
+    public List<string> WaitingStatuses { get; init; } = [];
 }
 
 /// <summary>What the person already logged on one day.</summary>
@@ -90,6 +96,22 @@ public sealed class JiraLogRequest
     public bool CheckOnly { get; set; }
 }
 
+/// <summary>Body of POST /JiraRequests/DeleteWorklog: a log the dialog has just written.</summary>
+public sealed class JiraLogDeleteRequest
+{
+    public string? Key { get; set; }
+    public string? Id { get; set; }
+
+    /// <summary>As it was written: a log somebody changed since is left alone.</summary>
+    public string? Started { get; set; }
+    public long Seconds { get; set; }
+    public string? Remaining { get; set; }
+
+    /// <summary>The remaining estimate before the log and right after it, in seconds.</summary>
+    public long Before { get; set; }
+    public long After { get; set; }
+}
+
 public sealed class JiraLogResult
 {
     public const string Created = "created";
@@ -97,6 +119,7 @@ public sealed class JiraLogResult
     public const string Failed = "failed";
     public const string Missing = "missing";
     public const string Unknown = "unknown";
+    public const string Deleted = "deleted";
 
     public string Outcome { get; init; } = string.Empty;
     public string Id { get; init; } = string.Empty;

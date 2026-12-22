@@ -85,14 +85,23 @@ public interface IJiraClient : IDisposable
     /// <summary>The fields WorklogPRO asks for on a log of this issue; null when this Jira does not have the add-on.</summary>
     Task<List<JiraLogAttribute>?> GetLogAttributesAsync(string issueKey, CancellationToken cancellationToken = default);
 
-    /// <summary>How many days back WorklogPRO is set to allow a log; null without a limit.</summary>
-    Task<int?> GetLogDaysBackAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// How many days back WorklogPRO lets this account log on each issue; issues without a limit are
+    /// left out (none is set, or the account has a project role that lifts it).
+    /// </summary>
+    Task<Dictionary<string, int>> GetLogDaysBackAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default);
 
     /// <summary>WorklogPRO's fields of one log: field id → value as it stores it.</summary>
     Task<Dictionary<int, string>> GetLogAttributeValuesAsync(string worklogId, CancellationToken cancellationToken = default);
 
     /// <summary>Writes one work log. A good answer does not prove it exists: read the issue again.</summary>
     Task AddWorklogAsync(JiraNewLog log, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes one work log for good. remaining: "auto" (Jira gives its time back to the remaining
+    /// estimate), "leave", or the new remaining estimate as Jira writes it ("90m").
+    /// </summary>
+    Task DeleteWorklogAsync(string issueKey, string worklogId, string remaining, CancellationToken cancellationToken = default);
 
     /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
     Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);

@@ -415,11 +415,70 @@
         return own.map((x, i) => (x && (there.some((y) => crosses(x, y)) || own.some((y, j) => j !== i && y && crosses(x, y))) ? i : -1)).filter((i) => i >= 0);
     }
 
+    /**
+     * Shares a time among rows by their weights (an estimate; 0 when there is none: it counts as an
+     * average one), in quarters of an hour. The parts add up to the total; when there are fewer
+     * quarters than rows, the rows with the smallest weight get nothing.
+     */
+    function shareTime(total, weights) {
+        const step = 900;
+        const known = weights.filter((x) => x > 0);
+        const average = known.length ? known.reduce((sum, x) => sum + x, 0) / known.length : 1;
+        const all = weights.map((x) => (x > 0 ? x : average));
+        const sum = all.reduce((a, b) => a + b, 0);
+        const units = Math.floor(total / step);
+        const byWeight = all.map((_, i) => i).sort((a, b) => all[b] - all[a] || a - b);
+        // One quarter each first, the rest by weight, what rounding left over to the largest remainders.
+        const base = Math.min(units, all.length);
+        const parts = all.map((_, i) => (byWeight.indexOf(i) < base ? 1 : 0));
+        const ideal = all.map((x) => (units * x) / sum);
+        for (let left = units - base; left > 0; left--) {
+            const next = byWeight.reduce((best, i) => (ideal[i] - parts[i] > ideal[best] - parts[best] + 1e-9 ? i : best));
+            parts[next]++;
+        }
+        const seconds = parts.map((x) => x * step);
+        seconds[byWeight[0]] += total - units * step;
+        return seconds;
+    }
+
+    /**
+     * Working time a subtask spent in progress, in seconds: { total, onDay }. Only 08:00–12:00 and
+     * 13:30–17:30 of Monday to Friday count; onDay is the part on until.date that no log covers yet.
+     * moves: its status changes, [{ at, … }]; isActive(move): whether the status it went to is work.
+     * until: { date: "yyyy-MM-dd", minute }.
+     */
+    function workedTime(moves, isActive, until, existing) {
+        const minuteAt = (at) => Date.parse(String(at).slice(0, 16) + 'Z') / 60000;
+        const end = minuteAt(until.date + 'T00:00') + until.minute;
+        const sorted = (moves || []).map((move) => ({ at: minuteAt(move.at), active: isActive(move) })).sort((a, b) => a.at - b.at);
+        const spans = sorted.map((x, i) => ({ start: x.at, end: Math.min(end, i + 1 < sorted.length ? sorted[i + 1].at : end), active: x.active })).filter((x) => x.active && x.end > x.start);
+        const day = minuteAt(until.date + 'T00:00');
+        const taken = (existing || []).map((x) => ({ start: day + x.start, end: day + endOf(x.start, x.seconds / 60, false) }));
+        let total = 0;
+        let onDay = 0;
+        spans.forEach((span) => {
+            for (let from = Math.max(Math.floor(span.start / 1440), end / 1440 - 60 | 0) * 1440; from < span.end; from += 1440) {
+                // 1 January 1970 was a Thursday.
+                const weekday = (from / 1440 + 4) % 7;
+                if (weekday === 0 || weekday === 6) continue;
+                [[DAY.start, DAY.breakStart], [DAY.breakEnd, DAY.end]].forEach(([a, b]) => {
+                    const start = Math.max(span.start, from + a);
+                    const stop = Math.min(span.end, from + b);
+                    if (stop <= start) return;
+                    total += stop - start;
+                    if (from !== day) return;
+                    for (let minute = start; minute < stop; minute++) if (!taken.some((x) => minute >= x.start && minute < x.end)) onDay++;
+                });
+            }
+        });
+        return { total: total * 60, onDay: onDay * 60 };
+    }
+
     /** Finishing a subtask asks for its hours first; rejecting or cancelling one does not. */
     const asksForLog = (choice) => choice.category === 'done' && !isRejected({ statusCategory: 'done', status: choice.name });
 
     return {
-        secondsOf, writtenTime, minuteOf, clockOf, endOf, placeLogs, overlapping, asksForLog,
+        secondsOf, writtenTime, minuteOf, clockOf, endOf, placeLogs, overlapping, shareTime, workedTime, asksForLog,
         subtaskKind, titleTaken, titleFor, titlesOf, estimateOf, parentStart,
         TABS, LIFECYCLE, milestoneOf, stageOf, reopenOf, finishedAt, build, parentsToCheck, subtasksToCheck, inTab, counts, CHIPS, matches, sort, range, moveChoices, parentPush
     };
