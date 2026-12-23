@@ -172,3 +172,12 @@ public sealed class JiraTransitionResult
     public string? Message { get; init; }
     public JiraWorkIssue? Issue { get; set; }
 }
+
+/// <summary>The parent of subtasks that are being finished: the issue, its subtasks (anyone's) and how many of them are open.</summary>
+public sealed record JiraParentState(JiraWorkIssue Issue, int Subtasks, int Open);
+
+/// <summary>Body of POST /JiraWorkflow/Parents.</summary>
+public sealed class JiraParentsRequest
+{
+    public List<string> Keys { get; set; } = [];
+}

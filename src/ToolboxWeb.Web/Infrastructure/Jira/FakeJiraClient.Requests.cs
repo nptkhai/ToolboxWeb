@@ -62,6 +62,9 @@ public sealed partial class FakeJiraClient
         var shared = add("VLUM", Bug, "Open", "[VLU] Không tải được danh sách miễn giảm", "High", 0, null);
         add("VLUM", Sub, "In Progress", "[VLU] Kiểm tra dữ liệu miễn giảm", "High", 2, 1, mine: false, parent: shared);
 
+        // Finished without an hour logged.
+        add("HUFI", Sub, "Done", "[HUFI] Rà soát log giao dịch cổng thanh toán", "Low", 0, -1, parent: epic);
+
         // The older samples have subtasks without a parent, which a real Jira never has.
         foreach (var issue in issues.Where(x => x.Subtask && x.Parent.Length == 0))
         {

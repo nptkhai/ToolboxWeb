@@ -164,7 +164,7 @@
                     const own = extra.get(task.id);
                     const id = 'sch-extra-' + task.key;
                     return `<li><input class="form-check-input" type="checkbox" id="${esc(id)}" data-sch-extra="${esc(task.id)}"${own.on ? ' checked' : ''}>`
-                        + `<label for="${esc(id)}"><span class="wf-key">${esc(task.key)}</span> ${esc(task.title)}</label>`
+                        + `<label for="${esc(id)}">${J.keyLink(task.key, board.config.browseBase, board.text.OpenInJira)} ${esc(task.title)}</label>`
                         + `<input class="form-control form-control-sm" type="text" data-sch-extra-value="${esc(task.id)}" value="${esc(own.value)}" aria-label="${esc(fmt(text['Auto.EstimateOf'], task.key))}" autocomplete="off"></li>`;
                 };
                 els.extra.hidden = !list.length;

@@ -19,7 +19,7 @@
         "Counter", "Syncing", "SyncDone", "SyncFailed", "TabAll", "TabOther", "TabMeta", "TabMetaAll", "Pin", "Unpin",
         "Chip.Overdue", "Chip.Waiting", "Chip.NoEstimate", "NoCatalog", "NoCatalogSync", "OpenCatalogs", "Loading", "LoadFailed",
         "Retry", "EmptyTab", "EmptySearch", "Truncated", "PickIssue", "Back", "OpenInJira", "CopyKey", "Copied", "Field.Reporter",
-        "Field.TypePriority", "Field.Due", "Field.Estimate", "Field.Assignee", "Field.Updated", "Field.Workflow", "DetailTabs",
+        "Field.TypePriority", "Field.Due", "Field.Estimate", "Field.Assignee", "Field.Updated", "Field.Workflow", "Field.Logged", "DetailTabs",
         "Tab.Content", "Tab.Flow", "Tab.Comments", "NoDescription", "NoComments", "CommentsMore", "DetailLoading", "DetailFailed",
         "Flow.Statuses", "Flow.Next", "Flow.From", "Flow.NoNext", "Flow.NoFrom", "Flow.Unknown", "Flow.ByDefault", "Flow.Mapped", "Flow.Inferred", "Late",
         "Waiting", "Unassigned", "NoDue", "NoEstimate", "ListLabel", "Current", "Count.Unknown",
@@ -31,8 +31,10 @@
         "Cmd.Tab", "Cmd.List", "Cmd.Kanban", "Cmd.Refresh", "Cmd.Sync", "Cmd.Export",
         "Export.Empty", "Export.Failed", "Export.Key", "Export.Summary", "Export.Status", "Export.Workflow", "Export.Type",
         "Export.Priority", "Export.Assignee", "Export.Reporter", "Export.Due", "Export.DaysLate", "Export.Estimate",
-        "Export.Project", "Export.Updated"
+        "Export.Project", "Export.Updated", "Log.PickSubtask", "Move.ResolutionNeeded", "Move.ResolutionOptional"
     ];
+    // The work-log dialog of the Requests screen, with its texts.
+    string[] requests = ["Field.Parent", "Skip.there", "Skip.noroute", "Keys.Log", "Cmd.Log", .. JiraDialogTexts.Create, .. JiraDialogTexts.Log];
     var config = new
     {
         baseUrl = JiraCatalogService.NormalizeBaseUrl(Model),
@@ -41,18 +43,27 @@
         searchUrl = Url.Action("Search", "JiraWorkflow"),
         countUrl = Url.Action("Count", "JiraWorkflow"),
         issueUrl = Url.Action("Issue", "JiraWorkflow"),
+        historyUrl = Url.Action("History", "JiraRequests"),
+        logFormUrl = Url.Action("LogForm", "JiraRequests"),
+        logDayUrl = Url.Action("LogDay", "JiraRequests"),
+        logUrl = Url.Action("Worklog", "JiraRequests"),
+        logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
+        maxLogIssues = JiraWorklogService.MaxIssues,
+        maxLogComment = JiraWorklogService.MaxCommentLength,
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         maxIssues = JiraWorkService.MaxIssuesPerTab,
         sheetUrl = Url.Content("~/vendor/sheetjs/js/xlsx.full.min.js"),
-        text = keys.ToDictionary(k => k, k => T["JiraWorkflow." + k].Value)
+        text = keys.Select(k => (Key: k, Name: "JiraWorkflow." + k)).Concat(requests.Select(k => (Key: k, Name: "JiraRequests." + k)))
+            .ToDictionary(x => x.Key, x => T[x.Name].Value)
     };
 }
 
 @section Styles {
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
 }
 
 <div class="wf-page" data-wf-page>
@@ -118,6 +129,7 @@
 </div>
 
 <partial name="_JiraMoveDialog" model="Model" />
+<partial name="~/Views/JiraRequests/_LogDialog.cshtml" />
 
 @* Kanban: how many issues a column should hold at most (kept in this browser, per workflow). *@
 <div class="modal fade" id="wf-limit-modal" tabindex="-1" aria-labelledby="wf-limit-title" aria-hidden="true">
@@ -166,6 +178,8 @@
     <script src="~/js/jira-common.js" asp-append-version="true"></script>
     <partial name="_JiraCatalogScript" model="Model" />
     <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
     <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
     <script src="~/js/jira-workflow.js" asp-append-version="true"></script>
 }

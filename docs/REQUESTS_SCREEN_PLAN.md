@@ -344,6 +344,12 @@ Chạy dịch vụ và quy tắc thật của màn hình trong một console t�
 - Hộp log xếp lại theo lưới chung cho phần đầu và từng dòng; đã đo độ thẳng hàng từ 390 đến 1440px, nền sáng và tối.
 - Mới kiểm bằng dữ liệu giả; **tiếp nhận nhiều chưa chạy trên Jira thật**.
 
+### Bổ sung theo yêu cầu của chủ dự án (23/12/2026)
+
+- Tab **Cần bổ sung** (`missing`, trùng với các tab khác như "Ngày hôm nay"): issue cha đã xong, hoặc chưa xong nhưng đã qua "Ready To Test", mà không có subtask của mình; subtask không bị từ chối mà chưa có giờ log nào khi chính nó hoặc issue cha đã xong. Số liệu Jira thật 30 ngày (`GET`): 5/95 issue cha đã xong không có subtask của chủ dự án, 1/93 subtask đã xong chưa log. Dòng issue cha chỉ nằm ở tab này.
+- Khi subtask sang `Done`, hộp log và hộp chuyển trạng thái cho chọn trạng thái mới của issue cha (`parentsPanel` trong `jira-move.js`, `POST /JiraWorkflow/Parents` đếm subtask của mọi người). Không chọn sẵn; ghi sau cùng, chỉ khi các subtask của nó trong hộp đều xong.
+- Hộp log có "Mỗi subtask một ngày". Mã issue ở mọi nơi mở Jira.
+
 ## 10. Kiểm thử và nghiệm thu
 
 - **Kiểm thử tự động:** phân loại đã có ở `tests/js` (`node --test tests/js/jira-request-rules.test.js`, dùng bộ test sẵn của Node, không thêm thư viện). Đọc thời lượng, nối giờ, trùng giờ cũng nằm trong bộ này. Phần chống ghi trùng ở máy chủ đã thử bằng một chương trình tạm ngoài repo; `tests/ToolboxWeb.Tests` vẫn chỉ có README, nên chưa có kiểm thử tự động cho phần đó (đề xuất xUnit, Apache-2.0, không phát hành kèm app).

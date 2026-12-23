@@ -10,7 +10,8 @@ namespace ToolboxWeb.Web.Services;
 /// </summary>
 public interface IJiraRequestService
 {
-    Task<JiraRequestData> GetAsync(JiraSession session, int days, CancellationToken cancellationToken = default);
+    /// <param name="finished">Also my finished parents without a subtask of mine (<see cref="JiraRequestData.Finished"/>).</param>
+    Task<JiraRequestData> GetAsync(JiraSession session, int days, bool finished = false, CancellationToken cancellationToken = default);
 
     /// <summary>Status changes per issue, oldest first; an issue Jira does not show is left out.</summary>
     Task<Dictionary<string, List<JiraStatusMove>>> GetHistoryAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken = default);
@@ -38,7 +39,7 @@ public sealed class JiraRequestService : IJiraRequestService
         _work = work;
     }
 
-    public async Task<JiraRequestData> GetAsync(JiraSession session, int days, CancellationToken cancellationToken = default)
+    public async Task<JiraRequestData> GetAsync(JiraSession session, int days, bool finished = false, CancellationToken cancellationToken = default)
     {
         var subtasksTask = _work.SearchAsync(
             session,
@@ -50,29 +51,38 @@ public sealed class JiraRequestService : IJiraRequestService
             "issuetype in standardIssueTypes() AND assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
             ParentFields,
             cancellationToken);
-        await Task.WhenAll(subtasksTask, openTask);
+        var finishedTask = finished
+            ? _work.SearchAsync(
+                session,
+                string.Create(CultureInfo.InvariantCulture, $"issuetype in standardIssueTypes() AND assignee = currentUser() AND statusCategory = Done AND updated >= -{days}d ORDER BY updated DESC"),
+                ParentFields,
+                cancellationToken)
+            : Task.FromResult(new JiraWorkSearchResult());
+        await Task.WhenAll(subtasksTask, openTask, finishedTask);
         var subtasks = subtasksTask.Result;
         var open = openTask.Result;
+        var closed = finishedTask.Result;
 
         var withMine = subtasks.Issues.Select(x => x.Parent).Where(x => x.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var openKeys = open.Issues.Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var readKeys = open.Issues.Concat(closed.Issues).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Parents that are finished, or somebody else's.
-        var missingTask = SearchChunksAsync(session, "key in ({0})", withMine.Where(x => !openKeys.Contains(x)), ParentFields, cancellationToken);
+        var missingTask = SearchChunksAsync(session, "key in ({0})", withMine.Where(x => !readKeys.Contains(x)), ParentFields, cancellationToken);
 
         // A parent with subtasks but none of mine above: mine may only be older than the chosen days.
-        var unsure = open.Issues.Where(x => x.SubtaskCount > 0 && !withMine.Contains(x.Key)).Select(x => x.Key).ToList();
+        var unsure = open.Issues.Concat(closed.Issues).Where(x => x.SubtaskCount > 0 && !withMine.Contains(x.Key)).Select(x => x.Key).ToList();
         var olderTask = SearchChunksAsync(session, "parent in ({0}) AND assignee = currentUser()", unsure, null, cancellationToken);
         await Task.WhenAll(missingTask, olderTask);
 
         withMine.UnionWith(olderTask.Result.SelectMany(x => x.Issues).Select(x => x.Parent));
-        var results = missingTask.Result.Concat(olderTask.Result).Append(subtasks).Append(open).ToList();
+        var results = missingTask.Result.Concat(olderTask.Result).Append(subtasks).Append(open).Append(closed).ToList();
         return new JiraRequestData
         {
             Today = AppClock.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             Subtasks = subtasks.Issues,
-            Parents = open.Issues.Concat(missingTask.Result.SelectMany(x => x.Issues)).ToList(),
+            Parents = open.Issues.Concat(closed.Issues).Concat(missingTask.Result.SelectMany(x => x.Issues)).ToList(),
             Unclaimed = open.Issues.Select(x => x.Key).Where(x => !withMine.Contains(x)).ToList(),
+            Finished = closed.Issues.Select(x => x.Key).Where(x => !withMine.Contains(x)).ToList(),
             Truncated = results.Any(x => x.Truncated),
             Warnings = results.SelectMany(x => x.Warnings).Distinct().ToList()
         };

@@ -553,6 +553,9 @@ Lưu ý:
 | JWF-16 | Xuất Excel đúng những việc đang thấy (tab, tìm kiếm, chip): mã, tiêu đề, trạng thái, workflow, loại, ưu tiên, người xử lý, người yêu cầu, hạn, số ngày trễ, ước tính, dự án, cập nhật | | |
 | JWF-17 | Ngưỡng số việc cho từng cột Kanban (nhớ trong trình duyệt theo workflow): vượt thì đầu cột tô cảnh báo "5 / 4"; hộp xác nhận báo trước khi một lần chuyển làm cột vượt ngưỡng | | |
 | JWF-18 | Dự án mà tài khoản không quản trị (không có trong danh mục): workflow được suy ra từ scheme dùng chung theo loại issue, nếu trạng thái của việc thuộc workflow đó; tab Luồng workflow ghi "suy ra từ scheme dùng chung". Việc vẫn không xác định được chỉ hiện ở Danh sách. Bảng Kanban lọc theo chip và ô tìm như danh sách | | |
+| JWF-19 | **Log giờ** cho subtask (chi tiết, menu chuột phải, thanh chọn nhiều, phím L, Ctrl+K) bằng hộp của màn Yêu cầu; chuyển subtask sang `Done` thì hỏi log trước. Issue không phải subtask thì không log | | |
+| JWF-20 | Chuyển subtask sang `Done` thì chọn được trạng thái mới cho **issue cha** ngay trong hộp (log và chuyển trạng thái), mặc định giữ nguyên; chỉ chuyển khi mọi subtask trong hộp đã xong. Dùng chung cho Quy trình, Yêu cầu, Lập lịch | | |
+| JWF-21 | Mọi **mã issue** ở Quy trình, Yêu cầu, Lập lịch và các hộp của chúng là liên kết mở issue trên Jira (tab mới); bấm mã không chọn dòng hay thẻ | | |
 
 ### Đã biết / chưa kiểm tra
 
@@ -597,6 +600,8 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-24 | Xóa log vừa ghi ngay trong hộp kết quả (hỏi lại một lần): chỉ log của mình, trả ước tính còn lại về như cũ, không đổi trạng thái | | |
 | JREQ-25 | **Tiếp nhận nhiều**: đánh dấu các dòng chờ tiếp nhận (tối đa 20) rồi bấm "Tiếp nhận N issue" (hoặc phím N, menu chuột phải). Mỗi issue cha một dòng: tiêu đề của cha, Sub-task Type `Developing`, `To Do`, `2h`, hạn hôm nay, sửa được; ưu tiên theo cha, giao cho tôi. Tạo xong issue cha tự chuyển sang `In Developing`, chỉ ghi chú. Dòng lỗi không chặn dòng khác, làm tiếp được phần còn lại, không tạo trùng (JREQ-14) | | |
 | JREQ-26 | Ô **Ẩn việc đã xong**, mặc định bật, được nhớ: ẩn tab "Đã hoàn tất", việc đã xong và bị từ chối. Bỏ chọn thì hiện lại, kèm ô chọn số ngày. "Chưa hoàn tất" và "Đã mở lại" luôn hiện | | |
+| JREQ-27 | Tab **Cần bổ sung**: issue của bạn đã xong (hoặc đã qua "Ready To Test") mà bạn chưa có subtask, và subtask đã xong (hoặc issue cha đã xong) mà chưa log giờ. Theo số ngày đang chọn, không bị "Ẩn việc đã xong" che; chip Thiếu subtask, Chưa log giờ; nút Tạo subtask, Log giờ | | |
+| JREQ-28 | Hộp log: **mỗi subtask một ngày**, tổng và chia giờ theo từng ngày; ngày quá giới hạn của WorklogPRO báo ngay ở dòng, có nút đổi sang ngày sớm nhất được log; điền tiêu đề cho mọi dòng trống | | |
 
 ### Đã biết / chưa kiểm tra
 
@@ -628,6 +633,7 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JSCH-11 | Cài đặt: ca sáng, ca chiều, ngày làm việc, ngày nghỉ, quỹ giờ tuần, số tuần, ngưỡng issue tạo lâu, ước tính mặc định. Lưu trên trình duyệt | | |
 | JSCH-12 | Phím: J/K thẻ sau/trước, Shift+←/→ dời ngày, `[` `]` đổi tuần, T menu, E sửa ngày, L log giờ, P khóa, Ctrl+Z hoàn tác, `/` tìm; các lệnh trong Ctrl+K | | |
 | JSCH-13 | Điện thoại: xem từng ngày, chuyển ngày bằng menu | | |
+| JSCH-14 | **Chọn nhiều thẻ** ở nhiều ngày (ô chọn, Ctrl+bấm, phím X, nút chọn cả ngày; đang chọn thì bấm thẻ là chọn thêm, Esc bỏ chọn) rồi log hoặc chuyển trạng thái một lần; mỗi log vào đúng ngày của thẻ, ngày chưa tới thì vào hôm nay | | |
 
 ### Đã biết / chưa kiểm tra
 

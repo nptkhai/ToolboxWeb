@@ -60,7 +60,7 @@ public sealed class JiraScheduleService : IJiraScheduleService
 
     public async Task<JiraScheduleData> GetAsync(JiraSession session, CancellationToken cancellationToken = default)
     {
-        var data = await _requests.GetAsync(session, DaysBack, cancellationToken);
+        var data = await _requests.GetAsync(session, DaysBack, cancellationToken: cancellationToken);
         var me = await session.Client.GetMyNameAsync(cancellationToken);
 
         // Parents that can get a new date: open ones with an open subtask of mine, or none of mine yet.

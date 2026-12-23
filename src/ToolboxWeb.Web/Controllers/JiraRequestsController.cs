@@ -67,7 +67,7 @@ public class JiraRequestsController : Controller
         ReadAsync(
             JiraRequestService.DayChoices.Contains(days),
             "JiraRequests.LoadFailed",
-            async (session, ct) => await _requests.GetAsync(session, days, ct));
+            async (session, ct) => await _requests.GetAsync(session, days, finished: true, ct));
 
     /// <summary>Status changes of up to 100 issues. A POST that changes nothing: the keys do not fit an address.</summary>
     [HttpPost("/JiraRequests/History")]

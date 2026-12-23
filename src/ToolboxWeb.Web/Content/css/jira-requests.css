@@ -898,3 +898,60 @@
         grid-column: 1 / -1;
     }
 }
+
+/* ------------------------------------------------------------------ logging on several days */
+
+.rq-log-day-line {
+    align-items: center;
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    min-height: 28px;
+}
+
+.content-area .rq-log-titles {
+    --bs-btn-padding-x: 0;
+    margin-top: var(--space-2);
+    padding-inline: 0;
+}
+
+/* One day for all, and the box that gives each row its own beside it. */
+@media (min-width: 900px) {
+    .rq-log-common:has(> .rq-log-split:not([hidden])):has(> .rq-log-date:not([hidden])) {
+        grid-template-columns: 200px auto repeat(2, minmax(0, 1fr)) auto;
+    }
+}
+
+/* It takes the place of the day it hides. */
+@media (max-width: 899.98px) {
+    .rq-log-common > .rq-log-date[hidden] + .rq-log-split.tbx-field {
+        grid-column: 1;
+        grid-row: 1;
+    }
+}
+
+.rq-log-rows.is-split .rq-log-inputs {
+    grid-template-columns: 150px 130px 100px minmax(0, 1fr);
+}
+
+.rq-log-rows.is-split .rq-log-comment {
+    grid-column: 4;
+}
+
+.rq-log-rows.is-split .rq-log-chips {
+    grid-column: 1 / span 3;
+}
+
+@media (max-width: 767.98px) {
+    .rq-log-rows.is-split .rq-log-inputs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rq-log-rows.is-split .rq-log-inputs > .tbx-field:first-child,
+    .rq-log-rows.is-split .rq-log-comment,
+    .rq-log-rows.is-split .rq-log-chips {
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+}

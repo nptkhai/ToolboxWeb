@@ -35,16 +35,17 @@
         "Save.Intro", "Save.Part.creates", "Save.Part.changes", "Save.Part.parents", "Save.PartHint.creates", "Save.PartHint.parents", "Save.Reading", "Save.Submit", "Save.Running", "Save.Progress", "Save.Done", "Save.Partial",
         "Save.Unknown", "Save.Saved", "Save.Failed", "Save.Conflict", "Save.Waiting", "Save.Skipped", "Save.NoAnswer", "Save.WasLate", "Save.PastParent", "Save.Estimate", "Save.Foreign", "Save.Unassigned", "Save.Left", "Save.Again",
         "Keys.Shift", "Keys.Week", "Keys.Menu", "Keys.Edit", "Keys.Lock", "Keys.Undo", "Keys.Close",
+        "Bulk.Count", "Bulk.Day", "Bulk.Hint",
         "Cmd.auto", "Cmd.compact", "Cmd.save", "Cmd.today", "Cmd.settings", "Cmd.refresh"
     ];
     // Said the same way as on the Requests and Workflow screens, whose dialogs this page uses.
     string[] requests =
     [
         "Loading", "LoadFailed", "DetailFailed", "Retry", "Truncated", "Today", "NoDue", "NoEstimate", "Unassigned", "OpenInJira", "OpenCatalogs", "NoDescription",
-        "Content.Subtask", "Content.Parent", "Field.Parent", "Field.Due", "Field.Estimate", "New.accept", "Keys.NextPrev", "Keys.Log",
+        "Content.Subtask", "Content.Parent", "Field.Parent", "Field.Due", "Field.Estimate", "New.accept", "Keys.NextPrev", "Keys.Log", "Skip.there", "Skip.noroute", "Bulk.Some", "Bulk.Limit", "Bulk.Hidden", "Bulk.MenuTitle",
         .. JiraDialogTexts.Create, .. JiraDialogTexts.Accept, .. JiraDialogTexts.Log
     ];
-    string[] workflow = ["Move.LoadingSteps", "Move.ResolutionNeeded", "Move.ResolutionOptional"];
+    string[] workflow = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.ClearSelection", "Keys.Tick", "Move.ResolutionNeeded", "Move.ResolutionOptional"];
     var config = new
     {
         browseBase = Model.TrimEnd('/'),
@@ -64,6 +65,7 @@
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         maxIssues = JiraWorkService.MaxIssuesPerTab,
         maxLogIssues = JiraWorklogService.MaxIssues,
+        maxMoves = JiraTransitionService.MaxIssues,
         maxLogComment = JiraWorklogService.MaxCommentLength,
         maxTitleLength = JiraSubtaskService.MaxTitleLength,
         text = keys.Select(k => (Key: k, Name: "JiraSchedule." + k))
@@ -100,6 +102,7 @@
     <div class="tbx-panel wf-workspace">
         <div class="rq-notes" data-sch-notes role="status"></div>
         <div class="sch-summary" data-sch-summary role="status" hidden></div>
+        <div class="wf-bulk" data-sch-bulk hidden></div>
         <div class="sch-body" data-sch-body>
             <section class="sch-pool-panel" aria-label="@T["JiraSchedule.Pool"]" data-sch-pool-zone>
                 <div class="sch-pool-head">

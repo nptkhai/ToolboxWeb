@@ -1,16 +1,21 @@
-// The "log time" dialog of the Requests screen (window.ToolboxJiraWorklog, markup in
-// Views/JiraRequests/_LogDialog.cshtml).
+// The "log time" dialog of the Requests, Schedule and Workflow screens (window.ToolboxJiraWorklog,
+// markup in Views/JiraRequests/_LogDialog.cshtml).
 //
 // const dialog = window.ToolboxJiraWorklog.create({
 //   config,               // the page's config: logFormUrl, logDayUrl, logUrl, limits, text
 //   mover,                // jira-move.js: moves a subtask once its time is logged
 //   choicesFor(issues),   // where they can go together (rules.moveChoices), null while it is being read
 //   onMoveOnly(choice),   // the person wants to change the status without logging
-//   onLogged(keys),       // time was logged on these issues, or taken back
+//   onLogged(keys, times),   // time was logged on these issues, or taken back; times: key → JiraIssueTime
 //   others(keys),         // the page's other subtasks, to add to the dialog
 //   parentsReady(keys),   // parents whose subtasks are all done: a promise of [{ key, to, push() }]
 // });
-// dialog.open({ issues, today, choice })   // choice: the status picked before the dialog opened
+// dialog.open({ issues, today, choice, dates })
+//   choice: the status picked before the dialog opened; its notes, if any, are shown as warnings
+//   dates: issue key → the day to log it on (yyyy-MM-dd); a day still to come counts as today
+//
+// The logs go to one day, or each row has its own (now.split): then every day has its own total,
+// and what WorklogPRO allows is told per row.
 //
 // Each row opens with its estimate as the time (rules.suggestedTime); the person changes it as needed.
 //
@@ -35,15 +40,16 @@
         const hours = (seconds) => J.displayHours(Math.round(seconds / 36) / 100);
         const notify = (message, tone) => window.Toolbox?.notify?.(message, tone);
         const pill = (name, category) => `<span class="tbx-pill ${mover.toneOf(category)}">${esc(name)}</span>`;
+        const keyLink = (key) => J.keyLink(key, config.browseBase, text.OpenInJira);
 
         const modal = document.getElementById('rq-log-modal');
         const find = (name) => modal.querySelector(`[data-rq-log-${name}]`);
         const field = (name) => document.getElementById('rq-log-' + name);
         const els = {
-            form: find('form'), state: find('state'), fields: find('fields'), day: find('day'), rows: find('rows'), add: find('add'), warnings: find('warnings'),
-            overtimeBox: find('overtime'), resolutionBox: find('resolution'), moveOnly: find('move-only'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
+            form: find('form'), state: find('state'), fields: find('fields'), day: find('day'), titles: find('titles'), rows: find('rows'), add: find('add'), warnings: find('warnings'),
+            overtimeBox: find('overtime'), dateBox: find('date-box'), splitBox: find('split-box'), parents: find('parents'), resolutionBox: find('resolution'), moveOnly: find('move-only'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
         };
-        const inputs = { date: field('date'), target: mover.list(field('target'), targetPicked, true), remaining: mover.list(field('remaining')), overtime: field('overtime'),
+        const inputs = { date: field('date'), split: field('split'), target: mover.list(field('target'), targetPicked, true), remaining: mover.list(field('remaining')), overtime: field('overtime'),
             resolution: mover.list(field('resolution'), (value) => {
                 now.resolution = value;
                 setError(inputs.resolution.input, field('resolution-error'), '');
@@ -56,10 +62,13 @@
         host.appendChild(modal);
         document.body.appendChild(host);
 
-        // { id, issues, today, choice, form, day, target, resolution, checks, phase: 'loading'|'error'|'edit'|'running'|'done', error, rows, moves, parents }
-        //   id: the issues it was opened with; moves: status changes by issue key; parents: from parentsReady
-        // rows: [{ issue, time, spent, auto, start, own, comment, keep, tried, log, move, sent, route, message, warning, moveError, id, before, after, ask }]
-        //   spent, start, comment: as typed; auto: spent is still the suggested time; own: the start was typed, not placed; keep: its status stays
+        // The parents of what is finished here, and where to move them (jira-move.js).
+        const parentsBox = mover.parentsPanel(els.parents, () => update());
+
+        // { id, issues, today, choice, dates, split, form, days, target, resolution, checks, phase: 'loading'|'error'|'edit'|'running'|'done', error, rows, moves, parents }
+        //   id: the issues it was opened with, and their days; days: date → { date, status, logs, workingDay }; moves: status changes by issue key; parents: from parentsReady
+        // rows: [{ issue, time, date, spent, auto, start, own, comment, keep, tried, log, move, sent, route, message, warning, moveError, id, before, after, ask }]
+        //   date: its own day, used while split; spent, start, comment: as typed; auto: spent is still the suggested time; own: the start was typed, not placed; keep: its status stays
         //   id, before, after: the log as written, and the remaining estimate around it; ask: asked whether to delete it
         //   log: none | wait | running | created | failed | missing | unknown | deleting | deleted;  move: none | wait | running | ok | failed
         let now = null;
@@ -91,7 +100,36 @@
 
         function dateChanged() {
             setError(inputs.date, field('date-error'), '');
-            readDay();
+            readDays();
+        }
+
+        /** The day a row is logged on; null while what is typed is no date. */
+        const dateOf = (row) => (now.split ? row.date : pickedDate());
+        const dayOf = (row) => now.days.get(dateOf(row));
+        /** The days in use, oldest first. */
+        const dates = () => (now.split ? Array.from(new Set(unsettled().filter((row) => !logged(row)).map((row) => row.date))) : [pickedDate()]).filter(Boolean).sort();
+
+        /** The days of the rows, each with its own picker. */
+        function dressDates() {
+            if (!now.split) return;
+            els.rows.querySelectorAll('[data-rq-log-input="date"]').forEach((input) => {
+                const row = rowAt(input);
+                const changed = (iso) => {
+                    row.date = iso;
+                    setRowError(row, 'date', '');
+                    readDays();
+                };
+                if (!$?.fn?.kendoDatePicker) {
+                    input.type = 'date';
+                    input.value = row.date || '';
+                    input.addEventListener('change', () => changed(input.value || null));
+                    return;
+                }
+                $(input).kendoDatePicker({
+                    format: window.Toolbox?.format?.datePattern || 'dd/MM/yyyy', value: row.date ? J.dates.parseIsoDate(row.date) : null, max: J.dates.parseIsoDate(now.today),
+                    change() { changed(this.value() ? J.dates.formatIsoDate(this.value()) : null); }
+                });
+            });
         }
 
         /** The minute of the day it is now, in the app time zone. */
@@ -105,11 +143,13 @@
 
         const draftId = (issues) => issues.map((x) => x.key).sort().join(' ');
 
-        async function open({ issues, today, choice }) {
-            const id = draftId(issues);
+        async function open({ issues, today, choice, dates: wanted }) {
+            const own = Object.fromEntries(Object.entries(wanted || {}).map(([key, iso]) => [key, !iso || iso > today ? today : iso]));
+            const id = draftId(issues) + (issues.some((x) => own[x.key] && own[x.key] !== today) ? '|' + issues.map((x) => own[x.key] || today).join(' ') : '');
             const added = drafts.get(id)?.added || [];
             const all = added.length ? issues.concat(others(issues.map((x) => x.key)).filter((x) => added.includes(x.key))) : issues;
-            const current = now = { id, issues: all, today, moves: {}, parents: [], choice: choice || null, form: null, day: null, target: '', resolution: '', checks: { id: '', found: new Map() }, phase: 'loading', error: '', rows: [] };
+            const current = now = { id, opened: issues.map((x) => x.key), issues: all, today, moves: {}, parents: [], choice: choice || null, dates: own, split: false, form: null, days: new Map(), target: '', resolution: '', checks: { id: '', found: new Map() }, phase: 'loading', error: '', rows: [] };
+            parentsBox.reset();
             render();
             window.bootstrap?.Modal.getOrCreateInstance(modal).show();
             await read(current);
@@ -130,7 +170,7 @@
             render();
             focus();
             if (current.phase === 'edit') {
-                readDay();
+                readDays();
                 checkSteps();
                 readMoves(current, current.issues);
             }
@@ -138,7 +178,9 @@
 
         const timeOf = (issue, form) => form.issues.find((x) => x.key.toUpperCase() === issue.key.toUpperCase()) || form.issues[0];
         const newRow = (issue, form) => ({
-            issue, time: timeOf(issue, form), spent: rules.suggestedTime(timeOf(issue, form)), auto: true, start: '', own: false, comment: '', keep: false, tried: false, log: 'none', move: 'none', sent: null, route: null,
+            issue, time: timeOf(issue, form), date: now.dates[issue.key] || now.today, auto: true, start: '',
+            // Another issue than a subtask is only here to change its status: its estimate is the subtasks'.
+            spent: issue.subtask === false ? '' : rules.suggestedTime(timeOf(issue, form)), own: false, comment: '', keep: false, tried: false, log: 'none', move: 'none', sent: null, route: null,
             message: '', warning: '', moveError: '', id: '', before: 0, after: 0, ask: false
         });
 
@@ -163,7 +205,11 @@
                 // The estimate may have changed since the draft was left.
                 return row.auto ? Object.assign(row, { spent }) : row;
             });
-            setDate(draft?.date || now.today);
+            const own = Array.from(new Set(now.rows.map((row) => row.date)));
+            now.split = draft ? Boolean(draft.split) : own.length > 1;
+            inputs.split.checked = now.split;
+            now.rows.sort((a, b) => (now.split ? String(a.date).localeCompare(String(b.date)) : 0));
+            setDate(draft?.date || (own.length === 1 && own[0]) || now.today);
             inputs.remaining.value = draft?.remaining || 'auto';
             inputs.overtime.checked = Boolean(draft?.overtime);
             [[inputs.date, 'date'], [inputs.resolution.input, 'resolution']].forEach(([input, name]) => setError(input, field(name + '-error'), ''));
@@ -173,30 +219,27 @@
         }
 
         const typed = () => ({
-            date: pickedDate(), remaining: inputs.remaining.value, overtime: inputs.overtime.checked, target: now.target,
-            added: now.rows.map((x) => x.issue.key).filter((key) => !now.id.split(' ').includes(key)),
-            rows: Object.fromEntries(now.rows.map((x) => [x.issue.key, { spent: x.spent, auto: x.auto, start: x.own ? x.start : '', own: x.own, comment: x.comment, keep: x.keep }]))
+            date: pickedDate(), split: now.split, remaining: inputs.remaining.value, overtime: inputs.overtime.checked, target: now.target,
+            added: now.rows.map((x) => x.issue.key).filter((key) => !now.opened.includes(key)),
+            rows: Object.fromEntries(now.rows.map((x) => [x.issue.key, { date: x.date, spent: x.spent, auto: x.auto, start: x.own ? x.start : '', own: x.own, comment: x.comment, keep: x.keep }]))
         });
 
-        /** What is logged on the picked day already: the progress line, and where new logs can start. */
-        async function readDay() {
+        /** What is logged on the days in use already: the progress lines, and where new logs can start. */
+        async function readDays() {
             const current = now;
-            const date = pickedDate();
-            if (!date || current.day?.date === date) {
-                update();
-                return;
-            }
-            current.day = { date, status: 'loading', logs: [], workingDay: true };
+            const missing = dates().filter((date) => !current.days.has(date));
+            missing.forEach((date) => current.days.set(date, { date, status: 'loading', logs: [], workingDay: true }));
             update();
-            let day;
-            try {
-                day = Object.assign({ status: 'ready' }, await J.request(config.logDayUrl + '?date=' + date, null, config));
-            } catch (error) {
-                day = { date, status: 'error', logs: [], workingDay: true };
-            }
-            if (now !== current || current.day.date !== date) return;
-            current.day = day;
-            update();
+            await Promise.all(missing.map(async (date) => {
+                let day;
+                try {
+                    day = Object.assign({ status: 'ready' }, await J.request(config.logDayUrl + '?date=' + date, null, config));
+                } catch (error) {
+                    day = { date, status: 'error', logs: [], workingDay: true };
+                }
+                current.days.set(date, day);
+                if (now === current) update();
+            }));
         }
 
         // -------------------------------------------------------------- where they go afterwards
@@ -230,7 +273,7 @@
         }
 
         function drawResolution() {
-            const asked = mover.resolutionOf(moving(), now.checks.found);
+            const asked = mover.resolutionOf(moving().concat(parentsBox.picked()), now.checks.found && new Map(Array.from(now.checks.found).concat(parentsBox.checks())));
             const catalog = window.ToolboxJiraCatalog;
             els.resolutionBox.hidden = !asked.show;
             inputs.resolution.draw([{ text: text[asked.required ? 'Move.ResolutionNeeded' : 'Move.ResolutionOptional'], value: '' }]
@@ -284,6 +327,7 @@
                 readMoves(current, [issue]);
             }
             render();
+            if (form) readDays();
             if (form) inputOf(current.rows[current.rows.length - 1], 'spent')?.focus();
         }
 
@@ -297,12 +341,15 @@
             const facts = time.estimateSeconds
                 ? fmt(text['Log.Facts'], hours(time.spentSeconds), hours(time.estimateSeconds), hours(time.remainingSeconds))
                 : fmt(text['Log.FactsNoEstimate'], hours(time.spentSeconds));
-            const head = `<div class="rq-log-head"><span class="wf-key">${esc(issue.key)}</span>${pill(issue.status, issue.statusCategory)}`
+            const head = `<div class="rq-log-head">${keyLink(issue.key)}${pill(issue.status, issue.statusCategory)}`
                 + `<span class="rq-log-name" title="${esc(issue.summary)}">${esc(issue.summary)}</span><span class="wf-muted rq-log-facts">${esc(facts)}</span>`
                 + (now.rows.length > 1 && !row.sent ? `<button type="button" class="btn btn-link btn-sm" data-rq-log-remove aria-label="${esc(fmt(text['Log.Remove'], issue.key))}" title="${esc(fmt(text['Log.Remove'], issue.key))}">${icon('x')}</button>` : '') + '</div>'
                 + `<p class="wf-muted rq-log-path" hidden><label><input class="form-check-input" type="checkbox" data-rq-log-keep${row.keep ? '' : ' checked'} hidden disabled><span data-rq-log-path></span></label></p>`;
             if (logged(row)) return `<li data-rq-log-key="${esc(issue.key)}">${head}<p class="wf-move-ok">${icon('check')}${esc(fmt(text['Log.Row.created'], hours(row.sent.seconds)))}</p></li>`;
             return `<li data-rq-log-key="${esc(issue.key)}">${head}<div class="rq-log-inputs">`
+                + (!now.split ? '' : `<div class="tbx-field"><label class="tbx-field-label" for="${esc(id)}-date">${esc(text['Log.Date'])}</label>`
+                    + `<input class="form-control" id="${esc(id)}-date" data-rq-log-input="date" autocomplete="off" aria-describedby="${esc(id)}-date-error">`
+                    + `<span class="tbx-field-error" id="${esc(id)}-date-error" data-rq-log-error="date"></span></div>`)
                 + `<div class="tbx-field"><label class="tbx-field-label" for="${esc(id)}-spent">${esc(text['Log.Spent'])}</label>`
                 + `<input class="form-control" id="${esc(id)}-spent" data-rq-log-input="spent" autocomplete="off" maxlength="20" placeholder="${esc(text['Log.SpentExample'])}" value="${esc(row.spent)}" aria-describedby="${esc(id)}-spent-error">`
                 + `<span class="tbx-field-error" id="${esc(id)}-spent-error" data-rq-log-error="spent"></span></div>`
@@ -330,19 +377,30 @@
 
         const setRowError = (row, name, message) => setError(inputOf(row, name), boxOf(row)?.querySelector(`[data-rq-log-error="${name}"]`), message);
 
-        /** The rows to log, with their starts: the typed ones, and the free time of the day for the others. */
+        /** Items of plan() by their day: [[date, items]]. */
+        function byDate(items) {
+            const groups = new Map();
+            items.forEach((item) => groups.set(item.date, (groups.get(item.date) || []).concat(item)));
+            return Array.from(groups);
+        }
+
+        const sum = (list) => list.reduce((total, x) => total + x.seconds, 0);
+
+        /** The rows to log, with their days and starts: the typed ones, and the free time of the day for the others. */
         function plan() {
-            const rows = unsettled().filter((row) => !logged(row));
-            const wanted = rows.map((row) => ({ seconds: seconds(row), start: row.own ? rules.minuteOf(row.start) : null }));
-            // A start that cannot be read is an error to show, never one to replace.
-            const wrong = rows.map((row, i) => row.own && wanted[i].start === null);
-            const starts = rules.placeLogs(wanted.map((x, i) => (wrong[i] ? { seconds: 0, start: null } : x)), now.day?.logs, inputs.overtime.checked);
-            return rows.map((row, i) => ({ row, seconds: wanted[i].seconds, start: starts[i] }));
+            const items = unsettled().filter((row) => !logged(row)).map((row) => ({ row, date: dateOf(row), seconds: seconds(row), start: row.own ? rules.minuteOf(row.start) : null }));
+            byDate(items).forEach(([date, own]) => {
+                // A start that cannot be read is an error to show, never one to replace.
+                const wanted = own.map((x) => (x.row.own && x.start === null ? { seconds: 0, start: null } : { seconds: x.seconds, start: x.start }));
+                rules.placeLogs(wanted, now.days.get(date)?.logs, inputs.overtime.checked).forEach((start, i) => { own[i].start = start; });
+            });
+            return items;
         }
 
         /** About how long somebody worked on it that day and did not log yet: from its status changes, a hint only. */
         function workedOn(row) {
-            const { day, form, today } = now;
+            const { form, today } = now;
+            const day = dayOf(row);
             const moves = now.moves[row.issue.key];
             if (!moves || day?.status !== 'ready' || inputs.overtime.checked) return 0;
             const waiting = form.waitingStatuses.map((x) => x.toLowerCase());
@@ -358,32 +416,49 @@
 
         /** Rows whose day is further back than WorklogPRO lets this account log on them. */
         function tooOld(items) {
-            const date = pickedDate();
-            if (!date) return [];
-            const days = Math.round((J.dates.parseIsoDate(now.today) - J.dates.parseIsoDate(date)) / 86400000);
-            return items.filter(({ row }) => days > (now.form.daysBack[row.issue.key] ?? Infinity));
+            const age = (date) => Math.round((J.dates.parseIsoDate(now.today) - J.dates.parseIsoDate(date)) / 86400000);
+            return items.filter(({ row, date }) => date && age(date) > (now.form.daysBack[row.issue.key] ?? Infinity));
+        }
+
+        /** The first day WorklogPRO takes a log of this row on. */
+        function firstDay(row) {
+            const first = J.dates.parseIsoDate(now.today);
+            first.setDate(first.getDate() - now.form.daysBack[row.issue.key]);
+            return J.dates.formatIsoDate(first);
+        }
+
+        const oldText = (row) => fmt(text['Log.TooOld'], number(now.form.daysBack[row.issue.key]), J.displayDate(firstDay(row)));
+
+        // Under the narrow box of one row.
+        const shortOld = (row) => fmt(text['Log.TooOldShort'], J.displayDate(firstDay(row)));
+
+        /** Moves every row that is too far back to the first day that is still taken. */
+        function clampDates() {
+            const old = tooOld(plan());
+            if (now.split) old.forEach(({ row }) => { row.date = firstDay(row); });
+            else if (old.length) setDate(old.map(({ row }) => firstDay(row)).sort().pop());
+            render();
+            readDays();
         }
 
         /** The error under the date; '' while the rows with hours may be logged on it. */
         function limitError(items) {
             const old = tooOld(items);
             if (!old.length || (old.length < items.length && !old.some((x) => x.seconds))) return '';
-            const days = Math.min(...old.map(({ row }) => now.form.daysBack[row.issue.key]));
-            const first = J.dates.parseIsoDate(now.today);
-            first.setDate(first.getDate() - days);
-            return fmt(text['Log.TooOld'], number(days), J.displayDate(J.dates.formatIsoDate(first)))
+            const strictest = old.reduce((a, b) => (now.form.daysBack[b.row.issue.key] < now.form.daysBack[a.row.issue.key] ? b : a));
+            return oldText(strictest.row)
                 + (old.length < items.length ? ' ' + fmt(text['Log.TooOldRows'], old.map(({ row }) => row.issue.key).join(', ')) : '');
         }
 
         /**
-         * What is missing in the day, shared among the rows nobody typed a time in (empty, or still the
-         * suggested one): { missing, parts }. No parts when they have exactly that already.
+         * What is missing in a day, shared among its the rows nobody typed a time in (empty, or still the
+         * suggested one): { missing, parts }. items: those of the day. No parts when they have exactly that already.
          */
         function shares(items) {
             const free = items.filter(({ row }) => row.auto || !row.spent.trim());
-            const used = now.day?.logs.concat(items.filter((x) => !free.includes(x))).reduce((sum, x) => sum + x.seconds, 0);
-            const missing = now.day?.workingDay ? now.form.hoursPerDay * 3600 - used : 0;
-            if (free.length < 2 || missing < 900 || now.day.status !== 'ready' || inputs.overtime.checked) return { missing, parts: [] };
+            const day = now.days.get(items[0]?.date);
+            const missing = day?.workingDay ? now.form.hoursPerDay * 3600 - sum(day.logs.concat(items.filter((x) => !free.includes(x)))) : 0;
+            if (free.length < 2 || missing < 900 || day.status !== 'ready' || inputs.overtime.checked) return { missing, parts: [] };
             const parts = rules.shareTime(missing, free.map(({ row }) => row.time.remainingSeconds || row.time.estimateSeconds));
             return { missing, parts: free.every((x, i) => x.seconds === parts[i]) ? [] : free.map(({ row }, i) => ({ row, seconds: parts[i] })) };
         }
@@ -392,13 +467,17 @@
         function update() {
             if (now?.phase !== 'edit') return;
             const items = plan();
-            const { day, form } = now;
-            const before = (day?.logs || []).reduce((sum, x) => sum + x.seconds, 0);
-            const added = items.reduce((sum, x) => sum + x.seconds, 0);
-            const target = day?.workingDay ? form.hoursPerDay * 3600 : 0;
+            const { form } = now;
+            const groups = new Map(byDate(items));
+            /** A day: what it holds already, what these rows add, and what a full one is. */
+            const totals = (date) => {
+                const day = now.days.get(date);
+                return { day, before: sum(day?.logs || []), added: sum(groups.get(date) || []), target: day?.workingDay ? form.hoursPerDay * 3600 : 0 };
+            };
             const steps = routes();
 
-            items.forEach(({ row, seconds: own, start }) => {
+            items.forEach(({ row, date, seconds: own, start }) => {
+                const { day, before, added, target } = totals(date);
                 const input = inputOf(row, 'start');
                 if (input && !row.own) input.value = row.start = start === null ? '' : rules.clockOf(start);
                 const chip = (name, value) => {
@@ -423,38 +502,57 @@
                     : choices() === null ? text['Move.LoadingSteps'] : text['Log.NoPath'];
             });
 
-            const { missing, parts: split } = shares(items);
-            const label = J.displayDate(day?.date || now.today);
-            const line = day?.status === 'loading' ? text['Log.DayReading']
-                : day?.status === 'error' ? text['Log.DayFailed']
-                    : target ? fmt(text['Log.Day'], label, hours(before), hours(target), hours(before + added)) : fmt(text['Log.DayOff'], label, hours(before), hours(before + added));
-            els.day.innerHTML = `<span>${esc(line)}</span>` + (target && day?.status === 'ready' ? `<progress max="${target}" value="${Math.min(target, before + added)}" aria-hidden="true"></progress>` : '')
-                + (split.length ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-log-share>${esc(fmt(text['Log.Share'], hours(missing), number(split.filter((x) => x.seconds).length)))}</button>` : '');
+            els.day.innerHTML = dates().map((date) => {
+                const { day, before, added, target } = totals(date);
+                const { missing, parts: split } = shares(groups.get(date) || []);
+                const label = J.displayDate(date);
+                const line = !day || day.status === 'loading' ? fmt(text['Log.DayReading'], label)
+                    : day.status === 'error' ? fmt(text['Log.DayFailed'], label)
+                        : target ? fmt(text['Log.Day'], label, hours(before), hours(target), hours(before + added)) : fmt(text['Log.DayOff'], label, hours(before), hours(before + added));
+                return `<div class="rq-log-day-line"><span>${esc(line)}</span>` + (target && day.status === 'ready' ? `<progress max="${target}" value="${Math.min(target, before + added)}" aria-hidden="true"></progress>` : '')
+                + (split.length ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-log-share="${date}">${esc(fmt(text['Log.Share'], hours(missing), number(split.filter((x) => x.seconds).length)))}</button>` : '') + '</div>';
+            }).join('');
+            const bare = items.filter(({ row, seconds: own }) => own && !row.comment.trim()).length;
+            els.titles.hidden = bare < 2;
+            els.titles.textContent = fmt(text['Log.UseTitles'], number(bare));
 
-            const old = limitError(items);
+            const old = now.split ? '' : limitError(items);
             // Shown as soon as the day is picked; another error of the date stays until it is changed.
             if (old || now.old) setError(inputs.date, field('date-error'), old);
             now.old = Boolean(old);
+            if (now.split) {
+                const late = new Set(tooOld(items).filter((x) => x.seconds).map(({ row }) => row));
+                items.forEach(({ row }) => {
+                    if (late.has(row) || row.old) setRowError(row, 'date', late.has(row) ? shortOld(row) : '');
+                    row.old = late.has(row);
+                });
+            }
+            parentsBox.show(moving());
             drawResolution();
-            warn(items, before + added, target, steps);
+            warn(items, totals, steps);
             els.moveOnly.hidden = !now.target || now.rows.some(logged);
             els.ok.textContent = now.target ? fmt(text['Log.SubmitMove'], now.target) : text['Log.Submit'];
-            els.ok.disabled = day?.status === 'loading' || !now.checks.found || Boolean(now.adding);
+            els.ok.disabled = dates().some((date) => now.days.get(date)?.status === 'loading') || !now.checks.found || !parentsBox.ready() || Boolean(now.adding);
         }
 
         /** What a person should know before pressing the button; none of it stops them. */
-        function warn(items, total, target, steps) {
-            const { day, form, today } = now;
+        function warn(items, totals, steps) {
+            const { form, today } = now;
             const overtime = inputs.overtime.checked;
             const filled = items.filter((x) => x.seconds);
             const keys = (list) => list.map((x) => x.row.issue.key).join(', ');
-            const notes = [];
-            if (filled.length && !overtime && target && total > target) notes.push(fmt(text['Log.WarnOver'], hours(total), hours(target)) + (form.overtime ? ' ' + text['Log.WarnOverHint'] : ''));
-            if (filled.length && !overtime && day?.workingDay === false) notes.push(text['Log.WarnDayOff'] + (form.overtime ? ' ' + text['Log.WarnOverHint'] : ''));
-            const both = rules.overlapping(items, day?.logs, overtime).map((i) => items[i]);
-            if (both.length) notes.push(fmt(text['Log.WarnOverlap'], keys(both)));
-            const later = day?.date === today ? filled.filter((x) => x.start !== null && x.start > minuteNow()) : [];
-            if (later.length) notes.push(fmt(text['Log.WarnLater'], keys(later)));
+            const notes = (now.choice?.notes || []).slice();
+            const old = tooOld(filled);
+            byDate(items).filter(([date]) => date).forEach(([date, own]) => {
+                const { day, before, added, target } = totals(date);
+                const add = (note) => notes.push((now.split ? J.displayDate(date) + ': ' : '') + note);
+                if (added && !overtime && target && before + added > target) add(fmt(text['Log.WarnOver'], hours(before + added), hours(target)) + (form.overtime ? ' ' + text['Log.WarnOverHint'] : ''));
+                if (added && !overtime && day?.workingDay === false) add(text['Log.WarnDayOff'] + (form.overtime ? ' ' + text['Log.WarnOverHint'] : ''));
+                const both = rules.overlapping(own, day?.logs, overtime).map((i) => own[i]);
+                if (both.length) add(fmt(text['Log.WarnOverlap'], keys(both)));
+                const later = date === today ? own.filter((x) => x.seconds && x.start !== null && x.start > minuteNow()) : [];
+                if (later.length) add(fmt(text['Log.WarnLater'], keys(later)));
+            });
             const past = filled.filter(({ row, seconds: own }) => row.time.estimateSeconds && row.time.spentSeconds + own > row.time.estimateSeconds);
             if (past.length) notes.push(fmt(text['Log.WarnEstimate'], keys(past)));
             const bare = items.filter((x) => !x.seconds);
@@ -462,7 +560,9 @@
             if (filled.length && idle.length) notes.push(fmt(text['Log.WarnNoTime'], keys(idle)));
             (now.checks.found || new Map()).forEach((check) => { if (!check.ok) notes.push(check.key + ': ' + check.message); });
             (now.choice?.skipped || []).forEach(({ issue, reason }) => notes.push(fmt(text['Log.Skipped'], issue.key, text['Skip.' + reason])));
-            els.warnings.innerHTML = notes.map((note) => `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(note)}</span></p>`).join('');
+            els.warnings.innerHTML = notes.map((note) => `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(note)}</span></p>`).join('')
+                + (old.length ? `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(fmt(text['Log.WarnOld'], number(old.length)))}</span>`
+                    + `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-log-clamp>${esc(fmt(text['Log.Clamp'], J.displayDate(old.map(({ row }) => firstDay(row)).sort()[0])))}</button></p>` : '');
         }
 
         // -------------------------------------------------------------- checking and writing
@@ -472,8 +572,10 @@
             const items = plan();
             const steps = routes();
             const date = pickedDate();
-            setError(inputs.date, field('date-error'), !date ? text['Create.DueWrong'] : date > now.today ? text['Log.DateLater'] : limitError(items));
-            items.forEach(({ row, seconds: own, start }) => {
+            setError(inputs.date, field('date-error'), now.split ? '' : !date ? text['Create.DueWrong'] : date > now.today ? text['Log.DateLater'] : limitError(items));
+            const old = new Set(tooOld(items).map(({ row }) => row));
+            items.forEach(({ row, date: day, seconds: own, start }) => {
+                if (now.split) setRowError(row, 'date', !own ? '' : !day ? text['Create.DueWrong'] : day > now.today ? text['Log.DateLater'] : old.has(row) ? shortOld(row) : '');
                 setRowError(row, 'spent', rules.secondsOf(row.spent, now.form.hoursPerDay) === null ? text['Log.SpentWrong'] : '');
                 setRowError(row, 'start', own && start === null ? text[row.own ? 'Log.StartWrong' : 'Log.DayFull'] : '');
                 // WorklogPRO refuses a log without a text, and does not say that this is why.
@@ -487,10 +589,10 @@
                 wrong.focus();
                 return false;
             }
-            items.forEach(({ row, seconds: own, start }) => {
+            items.forEach(({ row, date: day, seconds: own, start }) => {
                 row.log = own ? 'wait' : 'none';
                 row.sent = own ? {
-                    key: row.issue.key, started: date + 'T' + rules.clockOf(start), seconds: own, comment: row.comment.trim(),
+                    key: row.issue.key, started: day + 'T' + rules.clockOf(start), seconds: own, comment: row.comment.trim(),
                     overtime: inputs.overtime.checked, remaining: inputs.remaining.value, known: row.time.mine.map((x) => x.id)
                 } : null;
             });
@@ -535,10 +637,14 @@
             row.moveError = result.ok ? '' : result.message || '';
         }
 
+        const finished = () => now.rows.every(settled) && parentsBox.settled();
+        const timesOf = (keys) => new Map(now.rows.filter((row) => keys.includes(row.issue.key)).map((row) => [row.issue.key, row.time]));
+
         /** Goes on with what is not there yet, row by row; a row that fails does not stop the others. */
         async function run() {
             const current = now;
             current.phase = 'running';
+            parentsBox.lock();
             render();
             const fresh = [];
             for (const row of current.rows.filter((x) => !settled(x))) {
@@ -552,11 +658,13 @@
                 }
                 if ((logged(row) || row.log === 'none') && row.route && row.move !== 'ok') await move(row);
             }
+            // Their parents last, and only those whose subtasks here are all finished.
+            await parentsBox.run(current.rows.filter((row) => row.route).map((row) => ({ issue: row.issue, ok: row.move === 'ok' })), current.resolution);
             current.phase = 'done';
-            if (current.rows.every(settled)) drafts.delete(current.id);
+            if (finished()) drafts.delete(current.id);
             if (fresh.length) {
-                current.day = null;
-                onLogged(fresh);
+                current.days.clear();
+                onLogged(fresh, timesOf(fresh));
             }
             render();
             focus();
@@ -588,8 +696,8 @@
             row.log = gone ? 'deleted' : 'created';
             if (gone) row.warning = '';
             current.phase = 'done';
-            current.day = null;
-            if (gone) onLogged([row.issue.key]);
+            current.days.clear();
+            if (gone) onLogged([row.issue.key], timesOf([row.issue.key]));
             render();
             focus();
         }
@@ -631,8 +739,8 @@
             const moved = !row.route ? '' : row.move === 'ok' ? ok(fmt(text['Log.Row.moved'], row.route.to.name))
                 : row.move === 'failed' ? bad(fmt(text['Log.Row.notMoved'], row.route.to.name))
                     : calm(blocked ? fmt(text['Log.Row.notMovedYet'], row.route.to.name) : row.move === 'running' ? text['Log.Row.moving'] : '');
-            return `<li><div class="rq-new-row"><a class="wf-key" href="${esc(J.browseUrl(config.browseBase, row.issue.key))}" target="_blank" rel="noopener noreferrer">${esc(row.issue.key)}</a>`
-                + `<span class="rq-new-name">${esc(row.issue.summary)}</span>${pill(row.issue.status, row.issue.statusCategory)}${marks[row.log]}${moved}`
+            return `<li><div class="rq-new-row">${keyLink(row.issue.key)}`
+                + `<span class="rq-new-name">${esc(row.issue.summary)}</span>${now.split && row.sent ? `<span class="wf-muted">${esc(J.displayDate(row.sent.started.slice(0, 10)))}</span>` : ''}${pill(row.issue.status, row.issue.statusCategory)}${marks[row.log]}${moved}`
                 + (logged(row) && now.phase === 'done' && !row.ask ? `<button type="button" class="btn btn-link btn-sm rq-log-delete" data-rq-log-delete="${esc(row.issue.key)}">${icon('trash-2')}${esc(text['Log.Delete'])}</button>` : '') + '</div>'
                 + (row.ask ? `<div class="rq-log-ask" role="alert"><span>${esc(fmt(text['Log.DeleteAsk'], hours(row.sent.seconds), row.issue.key) + (row.move === 'ok' ? ' ' + text['Log.DeleteStatus'] : ''))}</span>`
                     + `<button type="button" class="btn btn-danger btn-sm" data-rq-log-delete-yes="${esc(row.issue.key)}">${esc(text['Log.Delete'])}</button>`
@@ -655,7 +763,7 @@
             if (!now) return;
             const { phase, rows } = now;
             const running = phase === 'running';
-            const all = rows.length > 0 && rows.every(settled);
+            const all = rows.length > 0 && finished();
             const unknown = rows.some((row) => row.log === 'unknown');
             els.state.innerHTML = stateHtml();
             els.warnings.innerHTML = '';
@@ -672,7 +780,12 @@
             if (phase !== 'edit') return;
             drawTargets();
             drawAdd();
+            els.dateBox.hidden = now.split;
+            els.splitBox.hidden = !now.split && rows.length < 2;
+            mover.unwidget(els.rows);
+            els.rows.classList.toggle('is-split', now.split);
             els.rows.innerHTML = unsettled().map(rowForm).join('');
+            dressDates();
             update();
         }
 
@@ -692,7 +805,7 @@
             event.preventDefault();
             if (!now || els.ok.disabled) return;
             if (now.phase === 'error') read(now);
-            else if (now.phase === 'done' && now.rows.every(settled)) window.bootstrap?.Modal.getInstance(modal)?.hide();
+            else if (now.phase === 'done' && finished()) window.bootstrap?.Modal.getInstance(modal)?.hide();
             else if (now.phase === 'done' || prepare()) run();
         });
 
@@ -705,7 +818,7 @@
             now.phase = 'edit';
             render();
             focus();
-            readDay();
+            readDays();
             checkSteps();
         });
 
@@ -738,8 +851,9 @@
         });
 
         els.day.addEventListener('click', (event) => {
-            if (!event.target.closest('[data-rq-log-share]') || now?.phase !== 'edit') return;
-            const split = shares(plan()).parts;
+            const button = event.target.closest('[data-rq-log-share]');
+            if (!button || now?.phase !== 'edit') return;
+            const split = shares(plan().filter((x) => x.date === button.dataset.rqLogShare)).parts;
             split.forEach(({ row, seconds: own }) => {
                 row.auto = false;
                 inputOf(row, 'spent').value = row.spent = rules.writtenTime(own);
@@ -754,7 +868,8 @@
         els.rows.addEventListener('input', (event) => {
             const name = event.target.dataset.rqLogInput;
             const row = name && rowAt(event.target);
-            if (!row) return;
+            // A day is taken when its picker says so, not while it is typed.
+            if (!row || name === 'date') return;
             row[name] = event.target.value;
             if (name === 'spent') row.auto = false;
             // Emptied: the start is placed again.
@@ -800,6 +915,25 @@
         });
 
         inputs.overtime.addEventListener('change', update);
+        inputs.split.addEventListener('change', () => {
+            now.split = inputs.split.checked;
+            // Each row starts from the day they shared.
+            if (now.split) now.rows.forEach((row) => { row.date = pickedDate() || now.today; });
+            render();
+            readDays();
+            inputs.split.focus();
+        });
+        els.warnings.addEventListener('click', (event) => {
+            if (event.target.closest('[data-rq-log-clamp]') && now?.phase === 'edit') clampDates();
+        });
+        els.titles.addEventListener('click', () => {
+            plan().filter(({ row, seconds: own }) => own && !row.comment.trim()).forEach(({ row }) => {
+                inputOf(row, 'comment').value = row.comment = row.issue.summary;
+                setRowError(row, 'comment', '');
+            });
+            update();
+            els.ok.focus();
+        });
         inputs.date.addEventListener('input', () => setError(inputs.date, field('date-error'), ''));
 
         modal.addEventListener('shown.bs.modal', focus);
@@ -814,6 +948,9 @@
             if (!current) return;
             mover.unwidget(els.add);
             els.add.innerHTML = '';
+            mover.unwidget(els.rows);
+            els.rows.innerHTML = '';
+            parentsBox.reset();
             if (current.phase === 'edit') {
                 const left = typed();
                 const same = JSON.stringify(left) === current.initial;

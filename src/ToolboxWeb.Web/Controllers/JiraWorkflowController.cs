@@ -127,6 +127,33 @@ public class JiraWorkflowController : Controller
         }
     }
 
+    /// <summary>The parents of subtasks that are about to be finished, with their subtask counts. A POST that changes nothing.</summary>
+    [HttpPost("/JiraWorkflow/Parents")]
+    [ValidateAntiForgeryToken]
+    [AllowWhenUnlicensed]
+    public async Task<IActionResult> Parents([FromBody] JiraParentsRequest? request)
+    {
+        var session = await _jiraAuth.GetCurrentSessionAsync(HttpContext);
+        if (session is null)
+        {
+            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
+        }
+
+        if (request?.Keys is not { Count: > 0 and <= JiraTransitionService.MaxIssues } keys || !keys.All(JiraWorkService.IsValidKey))
+        {
+            return Json(JiraApiResponse<object>.Fail(_localizer["Jira.InvalidRequest"].Value));
+        }
+
+        try
+        {
+            return Json(JiraApiResponse<object>.Ok(await _work.GetParentsAsync(session, keys, HttpContext.RequestAborted)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Json(JiraApiResponse<object>.Fail(Message(ex, "JiraWorkflow.Parent.Failed")));
+        }
+    }
+
     /// <summary>The steps Jira offers for an issue now (issues whose workflow the catalog does not know).</summary>
     [HttpGet("/JiraWorkflow/Transitions")]
     public async Task<IActionResult> Transitions([FromQuery] string? key)

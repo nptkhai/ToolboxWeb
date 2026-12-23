@@ -9,6 +9,8 @@
 //   A tab read once stays in memory until Refresh, a sync or a change of its status filter.
 // - Master–detail: the list on the left, the picked issue on the right (fields, description and
 //   comments read when opened, cleaned with DOMPurify, and its place in the workflow).
+// - Time is logged on subtasks through Content/js/jira-worklog.js, on its own or before they are
+//   finished, and every status change goes through Content/js/jira-move.js, as on the Requests screen.
 // Preferences (status filter per tab, pinned tab, view, Kanban pins and limits) stay in
 // localStorage under config.storageKey.
 (function (window, document) {
@@ -17,7 +19,8 @@
     const root = document.querySelector('[data-wf-page]');
     const catalog = window.ToolboxJiraCatalog;
     const J = window.ToolboxJira;
-    if (!root || !catalog || !J) {
+    const requestRules = window.ToolboxJiraRequestRules;
+    if (!root || !catalog || !J || !requestRules) {
         return;
     }
 
@@ -98,11 +101,42 @@
         onLive(key) {
             if (state.selected === key) renderDetail();
             renderBulk();
+            logTime.onLive(key);
         }
     });
+
+    // The dialogs reach an issue also when its row left the open tab.
+    const readIssues = () => Array.from(state.data.values()).flatMap((entry) => (entry.status === 'ready' ? entry.issues : []));
+    const canLog = (issue) => Boolean(issue?.subtask);
+
+    const logTime = window.ToolboxJiraWorklog.create({
+        config, mover,
+        choicesFor: (issues) => requestRules.moveChoices(issues, (issue) => {
+            const routes = mover.routesFor(issue);
+            if (routes) return routes;
+            mover.loadLive(issue);
+            return mover.live.get(issue.key)?.status === 'error' ? [] : null;
+        }),
+        onMoveOnly: (choice) => mover.start({ rows: choice.rows, skipped: (choice.skipped || []).map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })), notes: choice.notes }),
+        onLogged(keys, times) {
+            readIssues().filter((issue) => times.has(issue.key)).forEach((issue) => { issue.loggedHours = times.get(issue.key).spentSeconds / 3600; });
+            renderDetail();
+        },
+        others: (keys) => issuesOf(state.active).filter((x) => canLog(x) && x.statusCategory !== 'done' && !keys.includes(x.key)),
+        parentsReady: async () => []
+    });
+    const today = () => J.dates.formatIsoDate(J.dates.today());
+
+    function startLog(issues) {
+        const own = issues.filter(canLog);
+        if (own.length > config.maxLogIssues) notify(fmt(text['Log.TooMany'], number(config.maxLogIssues)), 'info');
+        else if (own.length) logTime.open({ issues: own, today: today() });
+    }
+
     const { statusOf, workflowOf, wfStatus, routesFor, loadLive, shortName, unwidget } = mover;
     const cleanHtml = (html) => J.cleanHtml(html, config.browseBase);
     const icon = (name, size) => (window.Toolbox?.icon ? window.Toolbox.icon(name, size || 16) : '');
+    const keyLink = (key, inRow) => J.keyLink(key, config.browseBase, text.OpenInJira, inRow);
     const number = (value) => (window.Toolbox?.format ? window.Toolbox.format.number(value, 0) : String(value));
 
     function notify(message, type) {
@@ -480,7 +514,7 @@
         return `<li class="wf-row${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-key="${esc(issue.key)}">`
             + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
             + '<div class="wf-row-body"><div class="wf-row-top">'
-            + `<span class="wf-key">${esc(issue.key)}</span>${statusPill(issue)}`
+            + `${keyLink(issue.key, true)}${statusPill(issue)}`
             + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
             + `<span class="wf-row-time" title="${esc(text['Field.Updated'])}">${esc(whenText(issue.updated))}</span>`
             + '</div>'
@@ -585,19 +619,22 @@
             + `<button type="button" class="btn btn-link btn-sm wf-back" data-wf-back>${icon('arrow-left', 14)}${esc(text.Back)}</button>`
             + '<div class="wf-detail-top">'
             + `<nav class="wf-crumbs" aria-label="${esc(text.Crumbs)}"><span>Jira</span>${icon('chevron-right', 12)}<span>${esc(project ? project.name : projectKey)}</span>${icon('chevron-right', 12)}`
-            + `<span class="wf-key">${esc(issue.key)}</span>`
+            + (issue.parent ? keyLink(issue.parent) + icon('chevron-right', 12) : '')
+            + keyLink(issue.key)
             + `<button type="button" class="wf-icon-link" data-wf-copy="${esc(issue.key)}" aria-label="${esc(text.CopyKey + ' ' + issue.key)}" title="${esc(text.CopyKey)}">${icon('copy', 14)}</button></nav>`
             + `<a class="wf-open-jira" href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(text.OpenInJira)}${icon('external-link', 14)}</a>`
             + '</div>'
             + `<h2 class="wf-detail-title">${esc(issue.summary)}</h2>`
             + `<div class="wf-detail-status">${statusPill(issue)}${issue.isWaiting ? `<span class="wf-muted">${icon('pause', 12)}${esc(text.Waiting)}</span>` : ''}`
-            + `<span class="wf-wf-chip">${icon('workflow', 12)}${esc(match.workflow ? fmt(text.WorkflowChip, match.workflow.displayName || match.workflow.name, number(steps)) : text['Flow.Unknown'])}</span></div>`
+            + `<span class="wf-wf-chip">${icon('workflow', 12)}${esc(match.workflow ? fmt(text.WorkflowChip, match.workflow.displayName || match.workflow.name, number(steps)) : text['Flow.Unknown'])}</span>`
+            + (canLog(issue) ? `<button type="button" class="btn btn-outline-secondary btn-sm rq-log-button" data-wf-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>` : '') + '</div>'
             + mover.block(issue)
             + '<dl class="wf-fields">'
             + field(text['Field.Reporter'], esc(issue.reporter || '–'))
             + field(text['Field.TypePriority'], `${esc(issue.issueType)} · <span class="wf-prio ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`)
             + field(text['Field.Due'], `<span class="${issue.daysLate > 0 ? 'wf-late' : ''}">${esc(dueText(issue))}</span>`)
-            + field(text['Field.Estimate'], esc(hours(issue)))
+            + field(text['Field.Estimate'], esc(hours(issue)) + (canLog(issue) ? ` <span class="wf-muted">${esc(fmt(text['Field.Logged'], J.displayHours(issue.loggedHours || 0)))}</span>` : ''))
+            + (issue.parent ? field(text['Field.Parent'], `${keyLink(issue.parent)} ${esc(issue.parentSummary)}`) : '')
             + field(text['Field.Assignee'], esc(issue.assignee || text.Unassigned))
             + field(text['Field.Updated'], esc(updated))
             + '</dl>'
@@ -677,6 +714,7 @@
             + (routes && routes.length
                 ? `<label class="visually-hidden" for="wf-bulk-select">${esc(text['Move.Label'])}</label>${mover.picker('wf-bulk-select', mover.choicesOf(routes), true)}`
                 : `<span class="wf-muted">${esc(routes ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
+            + (issues.some(canLog) ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-bulk-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>` : '')
             + `<button type="button" class="btn btn-outline-secondary btn-sm" data-wf-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`;
         if (routes && routes.length) mover.bindPicker(els.bulk, mover.choicesOf(routes), (choice) => startMove(checkedIssues(), choice.route));
     }
@@ -700,14 +738,22 @@
         const issues = state.checked.has(issue.key) && state.checked.size > 1 ? checkedIssues() : [issue];
         const routes = routesFor(issue);
         if (routes === null) loadLive(issue);
-        mover.openMenu({ key: issue.key, choices: routes && mover.choicesOf(routes), onPick: (choice) => startMove(issues, choice.route), x, y, origin });
+        mover.openMenu({
+            key: issue.key, choices: routes && mover.choicesOf(routes), onPick: (choice) => startMove(issues, choice.route), x, y, origin,
+            extra: issues.some(canLog) ? [{ label: text['Log.Button'] + '…', icon: 'clock', run: () => startLog(issues) }] : []
+        });
     }
 
     // ------------------------------------------------------------------ confirm and write
 
     function startMove(issues, route) {
         const warning = limitWarning(issues, route);
-        mover.start({ rows: issues.map((issue) => ({ issue, route })), notes: warning ? [warning] : [] });
+        const rows = issues.map((issue) => ({ issue, route }));
+        const notes = warning ? [warning] : [];
+        const choice = { name: route.to.name, category: route.to.category, rows, skipped: [], notes };
+        // Finishing subtasks asks for their hours first, as on the Requests screen.
+        if (requestRules.asksForLog(choice) && issues.some(canLog) && issues.length <= config.maxLogIssues) logTime.open({ issues, today: today(), choice });
+        else mover.start({ rows, notes });
     }
 
     // A Kanban limit the move would go over (a warning only: Jira has no such limit).
@@ -792,7 +838,7 @@
             + ` aria-label="${esc(fmt(text['Kanban.Card'], issue.key, issue.summary))}">`
             + '<div class="wf-card-top">'
             + `<input class="form-check-input wf-check" type="checkbox" data-wf-check="${esc(issue.key)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}${blocked ? ` disabled title="${esc(text['Move.OtherStatus'])}"` : ''}>`
-            + `<span class="wf-key">${esc(issue.key)}</span>`
+            + keyLink(issue.key, true)
             + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
             + `<span class="tbx-pill ${priorityTone(issue.priority)} wf-priority">${esc(issue.priority || '–')}</span>`
             + '</div>'
@@ -923,7 +969,7 @@
         const open = Boolean(issue) && kanbanOn() && !state.drawerCollapsed;
         els.drawerReopen.hidden = !(issue && kanbanOn() && state.drawerCollapsed);
         if (issue) {
-            els.drawerTitle.textContent = issue.key;
+            els.drawerTitle.innerHTML = keyLink(issue.key);
             els.drawerReopen.innerHTML = `${icon('chevron-left', 14)}<span>${esc(fmt(text['Drawer.Reopen'], issue.key))}</span>`;
         }
         if (!api) return;
@@ -978,6 +1024,7 @@
     els.views.forEach((button) => button.addEventListener('click', () => setView(button.dataset.wfView)));
 
     els.board.addEventListener('click', (event) => {
+        if (J.onKeyLink(event)) return;
         const nav = event.target.closest('[data-wf-cols]');
         if (nav) {
             moveColumns(Number(nav.dataset.wfCols));
@@ -1290,6 +1337,7 @@
     });
 
     els.list.addEventListener('click', (event) => {
+        if (J.onKeyLink(event)) return;
         if (event.target.closest('[data-wf-retry]')) {
             if (state.active) loadTab(state.active, true).then(countOthers);
             return;
@@ -1340,6 +1388,10 @@
     });
 
     els.bulk.addEventListener('click', (event) => {
+        if (event.target.closest('[data-wf-bulk-log]')) {
+            startLog(checkedIssues());
+            return;
+        }
         if (event.target.closest('[data-wf-bulk-clear]')) {
             state.checked.clear();
             renderBulk();
@@ -1354,6 +1406,10 @@
         if (tab) {
             state.detailTab = tab.dataset.wfDetailTab;
             renderDetail();
+            return;
+        }
+        if (event.target.closest('[data-wf-log]')) {
+            startLog([selectedIssue()]);
             return;
         }
         if (event.target.closest('[data-wf-back]')) {
@@ -1496,6 +1552,10 @@
             }
         });
         keys.add({
+            keys: 'l', label: text['Keys.Log'], when: (e) => !e.shiftKey && canLog(selectedIssue()) && noMenu(),
+            run: () => startLog(state.checked.has(state.selected) ? checkedIssues() : [selectedIssue()])
+        });
+        keys.add({
             keys: 'x', label: text['Keys.Tick'], when: () => Boolean(selectedIssue()) && noMenu(),
             run: () => {
                 const issue = selectedIssue();
@@ -1528,6 +1588,10 @@
     if (palette) {
         palette.add({ id: 'wf-view-list', label: text['Cmd.List'], icon: 'list', keywords: 'list danh sach', run: () => setView('list') });
         palette.add({ id: 'wf-view-kanban', label: text['Cmd.Kanban'], icon: 'kanban', keywords: 'kanban board bang', run: () => setView('kanban') });
+        palette.add({
+            id: 'wf-log', label: text['Cmd.Log'], icon: 'clock', keywords: 'log gio worklog ot overtime thoi gian',
+            run: () => (canLog(selectedIssue()) ? startLog([selectedIssue()]) : notify(text['Log.PickSubtask'], 'info'))
+        });
         palette.add({ id: 'wf-refresh', label: text['Cmd.Refresh'], icon: 'refresh-cw', keywords: 'refresh lam moi reload', run: () => els.refresh.click() });
         palette.add({ id: 'wf-sync', label: text['Cmd.Sync'], icon: 'workflow', keywords: 'sync dong bo workflow', run: syncWorkflows });
         palette.add({ id: 'wf-export', label: text['Cmd.Export'], icon: 'file-spreadsheet', keywords: 'excel xlsx export xuat', run: exportExcel });

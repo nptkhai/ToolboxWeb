@@ -108,7 +108,7 @@
             const textBox = (name, more) => `<input class="form-control" id="${esc(id)}-${name}" data-rq-accept-input="${name}" autocomplete="off" aria-describedby="${esc(id)}-${name}-error"${more || ''}>`;
             const pick = (name) => `<select class="form-select" id="${esc(id)}-${name}"></select>`;
             mover.unwidget(box);
-            box.innerHTML = `<div class="rq-accept-parent"><span class="wf-key">${esc(parent.key)}</span>${form ? pill(form.parentStatus, form.parentStatusCategory) : pill(parent.status, parent.statusCategory)}`
+            box.innerHTML = `<div class="rq-accept-parent">${J.keyLink(parent.key, config.browseBase, text.OpenInJira)}${form ? pill(form.parentStatus, form.parentStatusCategory) : pill(parent.status, parent.statusCategory)}`
                 + `<span class="wf-prio ${J.priorityTone(priority)}">${esc(priority || '–')}</span></div>`
                 + (status === 'ready'
                     ? field('title', text['Create.Titles'], `<textarea class="form-control" id="${esc(id)}-title" data-rq-accept-input="title" rows="1" aria-describedby="${esc(id)}-title-error"></textarea>`)
@@ -289,7 +289,7 @@
                 : !move || move.state === 'running' ? `<p class="wf-muted">${esc(fmt(text['Accept.ParentMoving'], parent.key, name))}</p>`
                     : move.ok ? `<p class="wf-move-ok">${icon('check')}<span>${esc(fmt(text['Accept.ParentMoved'], parent.key, name))}</span></p>`
                         : bad(fmt(text['Accept.ParentNotMoved'], parent.key, name) + (move.message ? ' ' + move.message : ''));
-            return `<li><div class="rq-new-row"><span class="wf-key">${esc(parent.key)}</span>${icon('chevron-right', 12)}${link}<span class="rq-new-name">${esc(row.sent.summary)}</span>`
+            return `<li><div class="rq-new-row">${J.keyLink(parent.key, config.browseBase, text.OpenInJira)}${icon('chevron-right', 12)}${link}<span class="rq-new-name">${esc(row.sent.summary)}</span>`
                 + `${issue ? pill(issue.status, issue.statusCategory) : ''}${single.mark(config, row.state)}</div>`
                 + (row.message ? `<p class="wf-muted">${esc(row.message)}</p>` : '')
                 + (row.startError ? bad(fmt(text['Create.StartFailed'], row.startError), retry) : '')

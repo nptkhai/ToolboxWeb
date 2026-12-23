@@ -397,10 +397,26 @@
     white-space: nowrap;
 }
 
+/* Takes no room until it is shown: a narrow column needs it for the day. */
 .sch-off {
     margin-left: auto;
     opacity: 0;
 }
+
+    .sch-off:not(:focus-visible, [aria-pressed="true"]) {
+        min-width: 0;
+        overflow: hidden;
+        padding: 0;
+        width: 0;
+    }
+
+    .sch-col-head:hover .sch-off {
+        width: 22px;
+    }
+
+    .sch-off + .sch-tick-day {
+        margin-left: 0;
+    }
 
     .sch-col-head:hover .sch-off,
     .sch-off:focus-visible,
@@ -1348,4 +1364,36 @@
         align-items: stretch;
         flex-direction: column;
     }
+}
+
+/* ------------------------------------------------------------------ cards picked together */
+
+.sch-card .wf-check {
+    margin: 0;
+}
+
+.sch-card.is-checked {
+    background: var(--accent-tint);
+    border-color: var(--accent);
+}
+
+/* While cards are picked, a click on one picks it. */
+.sch-page.is-picking .sch-card:not(.is-virtual) {
+    cursor: pointer;
+}
+
+.sch-tick-day {
+    margin-left: auto;
+    opacity: 0;
+}
+
+    .sch-col-head:hover .sch-tick-day,
+    .sch-tick-day:focus-visible,
+    .sch-page.is-picking .sch-tick-day,
+    .sch-tick-day[aria-pressed="true"] {
+        opacity: 1;
+    }
+
+.sch-bulk-hint {
+    font-size: var(--text-xs);
 }

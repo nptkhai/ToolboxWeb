@@ -20,6 +20,9 @@ public interface IJiraWorkService
     Task<List<int?>> CountAsync(JiraSession session, IReadOnlyList<string> jqls, CancellationToken cancellationToken = default);
 
     Task<JiraIssueDetail> GetIssueAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Parents as Jira has them now, with how many subtasks each has and how many are open, anyone's.</summary>
+    Task<List<JiraParentState>> GetParentsAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken = default);
 }
 
 public sealed class JiraWorkService : IJiraWorkService
@@ -82,6 +85,18 @@ public sealed class JiraWorkService : IJiraWorkService
             || !DateTime.TryParseExact(issue.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)
             ? 0
             : Math.Max(0, (AppClock.Today - due.Date).Days);
+    }
+
+    public async Task<List<JiraParentState>> GetParentsAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken = default)
+    {
+        var list = string.Join(", ", keys);
+        var parentsTask = SearchAsync(session, $"key in ({list})", null, cancellationToken);
+        var subtasksTask = SearchAsync(session, $"parent in ({list})", null, cancellationToken);
+        await Task.WhenAll(parentsTask, subtasksTask);
+        var subtasks = subtasksTask.Result.Issues.ToLookup(x => x.Parent, StringComparer.OrdinalIgnoreCase);
+        return parentsTask.Result.Issues
+            .Select(x => new JiraParentState(x, subtasks[x.Key].Count(), subtasks[x.Key].Count(y => y.StatusCategory != "done")))
+            .ToList();
     }
 
     public async Task<List<int?>> CountAsync(JiraSession session, IReadOnlyList<string> jqls, CancellationToken cancellationToken = default)

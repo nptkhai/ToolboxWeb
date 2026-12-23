@@ -64,8 +64,11 @@ test('waiting: my open parents before the milestone (or without one) and no subt
   const items = build([], [
     parent('P-1', 'Open', none), parent('P-2', 'In Progress', { ...none, flow: EPIC }), parent('P-3', 'In Testing', none), parent('P-4', 'Closed', none),
     parent('P-5', 'Open')]);
-  assert.deepEqual(items.map((i) => i.id), ['parent:P-1', 'parent:P-2']);
-  assert.ok(items.every((i) => i.virtual && i.tab === 'waiting'));
+  assert.deepEqual(items.filter((i) => i.tab === 'waiting').map((i) => i.id), ['parent:P-1', 'parent:P-2']);
+  // In testing already: nothing to pick up, so it is listed as missing its subtask.
+  assert.equal(tabOf(items, 'parent:P-3'), 'missing');
+  assert.equal(items.length, 3);
+  assert.ok(items.every((i) => i.virtual));
 });
 
 const BACK = [move('2026-12-10T09:00:00', 'Review Code', 'Ready To Test'), move('2026-12-11T09:00:00', 'Ready To Test', 'In Testing'), move('2026-12-12T09:00:00', 'In Testing', 'Reopened'), move('2026-12-13T09:00:00', 'Reopened', 'In Progress')];
@@ -114,6 +117,21 @@ test('no catalog: statuses are told by name and marked as guessed', () => {
   assert.ok(items.every((i) => i.guessed));
   // A status that is not part of the workflow found means the workflow is the wrong one.
   assert.equal(rules.stageOf({ status: 'In Developing', statusId: 'x', statusCategory: 'indeterminate', issueType: 'Story' }, EPIC).guessed, true);
+});
+
+test('missing: finished without a subtask of mine, or without an hour logged', () => {
+  const open = { unclaimed: true };
+  const parents = [parent('P-1', 'Closed'), parent('P-2', 'Rejected'), parent('P-3', 'In Testing', open), parent('P-4', 'Open', open), parent('P-5', 'Closed'), parent('P-6', 'Ready To Test')];
+  const subtasks = [
+    sub('S-1', 'P-5', 'Done'), sub('S-2', 'P-5', 'Done', { loggedHours: 2 }), sub('S-3', 'P-5', 'To Do'), sub('S-4', 'P-6', 'To Do'), sub('S-5', 'P-5', 'Rejected'),
+    sub('S-6', 'P-2', 'To Do'), sub('S-7', 'gone', 'Done')];
+  const items = rules.build({ subtasks, parents, unclaimed: ['P-3', 'P-4'], finished: ['P-1', 'P-2', 'unread'], today: '2026-12-22' }, () => BUG);
+  const missing = Object.fromEntries(items.filter((i) => rules.inTab(i, 'missing')).map((i) => [i.id, i.missing]));
+  assert.deepEqual(missing, { 'S-1': 'log', 'S-3': 'log', 'S-7': 'log', 'parent:P-3': 'subtask', 'parent:P-1': 'subtask' });
+  // A row of a parent is nowhere else; a subtask keeps its own tab too.
+  assert.equal(items.filter((i) => rules.inTab(i, 'all')).some((i) => i.id === 'parent:P-1'), false);
+  assert.equal(tabOf(items, 'S-1'), 'done');
+  assert.equal(tabOf(items, 'parent:P-4'), 'waiting');
 });
 
 test('counts: All = the six life-cycle tabs + rejected; Today overlaps', () => {

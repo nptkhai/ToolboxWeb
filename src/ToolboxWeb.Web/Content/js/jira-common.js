@@ -246,6 +246,21 @@
         return base && issueKey ? `${base}/browse/${encodeURIComponent(issueKey)}` : "";
     }
 
+    /**
+     * An issue key that opens the issue in Jira, for the Workflow, Requests and Schedule screens.
+     * inRow: inside a row or card that is one Tab stop itself; its click handler leaves the click
+     * to the link (onKeyLink).
+     */
+    function keyLink(issueKey, baseUrl, title, inRow) {
+        const href = browseUrl(baseUrl, issueKey);
+        const text = escapeHtml(issueKey || "-");
+        return href
+            ? `<a class="wf-key" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" draggable="false"${title ? ` title="${escapeHtml(title)}"` : ""}${inRow ? ' tabindex="-1"' : ""}>${text}</a>`
+            : `<span class="wf-key">${text}</span>`;
+    }
+
+    const onKeyLink = (event) => Boolean(event.target.closest?.("a.wf-key"));
+
     /** An issue key, linked to Jira when the base URL is known. extraClass lets cards add theirs. */
     function issueLink(issueKey, baseUrl, extraClass) {
         const text = escapeHtml(issueKey || "-");
@@ -916,6 +931,8 @@
         statusPill,
         browseUrl,
         issueLink,
+        keyLink,
+        onKeyLink,
         iconSvg,
         grid,
         periodPicker,

@@ -379,6 +379,21 @@
     font-weight: var(--weight-medium);
 }
 
+/* A key opens its issue in Jira. */
+a.wf-key {
+    text-decoration: none;
+}
+
+    a.wf-key:hover {
+        text-decoration: underline;
+    }
+
+    a.wf-key:focus-visible {
+        border-radius: var(--radius-control);
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
 .wf-priority {
     margin-left: auto;
 }
@@ -1354,3 +1369,57 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* ------------------------------------------------------------------ parents of finished subtasks (jira-move.js) */
+
+.wf-parents {
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+}
+
+    .wf-parents[hidden] {
+        display: none;
+    }
+
+    .wf-parents ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .wf-parents li {
+        padding: var(--space-2) 0;
+    }
+
+        .wf-parents li + li {
+            border-top: 1px solid var(--line);
+        }
+
+.wf-parent-head,
+.wf-parent-pick {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+    .wf-parent-head .wf-key,
+    .wf-parent-head .tbx-pill {
+        flex: none;
+    }
+
+.wf-parent-pick {
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    margin-top: var(--space-2);
+}
+
+    .wf-parent-pick .k-combobox,
+    .wf-parent-pick .form-select {
+        flex: 0 1 280px;
+        min-width: 0;
+    }

@@ -24,7 +24,7 @@ public static class JiraDialogTexts
 
     public static readonly string[] Log =
     [
-        "Log.Button", "Log.TooMany", "Log.Target.none", "Log.FormFailed", "Log.DayFailed", "Log.DayReading", "Log.Day", "Log.DayOff", "Log.Facts",
+        "Log.Button", "Log.TooMany", "Log.Date", "Log.UseTitles", "Log.WarnOld", "Log.TooOldShort", "Log.Clamp", "Log.Target.none", "Log.FormFailed", "Log.DayFailed", "Log.DayReading", "Log.Day", "Log.DayOff", "Log.Facts",
         "Log.FactsNoEstimate", "Log.Path", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment", "Log.UseTitle",
         "Log.Fill.left", "Log.Fill.day", "Log.Fill.worked", "Log.WorkedHint", "Log.Share", "Log.Add", "Log.Remove", "Log.Kept", "Log.TooOld", "Log.TooOldRows",
         "Log.NextFinish", "Log.NextMove", "Log.NextParent", "Log.NextParentMove", "Log.Delete", "Log.DeleteAsk", "Log.DeleteStatus", "Log.DeleteNo",

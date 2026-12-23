@@ -211,7 +211,7 @@
                 notes.push(link + subtask.mark(config, row.state) + (row.message ? ` ${wait(row.message)}` : ''));
                 if (row.move) notes.push(row.move.state === 'running' ? wait(fmt(text['Accept.ParentMoving'], task.key, row.move.name)) : row.move.ok ? good(fmt(text['Accept.ParentMoved'], task.key, row.move.name)) : bad(fmt(text['Accept.ParentNotMoved'], task.key, row.move.name) + (row.move.message ? ' ' + row.move.message : '')));
             }
-            return `<li><span class="wf-key">${esc(task.key)}</span><span class="sch-save-title">${esc(task.title)}</span><span class="sch-save-dates"><strong>${date(task.date)}</strong> · ${esc(hours(task.estimate || 0))}</span>`
+            return `<li>${J.keyLink(task.key, board.config.browseBase, board.text.OpenInJira)}<span class="sch-save-title">${esc(task.title)}</span><span class="sch-save-dates"><strong>${date(task.date)}</strong> · ${esc(hours(task.estimate || 0))}</span>`
                 + `<div class="sch-save-notes">${notes.map((x) => `<div>${x}</div>`).join('')}</div></li>`;
         }
 
@@ -223,7 +223,7 @@
                 setDueDate && late && row.state !== 'saved' ? `<span class="wf-move-warn">${icon('triangle-alert')}${esc(fmt(text['Save.WasLate'], number(late)))}</span>` : '',
                 rules.pastParent(task) && now.phase === 'edit' ? wait(fmt(text['Save.PastParent'], J.displayDate(task.parentDue))) : '', mark(row)
             ].filter(Boolean);
-            return `<li><span class="wf-key">${esc(task.key)}</span><span class="sch-save-title">${esc(task.title)}</span><span>${setDueDate ? arrow(date(task.jiraDate), date(task.date)) : ''}`
+            return `<li>${J.keyLink(task.key, board.config.browseBase, board.text.OpenInJira)}<span class="sch-save-title">${esc(task.title)}</span><span>${setDueDate ? arrow(date(task.jiraDate), date(task.date)) : ''}`
                 + `${estimateMinutes ? `<span class="sch-save-dates">${esc(fmt(text['Save.Estimate'], hours(estimateMinutes / 60)))}</span>` : ''}</span>`
                 + (notes.length ? `<div class="sch-save-notes">${notes.map((x) => `<div>${x}</div>`).join('')}</div>` : '') + '</li>';
         }
@@ -234,7 +234,7 @@
             const id = 'sch-save-parent-' + parent.key;
             const notes = [x.foreign ? `<span class="wf-move-warn">${icon('triangle-alert')}${esc(parent.assignee ? fmt(text['Save.Foreign'], parent.assignee) : text['Save.Unassigned'])}</span>` : '', on ? mark(x) : now.phase === 'edit' ? '' : wait(text['Save.Skipped'])].filter(Boolean);
             return `<li class="has-check"><input class="form-check-input" type="checkbox" id="${esc(id)}" data-sch-save-parent="${esc(parent.key)}"${on ? ' checked' : ''}${now.phase === 'edit' ? '' : ' disabled'}>`
-                + `<label for="${esc(id)}"><span class="wf-key">${esc(parent.key)}</span> <span class="sch-save-title">${esc(parent.summary)}</span></label>${arrow(date(x.from), date(x.to))}`
+                + `<label for="${esc(id)}">${J.keyLink(parent.key, board.config.browseBase, board.text.OpenInJira)} <span class="sch-save-title">${esc(parent.summary)}</span></label>${arrow(date(x.from), date(x.to))}`
                 + (notes.length ? `<div class="sch-save-notes">${notes.map((n) => `<div>${n}</div>`).join('')}</div>` : '') + '</li>';
         }
 

@@ -15,13 +15,16 @@
         "Move.Menu", "Move.LoadingSteps", "Move.NoSteps", "Move.Intro", "Move.MultiTitle", "Move.MultiWarn", "Move.MixedTitle", "Move.MixedWarn",
         "Move.Path", "Move.PathOf", "Move.Skipped", "Move.Checking", "Move.CheckFailed", "Move.Resolution", "Move.ResolutionNeeded", "Move.ResolutionOptional",
         "Move.Confirm", "Move.ConfirmOne", "Move.ConfirmMulti", "Move.Running", "Move.Done", "Move.Partial", "Move.ResultOk", "Move.ResultSteps",
-        "Move.Close", "Move.NoneOk", "Move.Failed"
+        "Move.Close", "Move.NoneOk", "Move.Failed",
+        "Parent.Title", "Parent.Intro", "Parent.Label", "Parent.Keep", "Parent.Next", "Parent.Reading", "Parent.Failed", "Parent.AllDone", "Parent.Left", "Parent.Path",
+        "Parent.WarnOpen", "Parent.WarnReview", "Parent.WarnForeign", "Parent.WarnUnassigned", "Parent.Moving", "Parent.Moved", "Parent.NotMoved", "Parent.Waits"
     ];
     var config = new
     {
         browseBase = Model.TrimEnd('/'),
         transitionsUrl = Url.Action("Transitions", "JiraWorkflow"),
         checkUrl = Url.Action("Check", "JiraWorkflow"),
+        parentsUrl = Url.Action("Parents", "JiraWorkflow"),
         transitionUrl = Url.Action("Transition", "JiraWorkflow"),
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
@@ -36,7 +39,10 @@
                 <h2 class="modal-title fs-5" id="wf-move-title">@T["JiraWorkflow.Move.Title"]</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
             </div>
-            <div class="modal-body" data-wf-move-body></div>
+            <div class="modal-body">
+                <div data-wf-move-body></div>
+                <div class="wf-parents" data-wf-move-parents hidden></div>
+            </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-wf-move-cancel>@T["Action.Cancel"]</button>
                 <button type="submit" class="btn btn-primary" data-wf-move-ok disabled></button>

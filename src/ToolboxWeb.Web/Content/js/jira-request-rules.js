@@ -16,9 +16,9 @@
     const LATER_NAMES = new Set(['ready to test', 'in testing', 'ready to release', 'ready to verify', 'in verifying', 'done', 'closed']);
     const TYPES_WITHOUT_MILESTONE = new Set(['epic', 'wbs', 'task', 'build release', 'support']);
 
-    // The life-cycle tabs (each row is in exactly one of them, or rejected), then the two that overlap them.
+    // The life-cycle tabs (each row is in exactly one of them, or rejected), then those that overlap them.
     const LIFECYCLE = ['waiting', 'accepted', 'doing', 'done', 'pending', 'reopened'];
-    const TABS = ['all'].concat(LIFECYCLE, ['today']);
+    const TABS = ['all'].concat(LIFECYCLE, ['missing', 'today']);
 
     const PRIORITIES = ['blocker', 'highest', 'high', 'medium', 'low', 'minor', 'lowest'];
 
@@ -111,7 +111,8 @@
     /**
      * The rows of the screen.
      * data: { subtasks: [issue], parents: [issue], unclaimed: [key], today: "yyyy-MM-dd" };
-     *   unclaimed: my open parents without a subtask of mine, however old.
+     *   unclaimed: my open parents without a subtask of mine, however old;
+     *   finished (optional): my finished parents without one.
      * workflowOf(parent) → workflow with its statuses, or null.
      * histories: Map issue key → moves; a key that is missing was not read (yet).
      */
@@ -151,14 +152,22 @@
                     item.reopen = back;
                 }
             }
+            // Finished, itself or its parent, and nobody logged an hour on it.
+            const over = issue.statusCategory === 'done' || (place?.stage === 'closed' && !isRejected(parent));
+            item.missing = over && !item.rejected && !(issue.loggedHours > 0) ? 'log' : '';
             return item;
         });
 
+        const virtual = (parent, place, tab, missing) => items.push({ id: 'parent:' + parent.key, virtual: true, issue: parent, parent, stage: place.stage, guessed: place.guessed, milestone: place.milestone, reopen: null, tab, missing, rejected: false });
         (data.unclaimed || []).map((key) => parents.get(key)).forEach((parent) => {
             if (!parent || parent.statusCategory === 'done') return;
             const place = stage(parent);
-            if (place.stage === 'after') return;
-            items.push({ id: 'parent:' + parent.key, virtual: true, issue: parent, parent, stage: place.stage, guessed: place.guessed, milestone: place.milestone, reopen: null, tab: 'waiting', rejected: false });
+            // Past Ready To Test there is nothing to pick up any more, but no subtask of mine tells of the work.
+            if (place.stage === 'after') virtual(parent, place, 'missing', 'subtask');
+            else virtual(parent, place, 'waiting', '');
+        });
+        (data.finished || []).map((key) => parents.get(key)).forEach((parent) => {
+            if (parent && !isRejected(parent)) virtual(parent, stage(parent), 'missing', 'subtask');
         });
 
         items.forEach((item) => {
@@ -184,7 +193,8 @@
     /** Nothing is left to do for it: finished with its parent far enough, or rejected. */
     const isSettled = (item) => item.rejected || item.tab === 'done';
 
-    const inTab = (item, tab) => tab === 'all' || (tab === 'today' ? item.today : item.tab === tab);
+    /** "missing" holds what is finished without a subtask or an hour; its rows of parents are in no other tab. */
+    const inTab = (item, tab) => (tab === 'all' ? item.tab !== 'missing' : tab === 'today' ? item.today : tab === 'missing' ? Boolean(item.missing) : item.tab === tab);
 
     function counts(items) {
         const result = {};
@@ -197,7 +207,9 @@
         overdue: (item) => item.issue.daysLate > 0,
         nodue: (item) => item.issue.statusCategory !== 'done' && !item.issue.dueDate,
         noestimate: (item) => !item.virtual && !(item.issue.estimateSeconds > 0),
-        rejected: (item) => item.rejected
+        rejected: (item) => item.rejected,
+        nosubtask: (item) => item.missing === 'subtask',
+        nolog: (item) => item.missing === 'log'
     };
 
     function matches(item, query, chips) {

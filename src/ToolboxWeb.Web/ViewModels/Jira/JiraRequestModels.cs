@@ -19,6 +19,12 @@ public sealed class JiraRequestData
     /// <summary>Keys of my open parent issues no subtask of mine was ever made for.</summary>
     public List<string> Unclaimed { get; init; } = [];
 
+    /// <summary>
+    /// Keys of my parent issues finished in the chosen days that no subtask of mine was ever made
+    /// for; only when asked for.
+    /// </summary>
+    public List<string> Finished { get; init; } = [];
+
     /// <summary>One of the searches found more issues than were read.</summary>
     public bool Truncated { get; init; }
 

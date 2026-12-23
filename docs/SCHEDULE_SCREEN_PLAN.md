@@ -71,6 +71,8 @@ Lệnh ghi hạn (`PUT /rest/api/2/issue/{key}`) đã dùng ở màn Quản lý 
 
 ## 7. Giới hạn đã biết
 
+- Log nhiều ngày vẫn theo giới hạn của WorklogPRO: ngày 23/12/2026 tài khoản chủ dự án chỉ log lùi được 1 ngày, trừ dự án có vai trò `Re-logtime` (đọc bằng `GET`). Thẻ cũ hơn phải đổi ngày log.
+
 - Không chia một việc ra nhiều ngày, không kéo trực tiếp giữa hai tuần (dùng "Sửa ngày").
 - Xem lại được 4 tuần trước; việc đã xong lấy trong 30 ngày gần nhất.
 - Khung giờ ca chỉ dùng cho màn này. Hộp Log giờ vẫn dùng 08:00–12:00 và 13:30–17:30.

@@ -339,7 +339,7 @@
                 : move.state === 'running' ? `<span class="wf-muted">${esc(text['Create.Row.running'])}</span>`
                     : move.ok ? `<span class="wf-move-ok">${icon('check')}${esc(text['Create.ParentMoved'])}</span>`
                         : `<span class="wf-move-bad">${icon('triangle-alert')}${esc(text['Create.ParentNotMoved'])}</span>`;
-            return `<li><div class="rq-new-row"><span class="wf-key">${esc(parent.key)}</span><span class="rq-new-name">${esc(fmt(text['Create.MoveParent'], parent.key, route.to.name))}</span>${outcome}</div>`
+            return `<li><div class="rq-new-row">${J.keyLink(parent.key, config.browseBase, text.OpenInJira)}<span class="rq-new-name">${esc(fmt(text['Create.MoveParent'], parent.key, route.to.name))}</span>${outcome}</div>`
                 + (move?.message ? `<p class="wf-muted">${esc(move.message)}</p>` : '') + '</li>';
         }
 
@@ -357,7 +357,7 @@
             const { parent, form, phase, rows } = now;
             const status = form ? pill(form.parentStatus, form.parentStatusCategory) : pill(parent.status, parent.statusCategory);
             const date = form ? form.parentDueDate : parent.dueDate;
-            els.parent.innerHTML = `<span class="wf-key">${esc(parent.key)}</span>${status}<span class="wf-muted">${esc(date ? fmt(text['Create.ParentDue'], J.displayDate(date)) : text.NoDue)}</span>`
+            els.parent.innerHTML = `${J.keyLink(parent.key, config.browseBase, text.OpenInJira)}${status}<span class="wf-muted">${esc(date ? fmt(text['Create.ParentDue'], J.displayDate(date)) : text.NoDue)}</span>`
                 + `<p>${esc(form ? form.parentSummary : parent.summary)}</p>`;
             els.state.innerHTML = stateHtml();
             els.warnings.innerHTML = '';

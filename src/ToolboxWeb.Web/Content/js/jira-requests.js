@@ -33,9 +33,10 @@
 
     const ICONS = {
         all: 'list', waiting: 'inbox', accepted: 'square-check', doing: 'play', done: 'circle-check',
-        pending: 'clock', reopened: 'undo-2', today: 'calendar', rejected: 'ban'
+        pending: 'clock', reopened: 'undo-2', missing: 'file-warning', today: 'calendar', rejected: 'ban'
     };
-    const TONES = { pending: 'is-warning', reopened: 'is-danger' };
+    const TONES = { pending: 'is-warning', reopened: 'is-danger', missing: 'is-warning' };
+    const TAB_CHIPS = ['nosubtask', 'nolog'];   // only under "missing"
     const DETAIL_TABS = ['content', 'siblings', 'history'];
 
     const state = {
@@ -67,6 +68,7 @@
     const request = (url, body) => J.request(url, body, config);
     const withKey = (url, key) => url + '?key=' + encodeURIComponent(key);
     const pill = (issue) => J.statusPill(issue.status, issue.statusTone);
+    const keyLink = (key, inRow) => J.keyLink(key, config.browseBase, text.OpenInJira, inRow);
     const estimate = (issue) => (issue.estimateHours ? J.displayHours(issue.estimateHours) : text.NoEstimate);
     const priority = (issue) => `<span class="wf-prio ${priorityTone(issue.priority)}">${esc(issue.priority || '–')}</span>`;
 
@@ -103,8 +105,14 @@
         else if (items.length) logTime.open({ issues: items.map((x) => x.issue), today: state.data.today });
     }
 
-    // The hours of the day and the history of these issues changed.
-    function onLogged(keys) {
+    // The hours of the day and the history of these issues changed; a finished one is not missing its hours any more.
+    function onLogged(keys, times) {
+        (state.data?.subtasks || []).filter((x) => times.has(x.key)).forEach((x) => {
+            x.spentSeconds = times.get(x.key).spentSeconds;
+            x.loggedHours = x.spentSeconds / 3600;
+        });
+        rebuild();
+        render();
         keys.forEach((key) => state.reads.delete('timeline:' + key));
         loadLogged();
         loadPane();
@@ -188,7 +196,9 @@
     // What is finished stays out of sight, with its tab, until it is asked for (owner decision 2026-12-22).
     const listed = () => (state.prefs.hideDone ? state.items.filter((x) => !rules.isSettled(x)) : state.items);
     const tabs = () => rules.TABS.filter((tab) => tab !== 'done' || !state.prefs.hideDone);
-    const inTab = () => listed().filter((item) => rules.inTab(item, state.prefs.tab));
+    // What is finished without a subtask or an hour still asks for something: hiding does not touch it.
+    const rowsOf = (tab) => (tab === 'missing' ? state.items : listed()).filter((item) => rules.inTab(item, tab));
+    const inTab = () => rowsOf(state.prefs.tab);
     const visible = () => rules.sort(inTab().filter((item) => rules.matches(item, state.query, state.chips)), state.prefs.sort);
     const selectedItem = () => state.items.find((x) => x.id === state.selected) || null;
     const checkedItems = () => state.items.filter((x) => !x.virtual && state.checked.has(x.id));
@@ -320,7 +330,7 @@
     // ------------------------------------------------------------------ rendering: tabs, chips, notes
 
     function renderTabs() {
-        const counts = rules.counts(listed());
+        const counts = Object.fromEntries(rules.TABS.map((tab) => [tab, rowsOf(tab).length]));
         els.tabs.style.setProperty('--rq-tab-count', tabs().length);
         els.tabs.innerHTML = tabs().map((tab) => {
             const active = tab === state.prefs.tab;
@@ -338,6 +348,7 @@
         els.chips.innerHTML = Object.keys(rules.CHIPS)
             // Rejected subtasks are listed under All only.
             .filter((chip) => chip !== 'rejected' || (state.prefs.tab === 'all' && !state.prefs.hideDone))
+            .filter((chip) => !TAB_CHIPS.includes(chip) || state.prefs.tab === 'missing')
             .map((chip) => `<button type="button" class="tbx-chip" data-rq-chip="${chip}" aria-pressed="${state.chips.has(chip)}">${esc(text['Chip.' + chip])}`
                 + `<span class="tbx-chip-count">${number(items.filter(rules.CHIPS[chip]).length)}</span></button>`)
             .join('');
@@ -349,6 +360,7 @@
         const notes = [];
         const retry = `<button type="button" class="btn btn-link btn-sm" data-rq-history-retry>${esc(text.Retry)}</button>`;
         if (state.status === 'ready') {
+            if (state.prefs.tab === 'missing') notes.push(esc(text['Note.missing']));
             if (state.data.truncated) notes.push(esc(fmt(text.Truncated, number(config.maxIssues))));
             const guessed = new Set(state.items.filter((x) => x.guessed).map((x) => x.parent.key)).size;
             if (guessed) notes.push(`${esc(fmt(text['Note.Guessed'], number(guessed)))} <a href="${esc(config.catalogUrl)}">${esc(text.OpenCatalogs)}</a>`);
@@ -386,8 +398,8 @@
 
     function parentText(item) {
         if (item.virtual) return [item.issue.issueType, item.issue.project].filter(Boolean).join(' · ');
-        if (!item.parent) return `${item.issue.parent} · ${text.ParentUnreadable}`;
-        return [item.parent.key, item.parent.issueType, item.parent.status].filter(Boolean).join(' · ');
+        if (!item.parent) return text.ParentUnreadable;
+        return [item.parent.issueType, item.parent.status].filter(Boolean).join(' · ');
     }
 
     const noSubtaskText = (item) => (item.issue.subtaskCount > 0 ? text.NoOwnSubtask : text.NoSubtask);
@@ -397,19 +409,22 @@
         const selected = item.id === state.selected;
         const checked = state.checked.has(item.id);
         const kind = item.rejected ? 'rejected' : item.tab;
-        const sync = TONES[kind] ? `<span class="tbx-pill ${TONES[kind]}">${esc(text['Sync.' + kind])}</span>` : '';
+        const parentKey = item.virtual ? '' : item.parent?.key || issue.parent;
+        const warn = (tone, label) => `<span class="tbx-pill ${tone}">${esc(label)}</span>`;
+        const sync = (TONES[kind] && kind !== 'missing' ? warn(TONES[kind], text['Sync.' + kind]) : '')
+            + (item.missing ? warn('is-warning', item.missing === 'log' ? text['Sync.missingLog'] : issue.subtaskCount > 0 ? text['Sync.missingOwn'] : text['Sync.missingSubtask']) : '');
         return `<li class="wf-row rq-row is-${kind}${item.virtual ? ' is-virtual' : ''}${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-rq-id="${esc(item.id)}">`
             + `<input class="form-check-input wf-check" type="checkbox" tabindex="-1" data-rq-check="${esc(item.id)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}>`
             + `<span class="rq-row-icon" title="${esc(text['Tab.' + kind])}">${icon(ICONS[kind], 16)}</span>`
             + '<div class="wf-row-body"><div class="wf-row-top">'
-            + `<span class="wf-key">${esc(issue.key)}</span>`
-            + (item.virtual ? `<span class="rq-row-hint">(${esc(noSubtaskText(item))})</span>` : '')
+            + keyLink(issue.key, true)
+            + (item.virtual && !item.missing ? `<span class="rq-row-hint">(${esc(noSubtaskText(item))})</span>` : '')
             + pill(issue) + sync
             + (issue.isWaiting ? `<span class="wf-waiting" title="${esc(text.Waiting)}">${icon('pause', 14)}</span>` : '')
             + dueHtml(issue)
             + '</div>'
             + `<div class="wf-row-title" title="${esc(issue.summary)}">${esc(issue.summary)}</div>`
-            + `<div class="wf-row-meta"><span class="wf-row-where" title="${esc(item.parent?.summary || '')}">${esc(parentText(item))}</span>`
+            + `<div class="wf-row-meta"><span class="wf-row-where" title="${esc(item.parent?.summary || '')}">${parentKey ? keyLink(parentKey, true) + ' · ' : ''}${esc(parentText(item))}</span>`
             + `<span class="wf-row-facts">${priority(issue)}<span>${esc(estimate(issue))}</span></span></div></div></li>`;
     }
 
@@ -443,15 +458,21 @@
     // ------------------------------------------------------------------ rendering: detail
 
     const field = (label, value) => `<div class="wf-field"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
-    const jiraLink = (key) => `<a class="wf-key" href="${esc(J.browseUrl(config.browseBase, key))}" target="_blank" rel="noopener noreferrer">${esc(key)}</a>`;
 
-    const newButton = (item, tone) => `<button type="button" class="btn btn-sm ${tone}" data-rq-new>${icon('plus', 14)}${esc(text['New.' + rules.subtaskKind(item)])}</button>`;
+    // A finished parent is not picked up any more: it only gets the subtask it lacks.
+    const newText = (item) => text['New.' + (item.missing === 'subtask' ? 'missing' : rules.subtaskKind(item))];
+    const newButton = (item, tone) => `<button type="button" class="btn btn-sm ${tone}" data-rq-new>${icon('plus', 14)}${esc(newText(item))}</button>`;
 
     function banner(item) {
         const { issue, parent } = item;
         const parts = [];
         const add = (tone, glyph, message, action) => parts.push(`<div class="rq-banner ${tone}">${icon(glyph)}<div><p>${esc(message)}</p>${action ? `<div class="rq-push">${action}</div>` : ''}</div></div>`);
-        if (item.virtual) {
+        if (item.missing === 'log') {
+            add('is-warning', 'file-warning', issue.statusCategory === 'done' ? text['Banner.missingLog'] : fmt(text['Banner.missingLogParent'], parent.status));
+        }
+        if (item.virtual && item.missing) {
+            add('is-warning', 'file-warning', issue.subtaskCount > 0 ? fmt(text['Banner.missingOwn'], issue.status, number(issue.subtaskCount)) : fmt(text['Banner.missingSubtask'], issue.status), newButton(item, 'btn-primary'));
+        } else if (item.virtual) {
             add('', 'inbox', issue.subtaskCount > 0 ? fmt(text['Banner.waitingOthers'], number(issue.subtaskCount)) : text['Banner.waiting'], newButton(item, 'btn-primary'));
         } else if (item.tab === 'reopened') {
             add('is-danger', 'undo-2', fmt(text['Banner.reopened'], wallDateTime(item.reopen.at), item.reopen.from, item.reopen.to, item.reopen.by || '–'), newButton(item, 'btn-primary'));
@@ -498,7 +519,7 @@
 
     function issueBlock(key, heading) {
         const read = readOf('issue', key);
-        const head = `<p class="wf-label">${esc(heading)} · ${esc(key)}</p>`;
+        const head = `<p class="wf-label">${esc(heading)} · ${keyLink(key)}</p>`;
         if (read.status === 'loading') return `<div class="rq-block">${head}${skeleton(2)}</div>`;
         if (read.status === 'error') return `<div class="rq-block">${head}${errorBlock(read.error, 'pane-retry')}</div>`;
         const html = J.cleanHtml(read.value.descriptionHtml, config.browseBase);
@@ -537,9 +558,10 @@
             + mine.map((x) => {
                 const current = x.key === item.issue.key;
                 const here = !current && listed().some((i) => i.id === x.key);
-                const key = here ? `<button type="button" class="rq-sibling-key wf-key" data-rq-open="${esc(x.key)}">${esc(x.key)}</button>`
-                    : current ? `<span class="wf-key">${esc(x.key)}</span>` : jiraLink(x.key);
-                return `<li${current ? ' class="is-current" aria-current="true"' : ''}>${key}${pill(x)}<span class="rq-sibling-title" title="${esc(x.summary)}">${esc(x.summary)}</span><span class="wf-muted">${esc(estimate(x))}</span></li>`;
+                // The key opens Jira, the title the row on this page.
+                const title = here ? `<button type="button" class="rq-sibling-key rq-sibling-title" data-rq-open="${esc(x.key)}" title="${esc(x.summary)}">${esc(x.summary)}</button>`
+                    : `<span class="rq-sibling-title" title="${esc(x.summary)}">${esc(x.summary)}</span>`;
+                return `<li${current ? ' class="is-current" aria-current="true"' : ''}>${keyLink(x.key)}${pill(x)}${title}<span class="wf-muted">${esc(estimate(x))}</span></li>`;
             }).join('') + '</ul>' + rest;
     }
 
@@ -587,16 +609,16 @@
         const { issue, parent, virtual } = item;
         const project = catalog.items(catalog.state, 'projects').find((p) => p.key === issue.project);
         const separator = icon('chevron-right', 12);
-        const parentField = parent ? `${jiraLink(parent.key)} ${esc(parent.summary)}` : issue.parent ? `${jiraLink(issue.parent)} ${esc(text.ParentUnreadable)}` : '–';
+        const parentField = parent ? `${keyLink(parent.key)} ${esc(parent.summary)}` : issue.parent ? `${keyLink(issue.parent)} ${esc(text.ParentUnreadable)}` : '–';
         els.detail.innerHTML = '<div class="wf-detail">'
             + `<button type="button" class="btn btn-link btn-sm wf-back" data-rq-back>${icon('arrow-left', 14)}${esc(text.Back)}</button>`
             + `<div class="wf-detail-top"><nav class="wf-crumbs" aria-label="${esc(text.Crumbs)}"><span>${esc(project ? project.name : issue.project)}</span>${separator}`
-            + (virtual || !issue.parent ? '' : `<span>${esc(issue.parent)}</span>${separator}`)
-            + `<span class="wf-key">${esc(issue.key)}</span>`
+            + (virtual || !issue.parent ? '' : `<span>${keyLink(issue.parent)}</span>${separator}`)
+            + keyLink(issue.key)
             + `<button type="button" class="wf-icon-link" data-rq-copy="${esc(issue.key)}" aria-label="${esc(text.CopyKey + ' ' + issue.key)}" title="${esc(text.CopyKey)}">${icon('copy', 14)}</button></nav>`
             + `<a class="wf-open-jira" href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(text.OpenInJira)}${icon('external-link', 14)}</a></div>`
             + `<h2 class="wf-detail-title">${esc(issue.summary)}</h2>`
-            + `<div class="wf-detail-status">${pill(issue)}<span class="wf-muted">${esc(virtual ? noSubtaskText(item) : text['Tab.' + (item.rejected ? 'rejected' : item.tab)])}</span>`
+            + `<div class="wf-detail-status">${pill(issue)}<span class="wf-muted">${esc(virtual ? (item.missing ? text['Tab.missing'] : noSubtaskText(item)) : text['Tab.' + (item.rejected ? 'rejected' : item.tab)])}</span>`
             + (canLog(item) ? `<button type="button" class="btn btn-outline-secondary btn-sm rq-log-button" data-rq-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>` : '') + '</div>'
             + `<div class="rq-banners" data-rq-banner>${banner(item)}</div>`
             + (virtual ? '' : mover.block(issue))
@@ -739,6 +761,7 @@
         state.data.subtasks = state.data.subtasks.filter((x) => !keys.has(x.key)).concat(issues);
         groups.forEach(({ issues: made, parentKey }) => {
             state.data.unclaimed = state.data.unclaimed.filter((key) => key !== parentKey);
+            state.data.finished = state.data.finished.filter((key) => key !== parentKey);
             const parent = state.data.parents.find((x) => x.key === parentKey);
             if (parent) parent.subtaskCount = (parent.subtaskCount || 0) + made.filter((x) => !known.has(x.key)).length;
             state.reads.delete('siblings:' + parentKey);
@@ -764,7 +787,7 @@
             choices: item.virtual ? undefined : choicesOf(items),
             extra: (item.virtual ? [] : [{ label: text['Log.Button'] + '…', icon: 'clock', run: () => startLog(items) }])
                 .concat(item.virtual && items.length > 1 ? [{ label: fmt(text['Accept.Submit'], number(items.length)) + '…', icon: 'inbox', run: () => startAccept(items) }] : [])
-                .concat(canAdd(item) && items.length === 1 ? [{ label: text['New.' + rules.subtaskKind(item)] + '…', icon: 'plus', run: () => startNew(item) }] : []),
+                .concat(canAdd(item) && items.length === 1 ? [{ label: newText(item) + '…', icon: 'plus', run: () => startNew(item) }] : []),
             title: !item.virtual && items.length > 1 ? fmt(text['Bulk.MenuTitle'], number(items.length)) : undefined
         });
     }
@@ -813,6 +836,8 @@
         if (tab === 'done') hideDone(false);
         state.prefs.tab = tab;
         if (tab !== 'all') state.chips.delete('rejected');
+        if (tab !== 'missing') TAB_CHIPS.forEach((chip) => state.chips.delete(chip));
+        showDays();
         savePrefs();
         // A picked row that is not in this tab would leave a detail with no row beside it.
         if (!inTab().some((x) => x.id === state.selected)) state.selected = null;
@@ -825,11 +850,15 @@
 
     function hideDone(on) {
         state.prefs.hideDone = els.hideDone.checked = on;
-        els.daysField.hidden = on;
-        if (!on) return;
-        state.chips.delete('rejected');
-        if (state.prefs.tab === 'done') state.prefs.tab = 'all';
+        if (on) {
+            state.chips.delete('rejected');
+            if (state.prefs.tab === 'done') state.prefs.tab = 'all';
+        }
+        showDays();
     }
+
+    // How far back finished work goes matters while it is shown, and for what it lacks.
+    const showDays = () => { els.daysField.hidden = state.prefs.hideDone && state.prefs.tab !== 'missing'; };
 
     function step(delta) {
         const items = visible();
@@ -896,6 +925,7 @@
     });
 
     els.list.addEventListener('click', (event) => {
+        if (J.onKeyLink(event)) return;
         if (event.target.closest('[data-rq-reload]')) {
             load();
             return;

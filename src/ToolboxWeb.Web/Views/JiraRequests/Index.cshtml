@@ -15,14 +15,14 @@
     ViewData["Title"] = T["JiraRequests.Title"];
     string[] keys =
     [
-        "Tab.all", "Tab.waiting", "Tab.accepted", "Tab.doing", "Tab.done", "Tab.pending", "Tab.reopened", "Tab.today", "Tab.rejected",
-        "Empty.all", "Empty.waiting", "Empty.accepted", "Empty.doing", "Empty.done", "Empty.pending", "Empty.reopened", "Empty.today", "EmptySearch",
-        "Chip.overdue", "Chip.nodue", "Chip.noestimate", "Chip.rejected",
+        "Tab.all", "Tab.waiting", "Tab.accepted", "Tab.doing", "Tab.done", "Tab.pending", "Tab.reopened", "Tab.missing", "Tab.today", "Tab.rejected",
+        "Empty.all", "Empty.waiting", "Empty.accepted", "Empty.doing", "Empty.done", "Empty.pending", "Empty.reopened", "Empty.missing", "Empty.today", "EmptySearch",
+        "Chip.overdue", "Chip.nodue", "Chip.noestimate", "Chip.rejected", "Chip.nosubtask", "Chip.nolog",
         "Counter", "Loaded", "Logged", "LoggedOf", "Loading", "LoadFailed", "Retry", "Truncated", "ListLabel",
         "NoSubtask", "NoOwnSubtask", "Late", "Today", "NoDue", "NoEstimate", "Unassigned", "Waiting", "ParentUnreadable",
-        "Sync.pending", "Sync.reopened",
-        "Banner.waiting", "Banner.waitingOthers", "Banner.pending", "Banner.reopened", "Banner.ahead", "Banner.guessed",
-        "Note.Guessed", "OpenCatalogs", "Note.HistoryReading", "Note.HistoryFailed",
+        "Sync.pending", "Sync.reopened", "Sync.missingLog", "Sync.missingOwn", "Sync.missingSubtask",
+        "Banner.waiting", "Banner.waitingOthers", "Banner.pending", "Banner.reopened", "Banner.ahead", "Banner.guessed", "Banner.missingLog", "Banner.missingLogParent", "Banner.missingSubtask", "Banner.missingOwn",
+        "Note.Guessed", "Note.missing", "OpenCatalogs", "Note.HistoryReading", "Note.HistoryFailed",
         "PickIssue", "Back", "Crumbs", "OpenInJira", "CopyKey", "Copied",
         "Field.Parent", "Field.ParentStatus", "Field.ParentAssignee", "Field.Reporter", "Field.Due", "Field.Estimate", "Field.TypePriority", "Field.Created", "Field.Updated",
         "DetailTabs", "DetailTab.content", "DetailTab.siblings", "DetailTab.history", "DetailLoading", "DetailFailed",
@@ -33,7 +33,7 @@
         "Siblings.None", "Siblings.Done", "Siblings.Others",
         "History.Created", "History.Move", "History.Log", "History.LogTotal", "History.LogTotalOf", "History.OnParent", "History.Empty",
         "Keys.NextPrev", "Cmd.Tab", "Cmd.Refresh",
-        "New.accept", "New.redo", "New.add", "Keys.New", "Cmd.New", "Keys.Log", "Cmd.Log",
+        "New.accept", "New.missing", "New.redo", "New.add", "Keys.New", "Cmd.New", "Keys.Log", "Cmd.Log",
         .. JiraDialogTexts.Create, .. JiraDialogTexts.Accept, .. JiraDialogTexts.Log
     ];
     // Said the same way as on the Workflow screen.

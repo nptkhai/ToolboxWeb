@@ -6,6 +6,7 @@
 // - What a day holds, what may move and where is in jira-schedule-rules.js.
 // - Status changes and work logs are the Requests screen's (jira-move.js, jira-worklog.js): each is
 //   confirmed in its own dialog and written at once.
+// - Cards ticked on any day are logged and moved together: each log goes to the day of its card.
 // Locks and settings stay in this browser. Nothing reloads on a timer.
 (function (window, document) {
     'use strict';
@@ -26,7 +27,7 @@
         week: find('week'), load: find('week-load'), prev: find('prev'), next: find('next'), today: find('today'), weeks: find('weeks'), refresh: find('refresh'), settings: find('settings'),
         compact: find('compact'), auto: find('auto'), notes: find('notes'), summary: find('summary'), body: find('body'), search: find('search'), pool: find('pool'), poolCount: find('pool-count'),
         poolToggle: find('pool-toggle'), days: find('days'), board: find('board'), bar: find('bar'), barText: find('bar-text'), undo: find('undo'), discard: find('discard'), save: find('save'),
-        drawer: document.getElementById('sch-drawer'), drawerTitle: find('drawer-title'), drawerBody: find('drawer-body'), live: find('live')
+        drawer: document.getElementById('sch-drawer'), drawerTitle: find('drawer-title'), drawerBody: find('drawer-body'), live: find('live'), bulk: find('bulk')
     };
 
     // Dialogs and side panels paint under the backdrop inside .app-shell: they live in <body>.
@@ -54,6 +55,7 @@
         summary: null,          // what the last plan did: { message, left, notes }
         query: '',
         selected: null,
+        checked: new Set(),     // ids of the cards ticked to log or move together, on any week
         dragging: null,
         token: 0,
         loadedAt: null,
@@ -69,6 +71,7 @@
     const hours = (value) => J.displayHours(rules.round(value));
     const notify = (message, tone) => window.Toolbox?.notify?.(message, tone || 'info');
     const request = (url, body) => J.request(url, body, config);
+    const keyLink = (key, inRow) => J.keyLink(key, config.browseBase, text.OpenInJira, inRow);
     const dayDate = (iso) => J.dates.parseIsoDate(iso);
     const locale = window.Toolbox?.format?.locale || 'vi-VN';
     const vietnamese = locale.toLowerCase().startsWith('vi');
@@ -290,7 +293,7 @@
     ]);
 
     function rebuild() {
-        state.rows = state.data ? requestRules.build(state.data, workflowOf, new Map()).filter((row) => !row.rejected) : [];
+        state.rows = state.data ? requestRules.build(state.data, workflowOf, new Map()).filter((row) => !row.rejected && row.tab !== 'missing') : [];
         const known = new Map(state.rows.map((row) => [row.id, row]));
         // What was planned for a row that is gone, finished, or already as planned is no change any more.
         const next = new Map();
@@ -313,6 +316,7 @@
             }
         }
         if (!known.has(state.selected)) state.selected = null;
+        if (state.data) state.checked = new Set(Array.from(state.checked).filter((id) => known.has(id)));
         cached = null;
     }
 
@@ -411,7 +415,7 @@
             + `<div class="sch-summary-actions"><button type="button" class="btn btn-outline-secondary btn-sm" data-sch-summary-undo>${icon('undo-2', 14)}${esc(text['Summary.Undo'])}</button>`
             + `<button type="button" class="btn-close" data-sch-summary-close aria-label="${esc(text['Summary.Close'])}"></button></div></div>`
             + (left.length ? `<details class="sch-left"${left.length <= 4 ? ' open' : ''}><summary>${esc(fmt(text['Summary.Left'], number(left.length)))}</summary><ul>`
-                + left.map(({ task, reason }) => `<li><button type="button" class="rq-sibling-key wf-key" data-sch-show="${esc(task.id)}">${esc(task.key)}</button><span class="sch-left-title">${esc(task.title)}</span><span class="wf-muted">${esc(text['Left.' + reason])}</span></li>`).join('')
+                + left.map(({ task, reason }) => `<li>${keyLink(task.key)}<button type="button" class="rq-sibling-key sch-left-title" data-sch-show="${esc(task.id)}">${esc(task.title)}</button><span class="wf-muted">${esc(text['Left.' + reason])}</span></li>`).join('')
                 + '</ul></details>' : '');
         els.summary.classList.toggle('is-warning', left.length > 0);
     }
@@ -438,13 +442,13 @@
     }
 
     function cardHtml(task) {
-        const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', isLate(task) ? 'is-late' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : ''].filter(Boolean).join(' ');
+        const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', isLate(task) ? 'is-late' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : '', state.checked.has(task.id) ? 'is-checked' : ''].filter(Boolean).join(' ');
         const time = !task.open ? hours(task.logged)
             : task.estimated ? hours(task.need) : null;
         const timeHint = !task.open ? text['Card.logged'] : fmt(text['Card.need'], hours(task.need), hours(task.estimate || 0));
         const urgent = J.priorityTone(task.priority);
         return `<article class="${classes}" data-sch-card="${esc(task.id)}" draggable="true" tabindex="-1" aria-label="${esc(`${task.key}: ${task.title}`)}">`
-            + `<div class="wf-card-top">${task.locked ? `<span class="sch-lock" title="${esc(text['Card.locked'])}">${icon('lock', 14)}</span>` : ''}<span class="wf-key">${esc(task.key)}</span>`
+            + `<div class="wf-card-top">${task.virtual ? '' : `<input class="form-check-input wf-check" type="checkbox" tabindex="-1" data-sch-check="${esc(task.id)}" aria-label="${esc(fmt(text['Move.Select'], task.key))}"${state.checked.has(task.id) ? ' checked' : ''}>`}${task.locked ? `<span class="sch-lock" title="${esc(text['Card.locked'])}">${icon('lock', 14)}</span>` : ''}${keyLink(task.key, true)}`
             + (time ? `<span class="sch-hours" title="${esc(timeHint)}">${esc(time)}</span>`
                 : `<button type="button" class="sch-hours is-missing" data-sch-edit="${esc(task.id)}" title="${esc(text['Card.addEstimate'])}">${esc(text['Card.noEstimate'])}</button>`)
             + `<button type="button" class="wf-icon-link sch-more" data-sch-menu="${esc(task.id)}" aria-label="${esc(fmt(text['Card.menu'], task.key))}" title="${esc(text['Card.menuHint'])}">${icon('ellipsis', 14)}</button></div>`
@@ -512,6 +516,9 @@
         return { done: fmt(text['Day.done'], hours(loadOf(list.filter((task) => !task.open)))), late: !late.length ? '' : fmt(text['Day.late'], loadOf(late) > 0 ? hours(loadOf(late)) : fmt(text['Day.lateCount'], number(late.length))), count: fmt(text['Day.lateCount'], number(late.length)) };
     }
 
+    const tickable = (list) => list.filter((task) => !task.virtual);
+    const dayTicked = (list) => tickable(list).length > 0 && tickable(list).every((task) => state.checked.has(task.id));
+
     /** noted: another day has a line under its hours, so every head keeps the room for one and the cards start level. */
     function columnHtml(iso, noted) {
         const list = onDay(iso);
@@ -529,6 +536,7 @@
             + `<header class="sch-col-head"><div class="sch-col-name"><strong>${esc(shortDay(iso))}</strong><span>${esc(J.shortDate(dayDate(iso)))}</span>`
             + (today ? `<span class="sch-today">${esc(text.Today)}</span>` : '')
             + (past ? '' : `<button type="button" class="wf-icon-link sch-off" data-sch-off="${iso}" aria-pressed="${off}" aria-label="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}" title="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}">${icon('ban', 14)}</button>`)
+            + (list.some((task) => !task.virtual) ? `<button type="button" class="wf-icon-link sch-tick-day" data-sch-tick-day="${iso}" aria-pressed="${dayTicked(list)}" aria-label="${esc(fmt(text['Bulk.Day'], dayName(iso)))}" title="${esc(fmt(text['Bulk.Day'], dayName(iso)))}">${icon('list-checks', 14)}</button>` : '')
             + `</div>${past ? pastMeter(list, limit) : meter(load, limit)}<div class="sch-col-load">`
             + (past ? `<span>${esc(was.done)}</span>${was.late ? `<span class="sch-col-late" title="${esc(was.count)}">${esc(was.late)}</span>` : ''}`
                 : `<span>${limit > 0 ? esc(fmt(text['Day.load'], hours(load), hours(limit))) : ''}</span><span class="sch-col-state">${esc(dayText(iso, load))}</span>`) + '</div>'
@@ -573,6 +581,7 @@
         renderPool();
         renderBoard();
         renderBar();
+        renderBulk();
         renderDetail();
         // Each list is one Tab stop: the picked card, or its first one.
         [els.pool, els.board].forEach((box) => (box.querySelector('.sch-card.is-selected') || box.querySelector('.sch-card'))?.setAttribute('tabindex', '0'));
@@ -636,6 +645,7 @@
             if (task && (task.key === key || task.parentKey === key)) renderDetail();
             logTime.onLive(key);
             saver.onLive(key);
+            renderBulk();
             // The menu that was waiting for these steps gets them where it is.
             if (menu && menu.task.key === key && mover.menuOpen()) openMenu(taskById(menu.task.id), menu.x, menu.y, menu.origin);
         }
@@ -646,24 +656,77 @@
         if (routes) return routes;
         mover.loadLive(issue);
         return mover.live.get(issue.key)?.status === 'error' ? [] : null;
-    })?.map((choice) => Object.assign(choice, { label: choice.name })) ?? null;
+    })?.map((choice) => Object.assign(choice, { label: choice.skipped.length ? fmt(text['Bulk.Some'], choice.name, number(choice.rows.length), number(issues.length)) : choice.name })) ?? null;
 
-    const moveOnly = (choice) => mover.start({ rows: choice.rows, skipped: [] });
+    const moveOnly = (choice) => mover.start({ rows: choice.rows, skipped: choice.skipped.map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })) });
 
     const logTime = window.ToolboxJiraWorklog.create({
         config, mover, choicesFor: choicesOf, onMoveOnly: moveOnly,
-        onLogged: () => load(true),
+        onLogged(keys) {
+            keys.forEach((key) => state.checked.delete(key));
+            load(true);
+        },
         others: (keys) => tasks().filter((x) => !x.virtual && x.open && !keys.includes(x.key)).map((x) => x.issue),
         parentsReady: async () => []
     });
 
     /** Finishing a subtask asks for its hours first, as on the Requests screen. */
     function startChoice(choice) {
-        if (requestRules.asksForLog(choice)) logTime.open({ issues: choice.rows.map((x) => x.issue), today: state.today, choice });
+        const list = choice.rows.map((x) => taskById(x.issue.key)).filter(Boolean);
+        if (requestRules.asksForLog(choice) && choice.rows.length <= config.maxLogIssues) logTime.open({ issues: choice.rows.map((x) => x.issue), today: state.today, choice, dates: datesOf(list) });
         else moveOnly(choice);
     }
 
-    const startLog = (task) => logTime.open({ issues: [task.issue], today: state.today });
+    const startLog = (task) => startLogOf([task]);
+
+    // ------------------------------------------------------------------ several cards at once
+
+    const checkedTasks = () => tasks().filter((task) => state.checked.has(task.id)).sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')));
+
+    /** Each on the day of its card; one without a day, or still to come, on today. */
+    const datesOf = (list) => Object.fromEntries(list.map((task) => [task.key, task.date || state.today]));
+
+    function startLogOf(list) {
+        if (list.length > config.maxLogIssues) notify(fmt(text['Log.TooMany'], number(config.maxLogIssues)), 'info');
+        else if (list.length) logTime.open({ issues: list.map((task) => task.issue), today: state.today, dates: datesOf(list) });
+    }
+
+    function renderBulk() {
+        const list = checkedTasks();
+        mover.unwidget(els.bulk);
+        els.bulk.hidden = !list.length;
+        root.classList.toggle('is-picking', list.length > 0);
+        els.bulk.innerHTML = '';
+        if (!list.length) return;
+        const days = new Set(list.map((task) => task.date).filter(Boolean)).size;
+        const elsewhere = list.filter((task) => !cardOf(task.id)).length;
+        const choices = choicesOf(list.map((task) => task.issue));
+        els.bulk.innerHTML = `<span class="wf-bulk-count" role="status">${esc(fmt(text['Bulk.Count'], number(list.length), number(days)) + (elsewhere ? ' ' + fmt(text['Bulk.Hidden'], number(elsewhere)) : ''))}</span>`
+            + `<button type="button" class="btn btn-primary btn-sm" data-sch-bulk-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>`
+            + (choices && choices.length ? `<label class="visually-hidden" for="sch-bulk-select">${esc(text['Move.Label'])}</label>${mover.picker('sch-bulk-select', choices, true)}`
+                : `<span class="wf-muted">${esc(choices ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
+            + `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`
+            + `<span class="wf-muted sch-bulk-hint">${esc(text['Bulk.Hint'])}</span>`;
+        if (choices && choices.length) mover.bindPicker(els.bulk, choices, startChoice);
+    }
+
+    /** Ticks or unticks cards; at most as many as one change of status takes. */
+    function check(ids, on) {
+        let left = 0;
+        ids.forEach((id) => {
+            const task = taskById(id);
+            if (!task || task.virtual) return;
+            if (!on) state.checked.delete(id);
+            else if (state.checked.has(id) || state.checked.size < config.maxMoves) state.checked.add(id);
+            else left++;
+        });
+        if (left) notify(fmt(text['Bulk.Limit'], number(config.maxMoves)), 'info');
+        const { selected } = state;
+        render();
+        if (selected) cardOf(selected)?.classList.add('is-selected');
+    }
+
+    const toggleCheck = (id) => check([id], !state.checked.has(id));
 
     // The rows as Jira has them now replace the ones on the page.
     function applyResults(results) {
@@ -676,6 +739,8 @@
             load(true);
             return;
         }
+        // A failed one stays ticked, to try again.
+        results.filter((r) => r.ok).forEach((r) => state.checked.delete(r.key));
         rebuild();
         render();
     }
@@ -687,6 +752,15 @@
     function openMenu(task, x, y, origin) {
         menu = { task, x, y, origin };
         const extra = [];
+        // A ticked card stands for every ticked one, but days are given one by one.
+        const list = checkedTasks();
+        if (state.checked.has(task.id) && list.length > 1) {
+            mover.openMenu({
+                key: task.key, x, y, origin, onPick: startChoice, choices: choicesOf(list.map((t) => t.issue)), title: fmt(text['Bulk.MenuTitle'], number(list.length)),
+                extra: [{ label: text['Menu.log'], icon: 'clock', run: () => startLogOf(list) }]
+            });
+            return;
+        }
         if (!task.virtual) extra.push({ label: text['Menu.log'], icon: 'clock', run: () => startLog(task) });
         if (task.open && !task.virtual) extra.push({ label: text[task.locked ? 'Menu.unlock' : 'Menu.lock'], icon: 'lock', run: () => toggleLock(task.id) });
         if (task.open && !task.locked) {
@@ -765,7 +839,7 @@
                 } else if (!picker) {
                     field('date').type = 'date';
                 }
-                field('task').innerHTML = `<span class="wf-key">${esc(task.key)}</span> ${esc(task.title)}`;
+                field('task').innerHTML = `${keyLink(task.key)} ${esc(task.title)}`;
                 if (picker) picker.value(dayDate(task.date));
                 else field('date').value = task.date || '';
                 // An estimate Jira already holds is changed there: it is what the work was agreed on.
@@ -806,7 +880,7 @@
 
     function textHtml(key, heading) {
         const read = state.reads.get(key) || { status: 'loading' };
-        const head = `<p class="wf-label">${esc(heading)} · ${esc(key)}</p>`;
+        const head = `<p class="wf-label">${esc(heading)} · ${keyLink(key)}</p>`;
         if (read.status === 'loading') return `<div class="rq-block">${head}${skeleton(2)}</div>`;
         if (read.status === 'error') return `<div class="rq-block">${head}${errorBlock(read.error, 'pane-retry')}</div>`;
         const html = J.cleanHtml(read.value.descriptionHtml, config.browseBase);
@@ -815,7 +889,6 @@
 
     const textsHtml = (task) => (task.virtual ? '' : textHtml(task.key, text['Content.Subtask'])) + (task.parent ? textHtml(task.parent.key, text['Content.Parent']) : '');
     const field = (label, value) => `<div class="wf-field"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
-    const jiraLink = (key) => `<a class="wf-key" href="${esc(J.browseUrl(config.browseBase, key))}" target="_blank" rel="noopener noreferrer">${esc(key)}</a>`;
 
     function renderDetail() {
         const task = taskById(state.selected);
@@ -826,7 +899,7 @@
             return;
         }
         const { issue, parent, virtual } = task;
-        els.drawerTitle.textContent = task.key;
+        els.drawerTitle.innerHTML = keyLink(task.key);
         const tags = tagsOf(task);
         const due = (iso) => (iso ? esc(J.displayDate(iso)) : `<span class="wf-muted">${esc(text.NoDue)}</span>`);
         els.drawerBody.innerHTML = '<div class="wf-detail">'
@@ -844,7 +917,7 @@
             + field(text['Field.Estimate'], esc(task.estimate ? hours(task.estimate) : text.NoEstimate))
             + (virtual ? '' : field(text['Detail.logged'], esc(hours(task.logged))))
             + field(text['Detail.priority'], `<span class="wf-prio ${J.priorityTone(task.priority)}">${esc(task.priority || '–')}</span>`) + '</dl>'
-            + (parent && !virtual ? `<div class="sch-parent"><p class="wf-label">${esc(text['Field.Parent'])}</p><p>${jiraLink(parent.key)} ${esc(parent.summary)}</p>`
+            + (parent && !virtual ? `<div class="sch-parent"><p class="wf-label">${esc(text['Field.Parent'])}</p><p>${keyLink(parent.key)} ${esc(parent.summary)}</p>`
                 + `<dl class="wf-fields">${field(text['Detail.status'], pill(parent.status, parent.statusCategory))}${field(text['Field.Due'], due(parent.dueDate))}${field(text['Detail.type'], esc(parent.issueType))}${field(text['Detail.assignee'], esc(parent.assignee || text.Unassigned))}</dl></div>`
                 : virtual ? `<dl class="wf-fields">${field(text['Detail.status'], pill(issue.status, issue.statusCategory))}${field(text['Field.Due'], due(issue.dueDate))}${field(text['Detail.type'], esc(issue.issueType))}</dl>` : '')
             + `<div data-sch-texts>${textsHtml(task)}</div></div>`;
@@ -1004,6 +1077,7 @@
     });
 
     root.addEventListener('click', (event) => {
+        if (J.onKeyLink(event)) return;
         const at = (name) => event.target.closest(`[data-sch-${name}]`);
         const week = at('week');
         if (week && week.dataset.schWeek) return void goWeek(week.dataset.schWeek);
@@ -1018,6 +1092,24 @@
             const id = group.dataset.schGroup;
             state.prefs.closed = state.prefs.closed.includes(id) ? state.prefs.closed.filter((x) => x !== id) : state.prefs.closed.concat(id);
             savePrefs();
+            render();
+            return;
+        }
+        const box = at('check');
+        if (box) {
+            check([box.dataset.schCheck], box.checked);
+            cardOf(box.dataset.schCheck)?.focus({ preventScroll: true });
+            return;
+        }
+        const tick = at('tick-day');
+        if (tick) {
+            const list = tickable(onDay(tick.dataset.schTickDay));
+            check(list.map((task) => task.id), !dayTicked(list));
+            return;
+        }
+        if (at('bulk-log')) return void startLogOf(checkedTasks());
+        if (at('bulk-clear')) {
+            state.checked.clear();
             render();
             return;
         }
@@ -1038,7 +1130,13 @@
             return;
         }
         const card = at('card');
-        if (card) select(card.dataset.schCard, true);
+        if (!card) return;
+        // While cards are being picked, and with Ctrl, a click picks one more instead of opening it.
+        const task = taskById(card.dataset.schCard);
+        if ((state.checked.size || event.ctrlKey || event.metaKey) && !task?.virtual) {
+            toggleCheck(card.dataset.schCard);
+            cardOf(card.dataset.schCard)?.focus({ preventScroll: true });
+        } else select(card.dataset.schCard, true);
     });
     root.addEventListener('contextmenu', (event) => {
         const card = event.target.closest('[data-sch-card]');
@@ -1130,10 +1228,18 @@
         keys.add({ keys: ']', hidden: true, label: text['Keys.Week'], when: () => idle() && !els.next.disabled, run: () => els.next.click() });
         keys.add({ keys: 't', label: text['Keys.Menu'], when: picked, run: () => menuAt(current()) });
         keys.add({ keys: 'e', label: text['Keys.Edit'], when: () => picked() && current().open && !current().locked, run: () => edit.open(current()) });
-        keys.add({ keys: 'l', label: text['Keys.Log'], when: () => picked() && !current().virtual, run: () => startLog(current()) });
+        keys.add({ keys: 'l', label: text['Keys.Log'], when: () => picked() && !current().virtual, run: () => (state.checked.has(current().id) ? startLogOf(checkedTasks()) : startLog(current())) });
+        keys.add({ keys: 'x', label: text['Keys.Tick'], when: () => picked() && !current().virtual, run: () => toggleCheck(current().id) });
         keys.add({ keys: 'p', label: text['Keys.Lock'], when: () => picked() && current().open && !current().virtual, run: () => toggleLock(current().id) });
         keys.add({ keys: 'mod+z', label: text['Keys.Undo'], when: () => state.history.length > 0, run: undo });
-        keys.add({ keys: 'escape', hidden: true, label: text['Keys.Close'], when: () => drawerOpen() && idle(), run: closeDrawer });
+        keys.add({
+            keys: 'escape', hidden: true, label: text['Keys.Close'], when: () => (drawerOpen() || state.checked.size > 0) && idle(),
+            run() {
+                if (drawerOpen()) return void closeDrawer();
+                state.checked.clear();
+                render();
+            }
+        });
     }
 
     const palette = window.Toolbox?.palette;
