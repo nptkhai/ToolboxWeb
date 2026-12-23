@@ -11,13 +11,13 @@ public class HomeController : Controller
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            var jiraHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml) ?? "/statistics.html";
+            var jiraHomeHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html";
             var dashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html";
             var isJiraUser = User.HasClaim(ToolboxClaimTypes.AuthSource, AuthSources.Jira);
 
             if (isJiraUser)
             {
-                return Redirect(jiraHref);
+                return Redirect(jiraHomeHref);
             }
 
             return Redirect(dashboardHref);

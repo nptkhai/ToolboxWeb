@@ -14,6 +14,59 @@
 (function (window, document) {
     'use strict';
 
+    /**
+     * Sends one creation (body: the server's JiraSubtaskRequest) and says what became of it, as the
+     * fields of a row: { state: created | failed | missing | unknown, key, issue, message, startError, fresh }.
+     * wasMade: the subtask is there already and only its first move is tried again.
+     */
+    async function write(config, body, wasMade) {
+        try {
+            const result = await window.ToolboxJira.request(config.subtaskUrl, body, config);
+            const state = { created: 'created', found: 'created', failed: 'failed', missing: 'missing' }[result.outcome] || 'unknown';
+            return { state, key: result.key, issue: result.issue, message: result.message || '', startError: result.startError || '', fresh: state === 'created' };
+        } catch (error) {
+            // Toolkit said no: nothing was sent to Jira. No answer at all: it may have been.
+            const message = error?.answered ? error.message : config.text['Create.NoAnswer'];
+            return { state: wasMade ? 'created' : error?.answered && !body.checkOnly ? 'failed' : 'unknown', message, startError: wasMade ? message : '' };
+        }
+    }
+
+    /** Why no subtask can be made with this create form (GET subtaskFormUrl); empty when one can. */
+    function refusal(text, form) {
+        const fmt = window.ToolboxJira.template;
+        return form.parentIsSubtask ? text['Create.ParentIsSubtask']
+            : !form.issueTypeId ? fmt(text['Create.NotAllowed'], form.project)
+                : form.otherRequired.length ? fmt(text['Create.OtherRequired'], form.otherRequired.join(', ')) : '';
+    }
+
+    /** The "Sub-task Type" a picked-up parent starts with. */
+    const usualType = (form) => form.types.find((t) => t.name.toLowerCase() === 'developing')?.id || '';
+
+    /** The body of write() for picking a parent up: its priority, and the subtasks there are now. */
+    function payload(parentKey, form, { title, type, estimate, due, start }) {
+        const { priorities } = form;
+        return {
+            parentKey, summary: title, typeId: type, estimate, dueDate: due, description: '', start: Boolean(start),
+            priorityId: priorities.some((p) => p.id === form.parentPriorityId) ? form.parentPriorityId : priorities.length ? form.defaultPriorityId : '',
+            known: form.subtasks.map((s) => s.key)
+        };
+    }
+
+    /** What a row's state looks like in the list of results. */
+    function mark(config, state) {
+        const esc = window.ToolboxJira.escapeHtml;
+        const icon = (name) => (window.Toolbox?.icon ? window.Toolbox.icon(name, 14) : '');
+        const say = (key) => esc(config.text['Create.Row.' + key]);
+        const bad = `<span class="wf-move-bad">${icon('triangle-alert')}${say('failed')}</span>`;
+        return {
+            wait: `<span class="wf-muted">${say('wait')}</span>`,
+            running: `<span class="wf-muted">${say('running')}</span>`,
+            created: `<span class="wf-move-ok">${icon('check')}${say('created')}</span>`,
+            failed: bad, missing: bad,
+            unknown: `<span class="rq-new-unknown">${icon('circle-alert')}${say('unknown')}</span>`
+        }[state];
+    }
+
     function create({ config, mover, onCreated }) {
         const J = window.ToolboxJira;
         const rules = window.ToolboxJiraRequestRules;
@@ -34,8 +87,8 @@
             moveBox: find('parent-move'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
         };
         const inputs = {
-            titles: field('titles'), type: field('type'), start: field('start'), estimate: field('estimate'), due: field('due'),
-            priority: field('priority'), description: field('description'), move: field('parent-move')
+            titles: field('titles'), type: mover.list(field('type')), start: mover.list(field('start'), null, true), estimate: field('estimate'), due: field('due'),
+            priority: mover.list(field('priority')), description: field('description'), move: field('parent-move')
         };
 
         // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
@@ -107,7 +160,7 @@
             focus();
         }
 
-        const options = (list, picked) => list.map((x) => `<option value="${esc(x.id)}"${x.id === picked ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+        const options = (list) => list.map((x) => ({ text: x.name, value: x.id }));
 
         function fill() {
             const { form, kind } = now;
@@ -117,17 +170,19 @@
                 const id = box.dataset.rqNewField;
                 box.hidden = id === 'type' ? !form.types.length : id === 'priority' ? !form.priorities.length : !form.fields.includes(id);
             });
-            inputs.type.innerHTML = `<option value="">${esc(text['Create.NoType'])}</option>` + options(form.types, form.types.find((t) => t.name.toLowerCase() === wanted)?.id);
-            inputs.priority.innerHTML = options(form.priorities, form.priorities.some((p) => p.id === form.parentPriorityId) ? form.parentPriorityId : form.defaultPriorityId);
+            inputs.type.draw([{ text: text['Create.NoType'], value: '' }].concat(options(form.types)), form.types.find((t) => t.name.toLowerCase() === wanted)?.id || '');
+            inputs.priority.draw(options(form.priorities), form.priorities.some((p) => p.id === form.parentPriorityId) ? form.parentPriorityId : form.defaultPriorityId);
             inputs.titles.value = rules.titleFor(kind, form.parentSummary, form.subtasks, text['Create.RedoPrefix'], config.maxTitleLength);
-            inputs.start.value = '1';
+            // Picked up now, started on its day (owner decision 2026-12-22).
+            inputs.start.draw([{ text: 'To Do', value: '', category: 'new' }, { text: 'In Progress', value: '1', category: 'indeterminate' }], '');
             inputs.estimate.value = '';
             inputs.description.value = '';
-            inputs.move.checked = false;
+            inputs.move.checked = kind !== 'add';
             setDue(form.parentDueDate);
             if (draft) {
                 ['titles', 'type', 'start', 'estimate', 'priority', 'description'].forEach((name) => { inputs[name].value = draft[name]; });
                 setDue(draft.due);
+                inputs.move.checked = draft.move;
             }
             now.initial = JSON.stringify(typed());
             find('copy').disabled = !form.parentDescription.trim();
@@ -137,7 +192,7 @@
 
         const typed = () => ({
             titles: inputs.titles.value, type: inputs.type.value, start: inputs.start.value, estimate: inputs.estimate.value,
-            due: due(), priority: inputs.priority.value, description: inputs.description.value
+            due: due(), priority: inputs.priority.value, description: inputs.description.value, move: inputs.move.checked
         });
 
         // -------------------------------------------------------------- checking what is typed
@@ -221,22 +276,12 @@
         const made = (row) => row.state === 'created';
 
         async function send(row, checkOnly) {
-            const before = row.state;
+            const wasMade = made(row);
             row.state = 'running';
             row.message = row.startError = '';
             render();
             const known = now.form.subtasks.map((s) => s.key).concat(now.rows.filter((r) => r !== row && r.key).map((r) => r.key));
-            try {
-                const result = await J.request(config.subtaskUrl, Object.assign({ parentKey: now.parent.key, summary: row.title, known, checkOnly }, now.fields), config);
-                row.state = { created: 'created', found: 'created', failed: 'failed', missing: 'missing' }[result.outcome] || 'unknown';
-                Object.assign(row, { key: result.key, issue: result.issue, message: result.message || '', startError: result.startError || '' });
-                if (made(row)) row.fresh = true;
-            } catch (error) {
-                // Toolkit said no: nothing was sent to Jira. No answer at all: it may have been.
-                row.state = made({ state: before }) ? before : error?.answered && !checkOnly ? 'failed' : 'unknown';
-                row.message = error?.answered ? error.message : text['Create.NoAnswer'];
-                if (made(row)) row.startError = row.message;
-            }
+            Object.assign(row, await write(config, Object.assign({ parentKey: now.parent.key, summary: row.title, known, checkOnly }, now.fields), wasMade));
         }
 
         /** Goes on with what is not there yet, and stops at the first one that did not work. */
@@ -277,19 +322,11 @@
         // -------------------------------------------------------------- drawing
 
         function rowHtml(row, i) {
-            const mark = {
-                wait: `<span class="wf-muted">${esc(text['Create.Row.wait'])}</span>`,
-                running: `<span class="wf-muted">${esc(text['Create.Row.running'])}</span>`,
-                created: `<span class="wf-move-ok">${icon('check')}${esc(text['Create.Row.created'])}</span>`,
-                failed: `<span class="wf-move-bad">${icon('triangle-alert')}${esc(text['Create.Row.failed'])}</span>`,
-                missing: `<span class="wf-move-bad">${icon('triangle-alert')}${esc(text['Create.Row.failed'])}</span>`,
-                unknown: `<span class="rq-new-unknown">${icon('circle-alert')}${esc(text['Create.Row.unknown'])}</span>`
-            }[row.state];
             const link = row.key ? `<a class="wf-key" href="${esc(J.browseUrl(config.browseBase, row.key))}" target="_blank" rel="noopener noreferrer">${esc(row.key)}</a>` : '';
             const status = row.issue ? pill(row.issue.status, row.issue.statusCategory) : '';
             const retry = row.startError && now.phase === 'done'
                 ? ` <button type="button" class="btn btn-link btn-sm" data-rq-new-restart="${i}">${esc(text['Create.StartRetry'])}</button>` : '';
-            return `<li><div class="rq-new-row">${link}<span class="rq-new-name">${esc(row.title)}</span>${status}${mark}</div>`
+            return `<li><div class="rq-new-row">${link}<span class="rq-new-name">${esc(row.title)}</span>${status}${mark(config, row.state)}</div>`
                 + (row.message ? `<p class="wf-muted">${esc(row.message)}</p>` : '')
                 + (row.startError ? `<p class="wf-move-bad">${icon('triangle-alert')}<span>${esc(fmt(text['Create.StartFailed'], row.startError))}${retry}</span></p>` : '')
                 + '</li>';
@@ -298,11 +335,11 @@
         function moveHtml() {
             const { parent, move, route } = now;
             if (!route) return '';
-            const mark = !move ? `<span class="wf-muted">${esc(text['Create.Row.wait'])}</span>`
+            const outcome = !move ? `<span class="wf-muted">${esc(text['Create.Row.wait'])}</span>`
                 : move.state === 'running' ? `<span class="wf-muted">${esc(text['Create.Row.running'])}</span>`
                     : move.ok ? `<span class="wf-move-ok">${icon('check')}${esc(text['Create.ParentMoved'])}</span>`
                         : `<span class="wf-move-bad">${icon('triangle-alert')}${esc(text['Create.ParentNotMoved'])}</span>`;
-            return `<li><div class="rq-new-row"><span class="wf-key">${esc(parent.key)}</span><span class="rq-new-name">${esc(fmt(text['Create.MoveParent'], parent.key, route.to.name))}</span>${mark}</div>`
+            return `<li><div class="rq-new-row"><span class="wf-key">${esc(parent.key)}</span><span class="rq-new-name">${esc(fmt(text['Create.MoveParent'], parent.key, route.to.name))}</span>${outcome}</div>`
                 + (move?.message ? `<p class="wf-muted">${esc(move.message)}</p>` : '') + '</li>';
         }
 
@@ -426,5 +463,5 @@
         };
     }
 
-    window.ToolboxJiraSubtask = { create };
+    window.ToolboxJiraSubtask = { create, write, mark, refusal, usualType, payload };
 })(window, document);

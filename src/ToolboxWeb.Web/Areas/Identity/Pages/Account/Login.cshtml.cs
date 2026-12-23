@@ -85,7 +85,7 @@ public class LoginModel : PageModel
         var result = await _signInManager.PasswordSignInAsync(LocalInput.Email.Trim(), LocalInput.Password, LocalInput.RememberMe, lockoutOnFailure: false);
         if (result.Succeeded)
         {
-            return LocalRedirect(ResolveReturnUrl(returnUrl, preferJiraDashboard: false));
+            return LocalRedirect(ResolveReturnUrl(returnUrl, isJiraUser: false));
         }
 
         // Accounts with two-factor authentication continue with a code from the authenticator app.
@@ -120,26 +120,26 @@ public class LoginModel : PageModel
         var result = await _jiraAuth.SignInAsync(HttpContext, JiraInput.BaseUrl, JiraInput.Username, JiraInput.Password);
         if (result.Succeeded)
         {
-            return LocalRedirect(ResolveReturnUrl(returnUrl, preferJiraDashboard: true));
+            return LocalRedirect(ResolveReturnUrl(returnUrl, isJiraUser: true));
         }
 
         JiraErrorMessage = string.IsNullOrWhiteSpace(result.Message) ? _localizer["Jira.LoginFailed"].Value : result.Message;
         return Page();
     }
 
-    private string ResolveReturnUrl(string? returnUrl, bool preferJiraDashboard = false)
+    private string ResolveReturnUrl(string? returnUrl, bool isJiraUser = false)
     {
         var normalizedReturnUrl = NormalizeReturnUrl(returnUrl);
         if (!string.IsNullOrWhiteSpace(normalizedReturnUrl))
         {
-            if (preferJiraDashboard || !IsJiraOnlyPath(normalizedReturnUrl))
+            if (isJiraUser || !IsJiraOnlyPath(normalizedReturnUrl))
             {
                 return normalizedReturnUrl;
             }
         }
 
-        return preferJiraDashboard
-            ? (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml) ?? "/statistics.html")
+        return isJiraUser
+            ? (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html")
             : (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html");
     }
 

@@ -92,14 +92,14 @@ for issue in found["issues"]:
 | Tài khoản đang dùng | `/rest/api/2/myself` | Đăng nhập |
 | Quyền trong project | `/rest/api/2/mypermissions?projectKey={project}` | |
 | Quyền trên một issue | `/rest/api/2/mypermissions?issueKey={key}` | |
-| Tìm issue | `/rest/api/2/search?jql=...&startAt=0&maxResults=50&fields=...` | Thống kê, Quản lý công việc, Quy trình, Yêu cầu |
+| Tìm issue | `/rest/api/2/search?jql=...&startAt=0&maxResults=50&fields=...` | Thống kê, Quản lý công việc, Quy trình, Yêu cầu, Lập lịch |
 | Đọc issue | `/rest/api/2/issue/{key}?fields=...` | Quy trình (chi tiết) |
 | Lịch sử thay đổi | `/rest/api/2/issue/{key}?expand=changelog` | Yêu cầu (tab Lịch sử) |
 | Lịch sử của nhiều issue một lần | `/rest/api/2/search?jql=key in (...)&expand=changelog&fields=status` | Yêu cầu |
 | Toàn bộ log (worklog) của một issue | `/rest/api/2/issue/{key}/worklog` | Thống kê, Quản lý công việc, Yêu cầu |
 | Comment | `/rest/api/2/issue/{key}/comment` | |
 | Bước chuyển hiện có | `/rest/api/2/issue/{key}/transitions` | Quy trình, Yêu cầu |
-| Trường được phép sửa | `/rest/api/2/issue/{key}/editmeta` | |
+| Trường được phép sửa (`duedate` và `timetracking` sửa được trên subtask và 15 issue cha đã xem, 23/12/2026) | `/rest/api/2/issue/{key}/editmeta` | |
 | Bộ lọc yêu thích | `/rest/api/2/filter/favourite` | Quản lý công việc, Danh mục |
 | Danh sách trường (tra `customfield_xxxxx`) | `/rest/api/2/field` | Danh mục |
 | Dự án | `/rest/api/2/project?expand=lead`, `/rest/api/2/project/{project}` | Danh mục |
@@ -120,7 +120,7 @@ for issue in found["issues"]:
 
 - Kết quả tìm kiếm có phân trang: tăng `startAt` cho đến khi đủ `total`.
 - `expand=changelog` khi tìm nhiều issue trả dữ liệu lớn (89 issue: 871 KB, 3,4 giây): chỉ hỏi cho issue thật sự cần.
-- JQL dùng được: `issuetype in subTaskIssueTypes()`, `issuetype in standardIssueTypes()`, `status was "..."`, `worklogAuthor = currentUser()`, `worklogDate >= -30d`, `parent = {key}`, `parent in ({key}, {key})`, `updated >= -30d`.
+- JQL dùng được: `issuetype in subTaskIssueTypes()`, `issuetype in standardIssueTypes()`, `status was "..."`, `worklogAuthor = currentUser()`, `worklogDate >= -30d`, `parent = {key}`, `parent in ({key}, {key})`, `updated >= -30d`, `due < startOfDay()`, `due is EMPTY`, `originalEstimate is EMPTY`.
 - Đường dẫn `/rest/...` không tồn tại trả **200 kèm trang đăng nhập HTML**, không phải 404: kiểm tra `Content-Type` là JSON.
 - Với tài khoản thường, một số bước **không quay lại được**: subtask đã `Done` không còn bước nào, Story ở `Ready To Test` chỉ còn `Start testing` (22/12/2026). Đọc `/transitions` trước, và coi mọi lần chuyển trên issue thật là không hoàn tác được.
 - Id trường, loại issue và bước chuyển phải tra bằng API, không đoán và không ghi cứng.
@@ -167,6 +167,7 @@ Các mẫu dưới đây theo REST API v2, **chưa chạy thử** trên Jira nà
 | Thêm comment | `POST /rest/api/2/issue/{key}/comment` | `{"body":"..."}` |
 | Tạo issue | `POST /rest/api/2/issue` | `{"fields":{"project":{"key":"..."},"issuetype":{"id":"..."},"summary":"..."}}` |
 | Sửa trường (hạn: `duedate`) | `PUT /rest/api/2/issue/{key}` | `{"fields":{"duedate":"yyyy-MM-dd"}}` |
+| Đặt hạn và ước tính đầu tiên (Lập lịch) | `PUT /rest/api/2/issue/{key}` | `{"fields":{"duedate":"yyyy-MM-dd","timetracking":{"originalEstimate":"150m","remainingEstimate":"150m"}}}`; `duedate` là `null` để bỏ hạn. Gửi cả hai ước tính, vì chỉ gửi `originalEstimate` thì ước tính còn lại có thể trống |
 | Chuyển trạng thái | `POST /rest/api/2/issue/{key}/transitions` | `{"transition":{"id":"..."}}` |
 | Đính kèm file | `POST /rest/api/2/issue/{key}/attachments` | multipart, trường `file`, thêm header `X-Atlassian-Token: no-check` |
 
@@ -190,7 +191,7 @@ Chọn cách nhẹ nhất đủ cho việc đang làm:
 3. **`JiraClient` với Jira thật:** một console project tạm **ngoài repo**, biên dịch kèm file nguồn của app rồi gọi `JiraClient.WithToken` (mẫu bên dưới).
 4. **Cả app với Jira thật:** app **không** đọc `JIRA_BASE_URL` / `JIRA_TOKEN`. Chủ dự án tự đăng nhập, hoặc tự dán token ở trang Cài đặt của bản Desktop; AI không nhập token hay mật khẩu vào form.
 
-Trong `JiraClient`, năm hàm thay đổi issue là `TransitionAsync` (`POST .../transitions`), `UpdateDueDateAsync` (`PUT /issue/{key}`), `CreateSubtaskAsync` (`POST /issue`; Toolkit không có lệnh xóa subtask), `AddWorklogAsync` (log giờ, qua WorklogPRO hoặc `POST .../worklog`) và `DeleteWorklogAsync` (`DELETE .../worklog/{id}`, xóa hẳn): áp dụng mục 5, kể cả khi gọi qua màn Quy trình, Yêu cầu hay Quản lý công việc. `TransitionAsync` đã ghi thật ngày 22/12/2026 trên issue test do chủ dự án chỉ định (subtask một bước, Story hai bước). App cũng dùng `POST` cho đăng nhập, đăng xuất và `/rest/api/2/search` (JQL dài); những lệnh đó không sửa issue. Khi gọi tay thì tìm bằng `GET`.
+Trong `JiraClient`, sáu hàm thay đổi issue là `TransitionAsync` (`POST .../transitions`), `UpdateDueDateAsync` và `UpdatePlanAsync` (`PUT /issue/{key}`), `CreateSubtaskAsync` (`POST /issue`; Toolkit không có lệnh xóa subtask), `AddWorklogAsync` (log giờ, qua WorklogPRO hoặc `POST .../worklog`) và `DeleteWorklogAsync` (`DELETE .../worklog/{id}`, xóa hẳn): áp dụng mục 5, kể cả khi gọi qua màn Quy trình, Yêu cầu, Lập lịch hay Quản lý công việc. `TransitionAsync` đã ghi thật ngày 22/12/2026 trên issue test do chủ dự án chỉ định (subtask một bước, Story hai bước). App cũng dùng `POST` cho đăng nhập, đăng xuất và `/rest/api/2/search` (JQL dài); những lệnh đó không sửa issue. Khi gọi tay thì tìm bằng `GET`.
 
 Mẫu console tạm (`jira-probe.csproj`, sửa `<Web>` theo máy):
 

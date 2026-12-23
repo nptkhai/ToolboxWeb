@@ -5,7 +5,7 @@
     Jira before that.
 *@
 <div class="modal fade" id="rq-log-modal" tabindex="-1" aria-labelledby="rq-log-title" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl rq-wide-dialog">
         <form class="modal-content" data-rq-log-form data-no-unsaved novalidate>
             <div class="modal-header">
                 <h2 class="modal-title fs-5" id="rq-log-title">@T["JiraRequests.Log.Title"]</h2>
@@ -15,7 +15,7 @@
                 <div data-rq-log-state></div>
                 <div data-rq-log-fields hidden>
                     <div class="rq-log-common">
-                        <div class="tbx-field">
+                        <div class="tbx-field rq-log-date">
                             <label class="tbx-field-label" for="rq-log-date">@T["JiraRequests.Log.Date"]</label>
                             <input class="form-control" id="rq-log-date" autocomplete="off" aria-describedby="rq-log-date-error" />
                             <span class="tbx-field-error" id="rq-log-date-error"></span>
@@ -32,9 +32,12 @@
                                 <option value="zero">@T["JiraRequests.Log.Remaining.zero"]</option>
                             </select>
                         </div>
-                        <div class="form-check rq-log-overtime" data-rq-log-overtime hidden>
-                            <input class="form-check-input" type="checkbox" id="rq-log-overtime" />
-                            <label class="form-check-label" for="rq-log-overtime">@T["JiraRequests.Log.Overtime"]</label>
+                        <div class="tbx-field rq-log-overtime" data-rq-log-overtime hidden>
+                            <span class="tbx-field-label" aria-hidden="true">@T["JiraRequests.Log.OvertimeLabel"]</span>
+                            <div class="form-check rq-check-line">
+                                <input class="form-check-input" type="checkbox" id="rq-log-overtime" />
+                                <label class="form-check-label" for="rq-log-overtime">@T["JiraRequests.Log.Overtime"]</label>
+                            </div>
                         </div>
                         <div class="tbx-field rq-log-resolution" data-rq-log-resolution hidden>
                             <label class="tbx-field-label" for="rq-log-resolution">@T["JiraWorkflow.Move.Resolution"]</label>

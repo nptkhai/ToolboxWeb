@@ -8,7 +8,8 @@
 //   own steps), or the parent of a finished subtask on to Ready To Test. Always confirmed first.
 // - Time is logged through Content/js/jira-worklog.js, on its own or before subtasks are finished.
 // - New subtasks go through Content/js/jira-subtask.js: picking a parent up, working on one that
-//   came back, or one more under the same parent.
+//   came back, or one more under the same parent. Several waiting parents are picked up at once
+//   through Content/js/jira-accept.js.
 // Nothing reloads on a timer: Refresh, or another choice of days, reads Jira again.
 (function (window, document) {
     'use strict';
@@ -25,7 +26,7 @@
     const text = config.text || {};
     const find = (name) => root.querySelector(`[data-rq-${name}]`);
     const els = {
-        search: find('search'), days: find('days'), sort: find('sort'), logged: find('logged'), refresh: find('refresh'),
+        search: find('search'), hideDone: find('hide-done'), daysField: find('days-field'), days: find('days'), sort: find('sort'), logged: find('logged'), refresh: find('refresh'),
         tabs: find('tabs'), chips: find('chips'), chipsRow: find('chips-row'), counter: find('counter'), notes: find('notes'),
         body: find('body'), list: find('list'), detail: find('detail'), bulk: find('bulk'), checkAll: find('check-all')
     };
@@ -50,7 +51,7 @@
         query: '',
         chips: new Set(),
         selected: null,         // item id
-        checked: new Set(),     // subtask keys ticked for a change of several at once, shown or not
+        checked: new Set(),     // ids of rows ticked for a change of several at once, shown or not
         anchor: null,           // the last ticked row: Shift+click ticks from there
         detailTab: 'content',
         reads: new Map()        // "kind:key" → { status, value, error }: what the detail read
@@ -77,11 +78,14 @@
             if (item && (item.issue.key === key || item.parent?.key === key)) renderDetail();
             renderBulk();
             newSubtask.onLive(key);
+            acceptMany.onLive(key);
             logTime.onLive(key);
         }
     });
 
-    const newSubtask = window.ToolboxJiraSubtask.create({ config, mover, onCreated: applyCreated });
+    const newSubtask = window.ToolboxJiraSubtask.create({ config, mover, onCreated: (issues, parentKey) => applyCreated([{ issues, parentKey }]) });
+
+    const acceptMany = window.ToolboxJiraAccept.create({ config, mover, onCreated: applyCreated });
 
     const logTime = window.ToolboxJiraWorklog.create({
         config, mover, onLogged,
@@ -131,6 +135,13 @@
 
     const canAdd = (item) => Boolean(item?.parent);
 
+    /** Picks waiting parents up: one in its own dialog with every field, several with a row each. */
+    function startAccept(items) {
+        if (items.length > config.maxAccept) window.Toolbox?.notify?.(fmt(text['Accept.TooMany'], number(config.maxAccept)), 'info');
+        else if (items.length === 1) startNew(items[0]);
+        else if (items.length) acceptMany.open({ parents: items.map((x) => x.issue), today: state.data.today });
+    }
+
     function startNew(item) {
         if (!canAdd(item)) return;
         const isMine = item.virtual || item.parent.assigneeName.toLowerCase() === item.issue.assigneeName.toLowerCase();
@@ -138,10 +149,11 @@
     }
 
     function loadPrefs() {
-        const prefs = { tab: 'all', days: '30', sort: 'due' };
+        const prefs = { tab: 'all', hideDone: true, days: '30', sort: 'due' };
         try {
             const saved = JSON.parse(window.localStorage.getItem(config.storageKey) || 'null') || {};
-            if (rules.TABS.includes(saved.tab)) prefs.tab = saved.tab;
+            prefs.hideDone = saved.hideDone !== false;
+            if (rules.TABS.includes(saved.tab) && !(prefs.hideDone && saved.tab === 'done')) prefs.tab = saved.tab;
             if (Array.from(els.days.options).some((o) => o.value === saved.days)) prefs.days = saved.days;
             if (Array.from(els.sort.options).some((o) => o.value === saved.sort)) prefs.sort = saved.sort;
         } catch (error) {
@@ -170,13 +182,17 @@
         state.items = state.data ? rules.build(state.data, workflowOf, state.histories) : [];
         if (!state.items.some((x) => x.id === state.selected)) state.selected = null;
         // A failed read empties the list for a moment only: what was ticked stays ticked.
-        if (state.data) state.checked = new Set(checkedItems().map((x) => x.id));
+        if (state.data) state.checked = new Set(state.items.filter((x) => state.checked.has(x.id)).map((x) => x.id));
     }
 
-    const inTab = () => state.items.filter((item) => rules.inTab(item, state.prefs.tab));
+    // What is finished stays out of sight, with its tab, until it is asked for (owner decision 2026-12-22).
+    const listed = () => (state.prefs.hideDone ? state.items.filter((x) => !rules.isSettled(x)) : state.items);
+    const tabs = () => rules.TABS.filter((tab) => tab !== 'done' || !state.prefs.hideDone);
+    const inTab = () => listed().filter((item) => rules.inTab(item, state.prefs.tab));
     const visible = () => rules.sort(inTab().filter((item) => rules.matches(item, state.query, state.chips)), state.prefs.sort);
     const selectedItem = () => state.items.find((x) => x.id === state.selected) || null;
     const checkedItems = () => state.items.filter((x) => !x.virtual && state.checked.has(x.id));
+    const checkedWaiting = () => state.items.filter((x) => x.virtual && state.checked.has(x.id));
 
     // ------------------------------------------------------------------ reading
 
@@ -304,8 +320,9 @@
     // ------------------------------------------------------------------ rendering: tabs, chips, notes
 
     function renderTabs() {
-        const counts = rules.counts(state.items);
-        els.tabs.innerHTML = rules.TABS.map((tab) => {
+        const counts = rules.counts(listed());
+        els.tabs.style.setProperty('--rq-tab-count', tabs().length);
+        els.tabs.innerHTML = tabs().map((tab) => {
             const active = tab === state.prefs.tab;
             const tone = counts[tab] ? TONES[tab] || '' : '';
             return `<div class="wf-tab rq-tab ${tone}${active ? ' is-active' : ''}" role="presentation">`
@@ -320,7 +337,7 @@
         els.chipsRow.hidden = state.status !== 'ready';
         els.chips.innerHTML = Object.keys(rules.CHIPS)
             // Rejected subtasks are listed under All only.
-            .filter((chip) => chip !== 'rejected' || state.prefs.tab === 'all')
+            .filter((chip) => chip !== 'rejected' || (state.prefs.tab === 'all' && !state.prefs.hideDone))
             .map((chip) => `<button type="button" class="tbx-chip" data-rq-chip="${chip}" aria-pressed="${state.chips.has(chip)}">${esc(text['Chip.' + chip])}`
                 + `<span class="tbx-chip-count">${number(items.filter(rules.CHIPS[chip]).length)}</span></button>`)
             .join('');
@@ -382,9 +399,7 @@
         const kind = item.rejected ? 'rejected' : item.tab;
         const sync = TONES[kind] ? `<span class="tbx-pill ${TONES[kind]}">${esc(text['Sync.' + kind])}</span>` : '';
         return `<li class="wf-row rq-row is-${kind}${item.virtual ? ' is-virtual' : ''}${selected ? ' is-selected' : ''}${checked ? ' is-checked' : ''}" role="option" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-rq-id="${esc(item.id)}">`
-            // A row that stands for a parent has no subtask to move yet; the gap keeps the rows in line.
-            + (item.virtual ? '<span class="form-check-input wf-check rq-no-check"></span>'
-                : `<input class="form-check-input wf-check" type="checkbox" tabindex="-1" data-rq-check="${esc(item.id)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}>`)
+            + `<input class="form-check-input wf-check" type="checkbox" tabindex="-1" data-rq-check="${esc(item.id)}" aria-label="${esc(fmt(text['Move.Select'], issue.key))}"${checked ? ' checked' : ''}>`
             + `<span class="rq-row-icon" title="${esc(text['Tab.' + kind])}">${icon(ICONS[kind], 16)}</span>`
             + '<div class="wf-row-body"><div class="wf-row-top">'
             + `<span class="wf-key">${esc(issue.key)}</span>`
@@ -521,8 +536,8 @@
         return head(fmt(text['Siblings.Done'], number(done), number(mine.length))) + '<ul class="rq-siblings">'
             + mine.map((x) => {
                 const current = x.key === item.issue.key;
-                const listed = !current && state.items.some((i) => i.id === x.key);
-                const key = listed ? `<button type="button" class="rq-sibling-key wf-key" data-rq-open="${esc(x.key)}">${esc(x.key)}</button>`
+                const here = !current && listed().some((i) => i.id === x.key);
+                const key = here ? `<button type="button" class="rq-sibling-key wf-key" data-rq-open="${esc(x.key)}">${esc(x.key)}</button>`
                     : current ? `<span class="wf-key">${esc(x.key)}</span>` : jiraLink(x.key);
                 return `<li${current ? ' class="is-current" aria-current="true"' : ''}>${key}${pill(x)}<span class="rq-sibling-title" title="${esc(x.summary)}">${esc(x.summary)}</span><span class="wf-muted">${esc(estimate(x))}</span></li>`;
             }).join('') + '</ul>' + rest;
@@ -613,7 +628,7 @@
     // ------------------------------------------------------------------ several at once
 
     function renderCheckAll() {
-        const shown = state.status === 'ready' ? visible().filter((x) => !x.virtual) : [];
+        const shown = state.status === 'ready' ? visible() : [];
         const on = shown.filter((x) => state.checked.has(x.id)).length;
         els.checkAll.disabled = !shown.length;
         els.checkAll.checked = on > 0 && on === shown.length;
@@ -646,21 +661,25 @@
 
     function renderBulk() {
         const items = checkedItems();
+        const waiting = checkedWaiting();
+        const all = items.concat(waiting);
         mover.unwidget(els.bulk);
-        els.bulk.hidden = !items.length;
+        els.bulk.hidden = !all.length;
         els.bulk.innerHTML = '';
-        if (!items.length) {
+        if (!all.length) {
             fitHeight();
             return;
         }
         const shown = new Set(visible().map((x) => x.id));
-        const hidden = items.filter((x) => !shown.has(x.id)).length;
-        const choices = choicesOf(items);
-        els.bulk.innerHTML = `<span class="wf-bulk-count" role="status">${esc(hidden ? fmt(text['Bulk.SelectedHidden'], number(items.length), number(hidden)) : fmt(text['Bulk.Selected'], number(items.length)))}</span>`
-            + (choices && choices.length
+        const hidden = all.filter((x) => !shown.has(x.id)).length;
+        const choices = items.length ? choicesOf(items) : null;
+        const count = [items.length && fmt(text['Bulk.Subtasks'], number(items.length)), waiting.length && fmt(text['Bulk.Waiting'], number(waiting.length))].filter(Boolean).join(', ');
+        els.bulk.innerHTML = `<span class="wf-bulk-count" role="status">${esc(fmt(text['Bulk.Selected'], count) + (hidden ? ' ' + fmt(text['Bulk.Hidden'], number(hidden)) : ''))}</span>`
+            + (waiting.length ? `<button type="button" class="btn btn-primary btn-sm" data-rq-bulk-accept>${icon('inbox', 14)}${esc(fmt(text['Accept.Submit'], number(waiting.length)))}</button>` : '')
+            + (!items.length ? '' : choices && choices.length
                 ? `<label class="visually-hidden" for="rq-bulk-select">${esc(text['Move.Label'])}</label>${mover.picker('rq-bulk-select', choices, true)}`
                 : `<span class="wf-muted">${esc(choices ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
-            + `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-bulk-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>`
+            + (items.length ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-bulk-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>` : '')
             + `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`;
         if (choices && choices.length) mover.bindPicker(els.bulk, choices, startChoice);
         fitHeight();
@@ -668,9 +687,9 @@
 
     /** Ticks or unticks rows; the server moves at most config.maxMoves issues in one change. */
     function check(ids, on) {
-        const movable = new Set(state.items.filter((x) => !x.virtual).map((x) => x.id));
+        const known = new Set(state.items.map((x) => x.id));
         let left = 0;
-        ids.filter((id) => movable.has(id)).forEach((id) => {
+        ids.filter((id) => known.has(id)).forEach((id) => {
             if (!on) state.checked.delete(id);
             else if (state.checked.has(id) || state.checked.size < config.maxMoves) state.checked.add(id);
             else left++;
@@ -707,19 +726,23 @@
     }
 
     // New subtasks join the list without reading everything again; their parent is picked up now.
-    function applyCreated(issues, parentKey) {
+    // groups: [{ issues, parentKey }]
+    function applyCreated(groups) {
         if (!state.data) return;
+        const issues = groups.flatMap((x) => x.issues);
         if (issues.some((issue) => !issue)) {
             load();
             return;
         }
         const keys = new Set(issues.map((x) => x.key));
-        const added = issues.filter((x) => !state.data.subtasks.some((s) => s.key === x.key)).length;
+        const known = new Set(state.data.subtasks.map((x) => x.key));
         state.data.subtasks = state.data.subtasks.filter((x) => !keys.has(x.key)).concat(issues);
-        state.data.unclaimed = state.data.unclaimed.filter((key) => key !== parentKey);
-        const parent = state.data.parents.find((x) => x.key === parentKey);
-        if (parent) parent.subtaskCount = (parent.subtaskCount || 0) + added;
-        state.reads.delete('siblings:' + parentKey);
+        groups.forEach(({ issues: made, parentKey }) => {
+            state.data.unclaimed = state.data.unclaimed.filter((key) => key !== parentKey);
+            const parent = state.data.parents.find((x) => x.key === parentKey);
+            if (parent) parent.subtaskCount = (parent.subtaskCount || 0) + made.filter((x) => !known.has(x.key)).length;
+            state.reads.delete('siblings:' + parentKey);
+        });
         keys.forEach((key) => ['timeline', 'history'].forEach((kind) => state.reads.delete(kind + ':' + key)));
         const { selected } = state;
         rebuild();
@@ -733,14 +756,16 @@
     // ------------------------------------------------------------------ right-click menu
 
     function openMenu(item, x, y, origin) {
-        // A ticked row moves every ticked subtask, also those not shown; another row only itself.
-        const items = state.checked.has(item.id) ? checkedItems() : [item];
+        // A ticked row moves every ticked subtask, also those not shown; another row only itself. A waiting one picks up every ticked one.
+        const ticked = state.checked.has(item.id);
+        const items = !ticked ? [item] : item.virtual ? checkedWaiting() : checkedItems();
         mover.openMenu({
             key: item.issue.key, x, y, origin, onPick: startChoice,
             choices: item.virtual ? undefined : choicesOf(items),
             extra: (item.virtual ? [] : [{ label: text['Log.Button'] + '…', icon: 'clock', run: () => startLog(items) }])
+                .concat(item.virtual && items.length > 1 ? [{ label: fmt(text['Accept.Submit'], number(items.length)) + '…', icon: 'inbox', run: () => startAccept(items) }] : [])
                 .concat(canAdd(item) && items.length === 1 ? [{ label: text['New.' + rules.subtaskKind(item)] + '…', icon: 'plus', run: () => startNew(item) }] : []),
-            title: items.length > 1 ? fmt(text['Bulk.MenuTitle'], number(items.length)) : undefined
+            title: !item.virtual && items.length > 1 ? fmt(text['Bulk.MenuTitle'], number(items.length)) : undefined
         });
     }
 
@@ -785,6 +810,7 @@
     }
 
     function openTab(tab, focus) {
+        if (tab === 'done') hideDone(false);
         state.prefs.tab = tab;
         if (tab !== 'all') state.chips.delete('rejected');
         savePrefs();
@@ -795,6 +821,14 @@
         const button = els.tabs.querySelector(`[data-rq-tab="${tab}"]`);
         button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         if (focus) button?.focus();
+    }
+
+    function hideDone(on) {
+        state.prefs.hideDone = els.hideDone.checked = on;
+        els.daysField.hidden = on;
+        if (!on) return;
+        state.chips.delete('rejected');
+        if (state.prefs.tab === 'done') state.prefs.tab = 'all';
     }
 
     function step(delta) {
@@ -814,12 +848,13 @@
         if (button) openTab(button.dataset.rqTab, true);
     });
     els.tabs.addEventListener('keydown', (event) => {
-        const at = rules.TABS.indexOf(state.prefs.tab);
-        const last = rules.TABS.length - 1;
+        const shown = tabs();
+        const at = shown.indexOf(state.prefs.tab);
+        const last = shown.length - 1;
         const next = { ArrowRight: at === last ? 0 : at + 1, ArrowLeft: at === 0 ? last : at - 1, Home: 0, End: last }[event.key];
         if (next === undefined) return;
         event.preventDefault();
-        openTab(rules.TABS[next], true);
+        openTab(shown[next], true);
     });
 
     els.chips.addEventListener('click', (event) => {
@@ -839,17 +874,20 @@
         renderList();
     });
 
-    els.days.value = state.prefs.days;
-    els.days.addEventListener('change', () => {
-        state.prefs.days = els.days.value;
+    mover.list(els.days, (value) => {
+        state.prefs.days = value;
         savePrefs();
         load();
-    });
-    els.sort.value = state.prefs.sort;
-    els.sort.addEventListener('change', () => {
-        state.prefs.sort = els.sort.value;
+    }).value = state.prefs.days;
+    mover.list(els.sort, (value) => {
+        state.prefs.sort = value;
         savePrefs();
         renderList();
+    }).value = state.prefs.sort;
+    hideDone(state.prefs.hideDone);
+    els.hideDone.addEventListener('change', () => {
+        hideDone(els.hideDone.checked);
+        openTab(state.prefs.tab);
     });
 
     els.refresh.addEventListener('click', load);
@@ -886,6 +924,7 @@
     });
     els.checkAll.addEventListener('change', () => check(visible().map((x) => x.id), els.checkAll.checked));
     els.bulk.addEventListener('click', (event) => {
+        if (event.target.closest('[data-rq-bulk-accept]')) startAccept(checkedWaiting());
         if (event.target.closest('[data-rq-bulk-log]')) startLog(checkedItems());
         if (!event.target.closest('[data-rq-bulk-clear]')) return;
         state.checked.clear();
@@ -977,10 +1016,11 @@
             run: () => startLog(state.checked.has(state.selected) ? checkedItems() : [selectedItem()])
         });
         keys.add({
-            keys: 'n', label: text['Keys.New'], when: () => canAdd(selectedItem()) && noMenu(), run: () => startNew(selectedItem())
+            keys: 'n', label: text['Keys.New'], when: () => canAdd(selectedItem()) && noMenu(),
+            run: () => (selectedItem().virtual && state.checked.has(state.selected) ? startAccept(checkedWaiting()) : startNew(selectedItem()))
         });
         keys.add({
-            keys: 'x', label: text['Keys.Tick'], when: () => Boolean(selectedItem()) && !selectedItem().virtual && noMenu(),
+            keys: 'x', label: text['Keys.Tick'], when: () => Boolean(selectedItem()) && noMenu(),
             run: () => {
                 const id = state.selected;
                 check([id], !state.checked.has(id));

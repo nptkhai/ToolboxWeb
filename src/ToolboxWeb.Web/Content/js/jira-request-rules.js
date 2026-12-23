@@ -181,6 +181,9 @@
             .map((i) => i.issue.key);
     }
 
+    /** Nothing is left to do for it: finished with its parent far enough, or rejected. */
+    const isSettled = (item) => item.rejected || item.tab === 'done';
+
     const inTab = (item, tab) => tab === 'all' || (tab === 'today' ? item.today : item.tab === tab);
 
     function counts(items) {
@@ -480,6 +483,6 @@
     return {
         secondsOf, writtenTime, minuteOf, clockOf, endOf, placeLogs, overlapping, shareTime, workedTime, asksForLog,
         subtaskKind, titleTaken, titleFor, titlesOf, estimateOf, parentStart,
-        TABS, LIFECYCLE, milestoneOf, stageOf, reopenOf, finishedAt, build, parentsToCheck, subtasksToCheck, inTab, counts, CHIPS, matches, sort, range, moveChoices, parentPush
+        TABS, LIFECYCLE, milestoneOf, stageOf, reopenOf, finishedAt, build, parentsToCheck, subtasksToCheck, isSettled, inTab, counts, CHIPS, matches, sort, range, moveChoices, parentPush
     };
 });

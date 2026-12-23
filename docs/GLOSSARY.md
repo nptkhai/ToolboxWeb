@@ -40,6 +40,11 @@ Tên trạng thái lấy từ Jira ("To Do", "In Progress", "Done"…) giữ ngu
 | Catalog (reference data synced from Jira) | Danh mục |
 | Sync | Đồng bộ |
 | Priority | Độ ưu tiên |
+| Schedule (screen) | Lập lịch |
+| Auto-schedule | Xếp tự động |
+| Make room (reschedule after extra work) | Dồn lịch |
+| Not planned | Chưa phân bổ |
+| Day off | Ngày nghỉ |
 | Resolution | Kết quả xử lý |
 | Status category | Nhóm trạng thái (chưa làm / đang làm / xong) |
 | Waiting status | Trạng thái chờ |

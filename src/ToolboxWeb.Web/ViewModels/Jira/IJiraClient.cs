@@ -105,4 +105,7 @@ public interface IJiraClient : IDisposable
 
     /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
     Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);
+
+    /// <summary>Writes what the Schedule screen plans: the due date, and an estimate when the issue has none.</summary>
+    Task UpdatePlanAsync(string issueKey, JiraPlanUpdate update, CancellationToken cancellationToken = default);
 }

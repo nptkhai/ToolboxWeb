@@ -203,7 +203,7 @@ Jira chỉ bắt buộc dự án, issue cha, loại issue và tiêu đề (đã 
 |---|---|
 | Tiêu đề | Tiêu đề cha; xử lý lại thì thêm `[Xử lý lại]` |
 | **Sub-task Type** (mockup thiếu) | `Developing`; xử lý lại thì `Fixing bug`. Màn Thống kê dùng trường này để chia giờ |
-| Trạng thái ban đầu | `In Progress`: tạo xong mới chuyển, vì Jira luôn tạo ở `To Do` |
+| Trạng thái ban đầu | `To Do` (chủ dự án chốt lại 22/12/2026: tiếp nhận trước, đến ngày mới làm). Chọn `In Progress` thì tạo xong mới chuyển, vì Jira luôn tạo ở `To Do` |
 | Ước tính | Để trống, có gợi ý `2h` `4h` `1d` |
 | Hạn | Hạn của cha; cảnh báo nếu muộn hơn cha |
 | Người thực hiện, ưu tiên | Tôi; theo cha |
@@ -212,7 +212,8 @@ Jira chỉ bắt buộc dự án, issue cha, loại issue và tiêu đề (đã 
 - Bỏ "Mã mới: …-ST1": Jira tự cấp mã, không biết trước được.
 - Tạo được mà chuyển `In Progress` lỗi: giữ subtask, báo rõ, cho thử lại riêng bước chuyển.
 - **Tách nhiều subtask:** mỗi dòng một tiêu đề, tối đa 10, dùng chung các trường còn lại. Tạo lần lượt, dừng ở cái đầu tiên không được; phần đã tạo giữ nguyên, phần còn lại sửa rồi tạo tiếp.
-- **Tùy chọn chuyển cha** sang `In Developing` (hoặc `In Progress`), mặc định tắt, vì hầu hết việc chờ tiếp nhận đang ở `In Analysis`. Chỉ có khi cha là của mình và chưa bắt đầu; chạy sau khi mọi subtask đã tạo xong.
+- **Tùy chọn chuyển cha** sang `In Developing` (hoặc `In Progress`), mặc định bật khi tiếp nhận và xử lý lại (chủ dự án chốt lại 22/12/2026). Chỉ có khi cha là của mình và chưa bắt đầu; chạy sau khi mọi subtask đã tạo xong.
+- **Tiếp nhận nhiều** (tối đa 20 issue cha): mỗi cha một dòng, một subtask. Mặc định: tiêu đề của cha, `Developing`, `To Do`, `2h`, hạn hôm nay, ưu tiên theo cha, giao cho tôi, không có mô tả. Issue cha luôn được chuyển sang `In Developing`, chỉ ghi chú các bước sẽ đi, không có ô chọn. Một dòng lỗi không chặn dòng khác; kết quả chưa rõ thì dừng, kiểm tra lại trên Jira rồi mới làm tiếp.
 - "Thêm subtask cùng cha" để trống tiêu đề khi đã có subtask trùng tiêu đề cha. Xử lý lại lần hai thì thành `[Xử lý lại 2]`.
 - Dự án bắt buộc thêm trường mà Toolkit không điền được thì báo tên trường và mời tạo trên Jira.
 
@@ -333,6 +334,14 @@ Chạy dịch vụ và quy tắc thật của màn hình trong một console t�
 2. Đánh dấu 2 subtask, bấm **Chia … còn thiếu**, sửa lại nếu cần rồi ghi.
 3. Log một lượt ngắn, bấm **Xóa log**: trên Jira log mất và ước tính còn lại về như cũ.
 4. Log hết ước tính của một subtask: hộp kết quả hỏi có chuyển `Done` không.
+
+### Chỉnh theo góp ý của chủ dự án (22/12/2026)
+
+- Mặc định khi tiếp nhận đổi thành `To Do` và chuyển issue cha sang `In Developing`; thêm tiếp nhận nhiều (mục 7).
+- Ô "Ẩn việc đã xong", mặc định bật và được nhớ: ẩn tab "Đã hoàn tất", việc đã xong và việc bị từ chối. Bỏ chọn thì hiện lại, kèm ô chọn 30 / 60 / 90 ngày. "Chưa hoàn tất" và "Đã mở lại" luôn hiện vì vẫn còn việc phải làm.
+- Mọi ô chọn của màn hình dùng Kendo ComboBox.
+- Hộp log xếp lại theo lưới chung cho phần đầu và từng dòng; đã đo độ thẳng hàng từ 390 đến 1440px, nền sáng và tối.
+- Mới kiểm bằng dữ liệu giả; **tiếp nhận nhiều chưa chạy trên Jira thật**.
 
 ## 10. Kiểm thử và nghiệm thu
 

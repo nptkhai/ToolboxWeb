@@ -1,0 +1,35 @@
+@*
+    Picking several parents up at once (Content/js/jira-accept.js): one row and one new subtask per
+    parent, then what became of each. Filling it in and pressing the button is the confirmation;
+    nothing is written to Jira before that.
+*@
+<div class="modal fade" id="rq-accept-modal" tabindex="-1" aria-labelledby="rq-accept-title" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl rq-wide-dialog rq-accept-dialog">
+        <form class="modal-content" data-rq-accept-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="rq-accept-title">@T["JiraRequests.Accept.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div data-rq-accept-state></div>
+                <div data-rq-accept-fields>
+                    <p class="wf-muted rq-accept-intro">@T["JiraRequests.Accept.Intro"]</p>
+                    <div class="rq-accept-head" aria-hidden="true">
+                        <span>@T["JiraRequests.Field.Parent"]</span>
+                        <span>@T["JiraRequests.Create.Titles"]</span>
+                        <span>@T["JiraRequests.Create.Type"]</span>
+                        <span>@T["JiraRequests.Create.Start"]</span>
+                        <span>@T["JiraRequests.Field.Estimate"]</span>
+                        <span>@T["JiraRequests.Field.Due"]</span>
+                    </div>
+                    <ul class="rq-accept-rows" data-rq-accept-rows></ul>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-rq-accept-cancel>@T["Action.Cancel"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-rq-accept-edit hidden>@T["JiraRequests.Create.Edit"]</button>
+                <button type="submit" class="btn btn-primary" data-rq-accept-ok disabled></button>
+            </div>
+        </form>
+    </div>
+</div>

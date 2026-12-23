@@ -28,6 +28,9 @@ public sealed partial class JiraSubtaskService : IJiraSubtaskService
     /// <summary>The most subtasks one dialog creates (one call each).</summary>
     public const int MaxTitles = 10;
 
+    /// <summary>The most parents picked up at once (one call each).</summary>
+    public const int MaxParents = 20;
+
     /// <summary>Jira's own limit of a title.</summary>
     public const int MaxTitleLength = 255;
 

@@ -166,12 +166,12 @@ public sealed partial class FakeJiraClient
         return (at >= 0 ? jql[..at] : jql).Trim();
     }
 
-    private static JiraWorkIssue Copy(JiraWorkIssue x) => new()
+    private JiraWorkIssue Copy(JiraWorkIssue x) => new()
     {
         Key = x.Key, Summary = x.Summary, Project = x.Project, StatusId = x.StatusId, Status = x.Status, StatusCategory = x.StatusCategory,
         IssueTypeId = x.IssueTypeId, IssueType = x.IssueType, Subtask = x.Subtask, Priority = x.Priority, Assignee = x.Assignee,
         AssigneeName = x.AssigneeName, CreatorName = x.CreatorName, Reporter = x.Reporter, DueDate = x.DueDate, EstimateSeconds = x.EstimateSeconds, Updated = x.Updated,
-        Parent = x.Parent, ParentSummary = x.ParentSummary, Created = x.Created, SubtaskCount = x.SubtaskCount
+        Parent = x.Parent, ParentSummary = x.ParentSummary, Created = x.Created, SubtaskCount = x.SubtaskCount, SpentSeconds = SpentOf(x)
     };
 
     private List<JiraWorkIssue> BuildWorkIssues()
@@ -251,6 +251,7 @@ public sealed partial class FakeJiraClient
         // A project no workflow scheme is known for ("Other" tab)
         Add("ASC", "10100", "In Progress", "Rà soát quy trình hỗ trợ nội bộ", "Medium", 3, 2);
         Add("ASC", "10100", "To Do", "Chuẩn bị báo cáo tháng", "Low", 2, 6);
+        AddScheduleSamples(Add);
         AddRequestSamples(issues, Add);
         return issues;
     }

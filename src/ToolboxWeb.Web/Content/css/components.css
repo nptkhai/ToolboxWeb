@@ -306,7 +306,7 @@
 /* A flow done in order (1-2-3), each step on its own surface with one primary action.
    Markup: <ol class="tbx-steps"><li class="tbx-step"><div class="tbx-step-head">
    <span class="tbx-step-no">1</span><h2 class="tbx-step-title">…</h2><span class="tbx-step-hint">…</span>
-   </div>…</li></ol>. First user: Jira auto-schedule. */
+   </div>…</li></ol>. Used by Schema compare, SQL capture and activation. */
 .tbx-steps {
     display: grid;
     gap: var(--space-4);

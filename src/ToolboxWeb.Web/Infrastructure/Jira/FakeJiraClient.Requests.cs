@@ -115,7 +115,9 @@ public sealed partial class FakeJiraClient
                 :
                 [
                     new JiraTimelineLog { At = started.At.AddHours(1), By = issue.Assignee, Seconds = seconds / 2, Comment = "Đọc yêu cầu, tìm nguyên nhân.\nThử lại trên dữ liệu mẫu." },
-                    new JiraTimelineLog { At = started.At.AddHours(3), By = issue.Assignee, Seconds = seconds / 2, Comment = string.Empty }
+                    // Work that is not finished has half of its estimate left.
+                    .. issue.StatusCategory != "done" ? new List<JiraTimelineLog>()
+                        : [new JiraTimelineLog { At = started.At.AddHours(3), By = issue.Assignee, Seconds = seconds / 2, Comment = string.Empty }]
                 ]).Concat(AddedLogs(issue)).OrderBy(x => x.At).ToList()
         });
     }

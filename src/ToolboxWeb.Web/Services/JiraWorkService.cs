@@ -77,6 +77,7 @@ public sealed class JiraWorkService : IJiraWorkService
         issue.StatusTone = JiraStatus.Tone(issue.Status, issue.StatusCategory);
         issue.IsWaiting = rules.IsWaiting(issue.Status);
         issue.EstimateHours = issue.EstimateSeconds is > 0 ? Math.Round(issue.EstimateSeconds.Value / 3600m, 2) : null;
+        issue.LoggedHours = Math.Round((issue.SpentSeconds ?? 0) / 3600m, 2);
         issue.DaysLate = issue.StatusTone == JiraStatus.Done || issue.IsWaiting
             || !DateTime.TryParseExact(issue.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due)
             ? 0

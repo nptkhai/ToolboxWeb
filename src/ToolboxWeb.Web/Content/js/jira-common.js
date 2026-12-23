@@ -225,7 +225,7 @@
 
     /**
      * Hours a subtask puts on its due day: logged time once it is done, the remaining estimate
-     * while it is open. The board and auto-schedule load bars both count this way.
+     * while it is open. The board and the Schedule screen both count this way.
      */
     function loadHours(row) {
         return row?.statusTone === "done" ? Number(row.loggedHours) || 0 : remainingHours(row);

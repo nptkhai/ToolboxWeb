@@ -948,6 +948,7 @@ public sealed partial class JiraClient : IJiraClient
             Reporter = ReadString(Obj("reporter"), "displayName") ?? string.Empty,
             DueDate = ReadString(fields, "duedate"),
             EstimateSeconds = ReadLong(Obj("timetracking"), "originalEstimateSeconds"),
+            SpentSeconds = ReadLong(Obj("timetracking"), "timeSpentSeconds"),
             Updated = ParseJiraDate(ReadString(fields, "updated")),
             Parent = ReadString(parent, "key") ?? string.Empty,
             ParentSummary = parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty("fields", out var pf) ? ReadString(pf, "summary") ?? string.Empty : string.Empty,

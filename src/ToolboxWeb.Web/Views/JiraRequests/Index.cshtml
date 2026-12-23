@@ -7,7 +7,7 @@
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @*
     Requests (Jira group): my subtasks by where they are in their life, and the parents without a
-    subtask of mine. Status changes are confirmed in _JiraMoveDialog, new subtasks in _SubtaskDialog, work logs in _LogDialog. Tabs, list and detail are drawn by Content/js/jira-requests.js;
+    subtask of mine. Status changes are confirmed in _JiraMoveDialog, new subtasks in _SubtaskDialog and _AcceptDialog, work logs in _LogDialog. Tabs, list and detail are drawn by Content/js/jira-requests.js;
     which tab an issue goes to is in Content/js/jira-request-rules.js. The look is the Workflow
     screen's (jira-workflow.css).
 *@
@@ -29,24 +29,12 @@
         "Content.Subtask", "Content.Parent", "NoDescription", "Comments", "CommentsMore",
         "Push.Button", "Push.Reading", "Push.NoRoute", "Push.NoDirect", "Push.Counting", "Push.CountFailed", "Push.Progress",
         "Push.WarnOpen", "Push.WarnUnknown", "Push.WarnReview", "Push.WarnForeign", "Push.WarnUnassigned",
-        "Bulk.Selected", "Bulk.SelectedHidden", "Bulk.Some", "Bulk.Limit", "Bulk.MenuTitle", "Skip.there", "Skip.noroute",
+        "Bulk.Selected", "Bulk.Subtasks", "Bulk.Waiting", "Bulk.Hidden", "Bulk.Some", "Bulk.Limit", "Bulk.MenuTitle", "Skip.there", "Skip.noroute",
         "Siblings.None", "Siblings.Done", "Siblings.Others",
         "History.Created", "History.Move", "History.Log", "History.LogTotal", "History.LogTotalOf", "History.OnParent", "History.Empty",
         "Keys.NextPrev", "Cmd.Tab", "Cmd.Refresh",
-        "New.accept", "New.redo", "New.add", "Keys.New", "Cmd.New", "Create.Title.accept", "Create.Title.redo", "Create.Title.add", "Create.RedoPrefix", "Create.NoType",
-        "Create.FormFailed", "Create.ParentIsSubtask", "Create.NotAllowed", "Create.OtherRequired", "Create.ParentDue", "Create.TitleNeeded", "Create.TooMany", "Create.TitleLong",
-        "Create.TitleTwice", "Create.EstimateWrong", "Create.DueWrong", "Create.WarnTaken", "Create.WarnClosed", "Create.WarnDueLater", "Create.WarnDuePast", "Create.MoveParent",
-        "Create.ParentMoved", "Create.ParentNotMoved", "Create.CopiedFiles", "Create.Submit.one", "Create.Submit.many", "Create.Working", "Create.Row.wait", "Create.Row.running",
-        "Create.Row.created", "Create.Row.failed", "Create.Row.unknown", "Create.NoAnswer", "Create.StartFailed", "Create.StartRetry", "Create.Summary", "Create.Check",
-        "Create.Again", "Create.Close", "Create.Cancel", "Create.LeftUnknown",
-        "Log.Button", "Keys.Log", "Cmd.Log", "Log.TooMany", "Log.Target.none", "Log.FormFailed", "Log.DayFailed", "Log.DayReading", "Log.Day", "Log.DayOff",
-        "Log.Facts", "Log.FactsNoEstimate", "Log.Path", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment", "Log.UseTitle", "Log.Fill.left", "Log.Fill.day", "Log.Fill.worked", "Log.WorkedHint", "Log.Share", "Log.Add", "Log.Remove", "Log.Kept",
-        "Log.TooOld", "Log.TooOldRows", "Log.NextFinish", "Log.NextMove", "Log.NextParent", "Log.NextParentMove",
-        "Log.Delete", "Log.DeleteAsk", "Log.DeleteStatus", "Log.DeleteNo", "Log.DeleteNoAnswer", "Log.Row.deleting", "Log.Row.deleted",
-        "Log.DateLater", "Log.SpentWrong", "Log.SpentNeeded", "Log.StartWrong", "Log.DayFull",
-        "Log.WarnOver", "Log.WarnOverHint", "Log.WarnDayOff", "Log.WarnOverlap", "Log.WarnLater", "Log.WarnEstimate", "Log.WarnNoTime",
-        "Log.Submit", "Log.SubmitMove", "Log.Working", "Log.Summary", "Log.Again", "Log.NoAnswer", "Log.LeftUnknown",
-        "Log.Row.running", "Log.Row.created", "Log.Row.failed", "Log.Row.moving", "Log.Row.moved", "Log.Row.notMoved", "Log.Row.notMovedYet"
+        "New.accept", "New.redo", "New.add", "Keys.New", "Cmd.New", "Keys.Log", "Cmd.Log",
+        .. JiraDialogTexts.Create, .. JiraDialogTexts.Accept, .. JiraDialogTexts.Log
     ];
     // Said the same way as on the Workflow screen.
     string[] shared = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.ClearSelection", "Move.ResolutionNeeded", "Move.ResolutionOptional", "Keys.Move", "Keys.Tick"];
@@ -75,6 +63,7 @@
         maxLogIssues = JiraWorklogService.MaxIssues,
         maxLogComment = JiraWorklogService.MaxCommentLength,
         maxTitles = JiraSubtaskService.MaxTitles,
+        maxAccept = JiraSubtaskService.MaxParents,
         maxTitleLength = JiraSubtaskService.MaxTitleLength,
         text = keys.Select(k => (Key: k, Name: "JiraRequests." + k)).Concat(shared.Select(k => (Key: k, Name: "JiraWorkflow." + k)))
             .ToDictionary(x => x.Key, x => T[x.Name].Value)
@@ -95,7 +84,11 @@
             <input class="form-control form-control-sm" id="rq-search" type="search" autocomplete="off"
                    placeholder="@T["JiraRequests.SearchPlaceholder"]" data-rq-search />
         </div>
-        <div class="rq-field">
+        <div class="form-check rq-check-line">
+            <input class="form-check-input" type="checkbox" id="rq-hide-done" data-rq-hide-done checked />
+            <label class="form-check-label" for="rq-hide-done">@T["JiraRequests.HideDone"]</label>
+        </div>
+        <div class="rq-field" data-rq-days-field hidden>
             <label class="wf-status-label" for="rq-days">@T["JiraRequests.Days"]</label>
             <select class="form-select form-select-sm" id="rq-days" data-rq-days>
                 @foreach (var days in JiraRequestService.DayChoices)
@@ -149,6 +142,7 @@
 
 <partial name="_JiraMoveDialog" model="Model" />
 <partial name="_SubtaskDialog" />
+<partial name="_AcceptDialog" />
 <partial name="_LogDialog" />
 
 <script id="jira-requests-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
@@ -161,6 +155,7 @@
     <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
     <script src="~/js/jira-move.js" asp-append-version="true"></script>
     <script src="~/js/jira-subtask.js" asp-append-version="true"></script>
+    <script src="~/js/jira-accept.js" asp-append-version="true"></script>
     <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
     <script src="~/js/jira-requests.js" asp-append-version="true"></script>
 }

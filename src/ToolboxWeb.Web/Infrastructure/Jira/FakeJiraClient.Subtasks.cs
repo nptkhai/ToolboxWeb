@@ -23,6 +23,11 @@ public sealed partial class FakeJiraClient
         lock (_workLock)
         {
             var issue = WorkIssues().FirstOrDefault(x => string.Equals(x.Key, issueKey, StringComparison.OrdinalIgnoreCase));
+            if (issue is not null)
+            {
+                PlayMoved(issue);
+            }
+
             return Task.FromResult(issue is null ? null : Copy(issue));
         }
     }

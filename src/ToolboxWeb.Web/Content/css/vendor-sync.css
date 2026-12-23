@@ -222,7 +222,7 @@
 
 /* Buttons: one primary style across the app; destructive actions use the danger style.
    Scoped to the content and to Bootstrap modals, which render outside .content-area. */
-:is(.app-shell, .modal) .btn {
+:is(.app-shell, .modal, .tbx-modal-host) .btn {
     --bs-btn-font-weight: var(--weight-medium);
     align-items: center;
     border-radius: var(--radius-control);
@@ -239,13 +239,13 @@
     transition: var(--ui-transition);
 }
 
-    :is(.app-shell, .modal) .btn:focus-visible {
+    :is(.app-shell, .modal, .tbx-modal-host) .btn:focus-visible {
         box-shadow: var(--focus-ring);
         outline: none;
     }
 
 /* .desktop-exited: the standalone "Toolkit has quit" and offline pages, which have no app shell. */
-:is(.app-shell, .modal, .desktop-exited) .btn-primary {
+:is(.app-shell, .modal, .tbx-modal-host, .desktop-exited) .btn-primary {
     --bs-btn-disabled-bg: var(--accent);
     --bs-btn-disabled-border-color: var(--accent);
     --bs-btn-disabled-color: var(--on-accent);
@@ -254,79 +254,79 @@
     color: var(--on-accent);
 }
 
-    :is(.app-shell, .modal, .desktop-exited) .btn-primary:hover,
-    :is(.app-shell, .modal, .desktop-exited) .btn-primary:active {
+    :is(.app-shell, .modal, .tbx-modal-host, .desktop-exited) .btn-primary:hover,
+    :is(.app-shell, .modal, .tbx-modal-host, .desktop-exited) .btn-primary:active {
         background: var(--accent-strong);
         border-color: var(--accent-strong);
         color: var(--on-accent);
     }
 
-:is(.app-shell, .modal) .btn-danger {
+:is(.app-shell, .modal, .tbx-modal-host) .btn-danger {
     background: var(--danger);
     border-color: var(--danger);
     color: var(--on-danger);
 }
 
-    :is(.app-shell, .modal) .btn-danger:hover,
-    :is(.app-shell, .modal) .btn-danger:active {
+    :is(.app-shell, .modal, .tbx-modal-host) .btn-danger:hover,
+    :is(.app-shell, .modal, .tbx-modal-host) .btn-danger:active {
         background: color-mix(in srgb, var(--danger) 88%, var(--text));
         border-color: color-mix(in srgb, var(--danger) 88%, var(--text));
         color: var(--on-danger);
     }
 
-:is(.app-shell, .modal) .btn-secondary,
-:is(.app-shell, .modal) .btn-outline-secondary,
-:is(.app-shell, .modal) .btn-light {
+:is(.app-shell, .modal, .tbx-modal-host) .btn-secondary,
+:is(.app-shell, .modal, .tbx-modal-host) .btn-outline-secondary,
+:is(.app-shell, .modal, .tbx-modal-host) .btn-light {
     background: var(--surface);
     border-color: var(--line);
     color: var(--text);
 }
 
-    :is(.app-shell, .modal) .btn-secondary:hover,
-    :is(.app-shell, .modal) .btn-outline-secondary:hover,
-    :is(.app-shell, .modal) .btn-light:hover {
+    :is(.app-shell, .modal, .tbx-modal-host) .btn-secondary:hover,
+    :is(.app-shell, .modal, .tbx-modal-host) .btn-outline-secondary:hover,
+    :is(.app-shell, .modal, .tbx-modal-host) .btn-light:hover {
         background: var(--surface-2);
         border-color: var(--line-strong);
         color: var(--text);
     }
 
-:is(.app-shell, .modal) .btn-outline-primary {
+:is(.app-shell, .modal, .tbx-modal-host) .btn-outline-primary {
     background: transparent;
     border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
     color: var(--accent);
 }
 
-    :is(.app-shell, .modal) .btn-outline-primary:hover {
+    :is(.app-shell, .modal, .tbx-modal-host) .btn-outline-primary:hover {
         background: var(--accent-tint);
         border-color: var(--accent);
         color: var(--accent-strong);
     }
 
-:is(.app-shell, .modal) .btn-outline-danger {
+:is(.app-shell, .modal, .tbx-modal-host) .btn-outline-danger {
     background: transparent;
     border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
     color: var(--danger);
 }
 
-    :is(.app-shell, .modal) .btn-outline-danger:hover {
+    :is(.app-shell, .modal, .tbx-modal-host) .btn-outline-danger:hover {
         background: var(--danger-tint);
         border-color: var(--danger);
         color: var(--danger);
     }
 
-:is(.app-shell, .modal) .btn-link {
+:is(.app-shell, .modal, .tbx-modal-host) .btn-link {
     color: var(--accent);
     padding-inline: var(--space-1);
 }
 
-:is(.app-shell, .modal) .btn-sm {
+:is(.app-shell, .modal, .tbx-modal-host) .btn-sm {
     font-size: var(--text-sm);
     min-height: 28px;
     padding: 0 var(--space-2);
 }
 
-:is(.app-shell, .modal) .btn:disabled,
-:is(.app-shell, .modal) .btn.disabled {
+:is(.app-shell, .modal, .tbx-modal-host) .btn:disabled,
+:is(.app-shell, .modal, .tbx-modal-host) .btn.disabled {
     opacity: .5;
 }
 
@@ -1211,4 +1211,9 @@ body > .k-animation-container .k-calendar .k-calendar-view,
 .content-area.content-area--login .auth-login-submit {
     min-height: var(--input-height);
     width: 100%;
+}
+
+/* Bootstrap's close mark is black: dialogs and side panels moved to <body> turn it light in the dark theme. */
+:root[data-theme="dark"] .tbx-modal-host .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
 }

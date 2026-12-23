@@ -153,10 +153,10 @@ else
         <script id="tbx-flash-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(flashNotifications))</script>
     }
         var dashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html";
-        var jiraDashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml) ?? "/statistics.html";
+        var jiraHomeHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html";
         // Jira screens apply to a Jira account on the server, and to a desktop with a saved Jira connection.
         var hasJira = CurrentUser.IsJiraUser || (AppMode.IsDesktop && DesktopJira.IsConfigured);
-        var brandHref = hasJira ? jiraDashboardHref : dashboardHref;
+        var brandHref = hasJira ? jiraHomeHref : dashboardHref;
         // The DEV group (component hub and demos) is a developer tool, not part of the product.
         var showDevGroup = ToolboxWeb.Web.Infrastructure.Security.DevToolsAccess.IsAllowed(HostEnvironment, User);
         // One list of pages (ViewModels/AppNavigation.cs) feeds the sidebar, the command palette

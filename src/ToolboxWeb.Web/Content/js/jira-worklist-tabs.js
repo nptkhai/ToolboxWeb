@@ -1,7 +1,7 @@
 (function (window, document) {
     "use strict";
 
-    // Due-date changes made on the board and auto-schedule tabs live only in the browser until
+    // Due-date changes made on the board tab live only in the browser until
     // they are written to Jira. This tracker counts them per tab, shows the floating bar, asks
     // before anything (switching tab, reloading data, leaving the page) would throw them away,
     // and runs "Write to Jira" for a tab that registered how to save (stage 5.3).
@@ -253,7 +253,6 @@
         }
 
         guardTab(document.getElementById("jira-tab-board"), "board", () => window.ToolboxJiraTaskBoard);
-        guardTab(document.getElementById("jira-tab-auto"), "auto", () => window.ToolboxJiraAutoSchedule);
 
         document.querySelector("[data-jira-unsaved-save]")?.addEventListener("click", openSave);
         document.querySelector("[data-jira-unsaved-discard]")?.addEventListener("click", function () {

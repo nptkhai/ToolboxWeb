@@ -53,6 +53,7 @@ public static class AppNavigation
                 new("jira-worklist", Href(ToolboxRouteSlugs.RouteNames.JiraWorklistHtml, "/tasks.html"), "kanban", L("Nav.JiraWorklist"), "w", true,
                     (controller, action) => string.Equals(controller, "Jira", StringComparison.OrdinalIgnoreCase) && !IsJiraDashboard(controller, action)),
                 new("jira-requests", Href(ToolboxRouteSlugs.RouteNames.JiraRequestsHtml, "/requests.html"), "inbox", L("Nav.JiraRequests"), "y", true, On("JiraRequests")),
+                new("jira-schedule", Href(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml, "/schedule.html"), "calendar", L("Nav.JiraSchedule"), "k", true, On("JiraSchedule")),
                 new("jira-workflow", Href(ToolboxRouteSlugs.RouteNames.JiraWorkflowHtml, "/workflow.html"), "workflow", L("Nav.JiraWorkflow"), "r", true, On("JiraWorkflow")),
                 new("jira-catalog", Href(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml, "/catalogs.html"), "library", L("Nav.JiraCatalog"), "m", true, On("JiraCatalog"))
             ]));

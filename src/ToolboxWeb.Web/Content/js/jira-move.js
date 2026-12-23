@@ -160,7 +160,7 @@
          * calls onChange(value). Without Kendo the plain select stays and calls the same function.
          * items: [{ text, value, group? }]; groups keep the order they first appear in.
          */
-        function combo(select, items, placeholder, onChange) {
+        function combo(select, items, placeholder, onChange, pills) {
             if (!select) return;
             if (!$?.fn?.kendoComboBox || !window.kendo?.data) {
                 select.addEventListener('change', () => onChange(select.value));
@@ -184,7 +184,7 @@
                 clearButton: false,
                 placeholder,
                 // Statuses show as their pill, as everywhere else on the page.
-                template: items.some((i) => i.category) ? (d) => pill(d.text, d.category) : undefined,
+                template: pills || items.some((i) => i.category) ? (d) => (d.category ? pill(d.text, d.category) : esc(d.text)) : undefined,
                 index: -1,
                 change() {
                     if (this.value() && this.select() < 0) this.value('');
@@ -193,6 +193,60 @@
             });
             // Nothing is picked until the person picks: the button beside it stays off till then.
             $(select).data('kendoComboBox')?.value(initial);
+        }
+
+        /**
+         * A <select> as a ComboBox that always holds one of its values: what is typed and fits none of
+         * them goes back to the last one. onChange(value) is called for the person's own changes only.
+         * Returns { value, input, enable(on), draw(items, value) }; items: [{ text, value, category? }], '' is a value too.
+         */
+        function list(select, onChange, pills) {
+            // Kendo reads an empty value as "nothing picked".
+            const NONE = '~';
+            const inner = (v) => (v === '' ? NONE : String(v));
+            const kendoBox = () => ($ ? $(select).data('kendoComboBox') : null);
+            let items = Array.from(select.options, (o) => ({ text: o.text.trim(), value: o.value }));
+            let value = select.value;
+            let drawn = JSON.stringify(items);
+            const show = () => {
+                const shown = items.length ? inner(value) : '';
+                if (kendoBox()) kendoBox().value(shown);
+                else select.value = shown;
+            };
+            const data = () => items.map((i) => Object.assign({}, i, { value: inner(i.value) }));
+
+            Array.from(select.options).forEach((o) => { o.value = inner(o.value); });
+            combo(select, data(), '', (picked) => {
+                const next = picked === NONE ? '' : picked;
+                if (picked === '') show();
+                if (picked === '' || next === value) return;
+                value = next;
+                onChange?.(value);
+            }, pills);
+            const input = kendoBox()?.input?.[0] || select;
+            ['aria-describedby', 'aria-label'].forEach((name) => { if (input !== select && select.hasAttribute(name)) input.setAttribute(name, select.getAttribute(name)); });
+
+            return {
+                input,
+                get value() { return value; },
+                set value(next) {
+                    value = items.some((i) => i.value === String(next)) ? String(next) : items[0]?.value ?? '';
+                    show();
+                },
+                enable(on) {
+                    if (kendoBox()) kendoBox().enable(on);
+                    else select.disabled = !on;
+                },
+                draw(next, picked) {
+                    if (JSON.stringify(next) !== drawn) {
+                        drawn = JSON.stringify(next);
+                        items = next;
+                        if (kendoBox()) kendoBox().setDataSource(new window.kendo.data.DataSource({ data: data() }));
+                        else select.innerHTML = data().map((i) => `<option value="${esc(i.value)}">${esc(i.text)}</option>`).join('');
+                    }
+                    this.value = picked;
+                }
+            };
         }
 
         /**
@@ -262,10 +316,12 @@
         /**
          * choices: [{ label, category, … }], or null while the steps are being read; undefined shows
          * no status part. title: instead of "Change status". onPick(choice). origin: the element that gets the focus back.
-         * extra: the page's own commands, [{ label, icon, run }].
+         * extra: the page's own commands, [{ label, icon, run }]; groups: more of them under a title,
+         * after the statuses, [{ title, items: [{ label, icon, hint, disabled, run }] }].
          */
-        function openMenu({ key, choices, title, onPick, extra, x, y, origin }) {
+        function openMenu({ key, choices, title, onPick, extra, groups, x, y, origin }) {
             const own = extra || [];
+            const more = groups || [];
             const items = own.map((c, i) => `<button type="button" role="menuitem" data-wf-menu-extra="${i}">${icon(c.icon, 14)}<span>${esc(c.label)}</span></button>`);
             if (own.length) items.push('<hr>');
             if (choices === null) items.push(`<p class="wf-menu-note">${esc(text['Move.LoadingSteps'])}</p>`, '<hr>');
@@ -275,6 +331,11 @@
                 choices.forEach((c, i) => items.push(`<button type="button" role="menuitem" data-wf-menu-route="${i}">${pill(c.label, c.category)}</button>`));
                 items.push('<hr>');
             }
+            more.forEach((group, g) => {
+                items.push(`<p class="wf-menu-head">${esc(group.title)}</p>`);
+                group.items.forEach((c, i) => items.push(`<button type="button" role="menuitem" data-wf-menu-group="${g}:${i}"${c.disabled ? ' aria-disabled="true"' : ''}>${c.icon ? icon(c.icon, 14) : ''}<span>${esc(c.label)}</span>${c.hint ? `<span class="wf-menu-hint">${esc(c.hint)}</span>` : ''}</button>`));
+                items.push('<hr>');
+            });
             items.push(
                 `<button type="button" role="menuitem" data-wf-menu-open>${icon('external-link', 14)}<span>${esc(text.OpenInJira)}</span></button>`,
                 `<button type="button" role="menuitem" data-wf-menu-copy>${icon('copy', 14)}<span>${esc(text.CopyKey)}</span></button>`);
@@ -288,11 +349,14 @@
             els.menu.querySelector('[role="menuitem"]')?.focus();
             els.menu.onclick = async (event) => {
                 const button = event.target.closest('button');
-                if (!button) return;
+                if (!button || button.getAttribute('aria-disabled') === 'true') return;
                 closeMenu();
                 if (button.hasAttribute('data-wf-menu-route')) onPick(choices[Number(button.dataset.wfMenuRoute)]);
                 else if (button.hasAttribute('data-wf-menu-extra')) own[Number(button.dataset.wfMenuExtra)].run();
-                else if (button.hasAttribute('data-wf-menu-open')) window.open(J.browseUrl(config.browseBase, key), '_blank', 'noopener');
+                else if (button.hasAttribute('data-wf-menu-group')) {
+                    const [g, i] = button.dataset.wfMenuGroup.split(':').map(Number);
+                    more[g].items[i].run();
+                } else if (button.hasAttribute('data-wf-menu-open')) window.open(J.browseUrl(config.browseBase, key), '_blank', 'noopener');
                 else if (await J.copyText(key)) notify(fmt(text.Copied, key), 'success');
             };
         }
@@ -545,7 +609,7 @@
 
         return {
             live, statusOf, statusIn, workflowOf, wfStatus, routesFor, loadLive, shortName, toneOf,
-            unwidget, combo, picker, bindPicker, choicesOf, block, bindBlock, openMenu, closeMenu, menuOpen, start, write, check, resolutionOf
+            unwidget, combo, list, picker, bindPicker, choicesOf, block, bindBlock, openMenu, closeMenu, menuOpen, start, write, check, resolutionOf
         };
     }
 

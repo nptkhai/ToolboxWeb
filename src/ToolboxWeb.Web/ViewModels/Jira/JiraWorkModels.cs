@@ -43,6 +43,12 @@ public sealed class JiraWorkIssue
     /// <summary>Original estimate in hours (Jira's hours per day for "1d"); filled by the service.</summary>
     public decimal? EstimateHours { get; set; }
 
+    /// <summary>Time logged on it so far, by anyone.</summary>
+    public long? SpentSeconds { get; set; }
+
+    /// <summary>The same in hours; filled by the service.</summary>
+    public decimal LoggedHours { get; set; }
+
     /// <summary>Last change in the app time zone.</summary>
     public DateTime? Updated { get; set; }
 

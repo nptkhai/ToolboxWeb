@@ -20,6 +20,7 @@ public static class ToolboxRouteSlugs
         public const string JiraCatalog = "catalogs";
         public const string JiraWorkflow = "workflow";
         public const string JiraRequests = "requests";
+        public const string JiraSchedule = "schedule";
         public const string TextCompare = "text-compare";
         public const string CodePlayground = "code-playground";
         public const string CodePlaygroundRun = "code-playground/run.html";
@@ -50,6 +51,7 @@ public static class ToolboxRouteSlugs
         public const string JiraCatalog = "catalogs.html";
         public const string JiraWorkflow = "workflow.html";
         public const string JiraRequests = "requests.html";
+        public const string JiraSchedule = "schedule.html";
         public const string TextCompare = "text-compare.html";
         public const string CodePlayground = "code-playground.html";
         public const string Files = "files.html";
@@ -74,7 +76,7 @@ public static class ToolboxRouteSlugs
     private static readonly string[] JiraScreenPaths =
     [
         Pages.JiraDashboard, HtmlPages.JiraDashboard, Pages.JiraWorklist, HtmlPages.JiraWorklist, Pages.JiraCatalog, HtmlPages.JiraCatalog,
-        Pages.JiraWorkflow, HtmlPages.JiraWorkflow, Pages.JiraRequests, HtmlPages.JiraRequests,
+        Pages.JiraWorkflow, HtmlPages.JiraWorkflow, Pages.JiraRequests, HtmlPages.JiraRequests, Pages.JiraSchedule, HtmlPages.JiraSchedule,
         LegacyPages.JiraDashboard, LegacyPages.JiraDashboardHtml, LegacyPages.JiraWorklist, LegacyPages.JiraWorklistHtml
     ];
 
@@ -109,6 +111,10 @@ public static class ToolboxRouteSlugs
         public const string JiraCatalogHtml = "jira-catalog-html";
         public const string JiraWorkflowHtml = "jira-workflow-html";
         public const string JiraRequestsHtml = "jira-requests-html";
+        public const string JiraScheduleHtml = "jira-schedule-html";
+
+        /// <summary>The first screen of a Jira account: after signing in, "/" and the logo (owner decision 2026-12-22).</summary>
+        public const string JiraHomeHtml = JiraRequestsHtml;
         public const string TextCompareHtml = "text-compare-html";
         public const string CodePlaygroundHtml = "code-playground-html";
         public const string CodePlaygroundRun = "code-playground-run";

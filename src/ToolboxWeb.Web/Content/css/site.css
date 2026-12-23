@@ -2170,7 +2170,7 @@ a.jira-key {
     }
 
 /* Group rows of the subtask table: parent key, parent summary, totals. */
-:is(.jira-table-panel, .jira-auto) .tabulator-row.tabulator-group {
+.jira-table-panel .tabulator-row.tabulator-group {
     align-items: center;
     background: var(--surface-2);
     border-bottom: 1px solid var(--line);
@@ -2180,12 +2180,12 @@ a.jira-key {
     padding: 0 var(--space-3);
 }
 
-    :is(.jira-table-panel, .jira-auto) .tabulator-row.tabulator-group:hover {
+    .jira-table-panel .tabulator-row.tabulator-group:hover {
         background: var(--hover);
     }
 
 /* Tabulator colors group-row spans red and spaces them by 10px; the group row is ours. */
-:is(.jira-table-panel, .jira-auto) .tabulator-row.tabulator-group span {
+.jira-table-panel .tabulator-row.tabulator-group span {
     color: inherit;
     margin-left: 0;
 }
@@ -2194,7 +2194,7 @@ a.jira-key {
     flex: none;
 }
 
-:is(.jira-table-panel, .jira-auto) .tabulator-row.tabulator-group .jira-group-title {
+.jira-table-panel .tabulator-row.tabulator-group .jira-group-title {
     color: var(--text);
     font-weight: var(--weight-medium);
     min-width: 0;
@@ -2203,7 +2203,7 @@ a.jira-key {
     white-space: nowrap;
 }
 
-:is(.jira-table-panel, .jira-auto) .tabulator-row.tabulator-group .jira-group-meta {
+.jira-table-panel .tabulator-row.tabulator-group .jira-group-meta {
     color: var(--muted);
     flex: none;
     font-size: var(--text-sm);
@@ -2241,7 +2241,7 @@ a.jira-key {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    :is(.jira-table-panel, .jira-auto) .tabulator-row.tabulator-group .jira-group-meta {
+    .jira-table-panel .tabulator-row.tabulator-group .jira-group-meta {
         display: none;
     }
 }
@@ -2535,6 +2535,25 @@ a.jira-key {
     gap: 8px;
     padding: 14px 14px 0;
 }
+
+    /* Planning has a screen of its own. */
+    .jira-page-tabs-link {
+        align-self: center;
+        font-size: var(--text-sm);
+        margin-left: auto;
+    }
+
+        .jira-page-tabs-link a {
+            align-items: center;
+            display: inline-flex;
+            gap: var(--space-1);
+            padding: var(--space-1) var(--space-2);
+            text-decoration: none;
+        }
+
+            .jira-page-tabs-link a:hover {
+                text-decoration: underline;
+            }
 
     .jira-page-tabs .nav-link {
         border: 1px solid transparent;
@@ -3275,232 +3294,6 @@ body:has(.jira-unsaved-bar:not([hidden])) .jira-shell {
     }
 }
 
-/* ---------------------------------------------------------------- Jira Worklist, auto-schedule tab
-   Stage 5.4. Three steps (.tbx-steps): filter + subtask list, schedule, proposal as a table or a
-   calendar of days (the day columns and cards reuse the board's .jira-day / .jira-card).
-   Behavior: Content/js/jira-auto-schedule.js. */
-.jira-auto-filter {
-    align-items: end;
-    display: grid;
-    gap: var(--space-3) var(--space-4);
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-}
-
-.jira-auto-filter-actions {
-    display: flex;
-    gap: var(--space-2);
-}
-
-.jira-auto-list {
-    display: grid;
-    gap: var(--space-3);
-    margin-top: var(--space-4);
-}
-
-.jira-auto-list-title {
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    margin: 0;
-}
-
-    .jira-auto-list-title:empty {
-        display: none;
-    }
-
-.jira-auto-warning {
-    align-items: flex-start;
-    background: var(--warning-tint);
-    border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    display: flex;
-    font-size: var(--text-sm);
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-}
-
-    .jira-auto-warning[hidden] {
-        display: none;
-    }
-
-    .jira-auto-warning > svg {
-        color: var(--warning);
-        flex: none;
-        margin-top: 2px;
-    }
-
-    .jira-auto-warning p {
-        margin: 0;
-    }
-
-[data-auto-state]:empty {
-    display: none;
-}
-
-.jira-auto-run {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-4);
-}
-
-.jira-auto-run-summary {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    margin: 0;
-}
-
-.jira-auto-result-bar {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-4);
-    margin-bottom: var(--space-3);
-}
-
-.jira-auto-result-meta {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-    margin: 0;
-}
-
-.jira-legend-swatch.is-existing,
-.jira-load-fill.is-existing {
-    background: var(--muted);
-}
-
-.jira-auto-result-warning {
-    margin-bottom: var(--space-3);
-}
-
-.jira-auto-result-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    justify-content: flex-end;
-    margin-top: var(--space-4);
-}
-
-/* "Old → new" cell and card line, with the change-date button. */
-.jira-auto-change {
-    align-items: center;
-    display: inline-flex;
-    flex-wrap: wrap;
-    font-variant-numeric: tabular-nums;
-    gap: 2px var(--space-1);
-}
-
-    .jira-auto-change .jira-card-move {
-        margin-left: var(--space-1);
-    }
-
-.jira-auto-old {
-    color: var(--muted);
-}
-
-.jira-auto-same {
-    color: var(--muted);
-    font-size: var(--text-xs);
-}
-
-.jira-auto-written {
-    color: var(--success);
-    font-size: var(--text-xs);
-    margin-left: var(--space-2);
-}
-
-.jira-auto .tabulator-cell .jira-card-error {
-    font-size: var(--text-xs);
-    margin-left: var(--space-2);
-}
-
-.jira-auto .tabulator-row.is-changed {
-    box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.jira-auto .tabulator-row.has-error {
-    box-shadow: inset 3px 0 0 var(--danger);
-}
-
-.jira-auto .tabulator-row.tabulator-group .jira-group-meta.is-over {
-    color: var(--danger);
-    font-weight: var(--weight-medium);
-}
-
-.jira-auto-card-change {
-    display: block;
-}
-
-/* Calendar: one column per day, scrolling sideways inside its box when there are many. */
-.jira-auto-days {
-    display: grid;
-    gap: var(--space-2);
-    grid-auto-columns: minmax(170px, 280px);
-    grid-auto-flow: column;
-    overflow-x: auto;
-    padding-bottom: var(--space-1);
-}
-
-    .jira-auto-days .jira-day {
-        min-height: 180px;
-    }
-
-/* Settings dialog */
-.jira-auto-config-pair {
-    display: grid;
-    gap: var(--space-3);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-/* The error line keeps its height when empty, so the dialog does not jump. */
-[data-auto-cfg-error] {
-    margin: calc(-1 * var(--space-2)) 0 0;
-}
-
-.jira-auto-order-item .tbx-icon-button.btn {
-    border: 0;
-}
-
-.jira-auto-order {
-    border: 0;
-    display: grid;
-    gap: var(--space-1);
-    margin: 0;
-    min-width: 0;
-    padding: 0;
-}
-
-.jira-auto-order-list {
-    display: grid;
-    gap: var(--space-1);
-    list-style: none;
-    margin: var(--space-1) 0 0;
-    padding: 0;
-}
-
-.jira-auto-order-item {
-    align-items: center;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    display: grid;
-    gap: var(--space-2);
-    grid-template-columns: minmax(0, 1fr) minmax(0, 170px) auto auto;
-    padding: var(--space-1) var(--space-2);
-}
-
-    .jira-auto-order-item .form-check {
-        margin: 0;
-    }
-
-.jira-auto-order-up svg {
-    transform: rotate(180deg);
-}
-
-.jira-auto .tabulator-cell[tabulator-field="newDue"] {
-    white-space: normal;
-}
-
 @media (max-width: 599.98px) {
     /* The floating bar spans the screen instead of shrinking into a narrow box. */
     .jira-unsaved-bar {
@@ -3512,25 +3305,6 @@ body:has(.jira-unsaved-bar:not([hidden])) .jira-shell {
 
     body:has(.jira-unsaved-bar:not([hidden])) .jira-shell {
         padding-bottom: 120px;
-    }
-
-    .jira-auto-config-pair {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .jira-auto-order-item {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-    }
-
-        .jira-auto-order-item select {
-            grid-column: 1 / -1;
-            grid-row: 2;
-        }
-
-    .jira-auto-days {
-        grid-auto-columns: auto;
-        grid-auto-flow: row;
-        overflow-x: visible;
     }
 }
 

@@ -41,7 +41,12 @@
             form: find('form'), state: find('state'), fields: find('fields'), day: find('day'), rows: find('rows'), add: find('add'), warnings: find('warnings'),
             overtimeBox: find('overtime'), resolutionBox: find('resolution'), moveOnly: find('move-only'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
         };
-        const inputs = { date: field('date'), target: field('target'), remaining: field('remaining'), overtime: field('overtime'), resolution: field('resolution') };
+        const inputs = { date: field('date'), target: mover.list(field('target'), targetPicked, true), remaining: mover.list(field('remaining')), overtime: field('overtime'),
+            resolution: mover.list(field('resolution'), (value) => {
+                now.resolution = value;
+                setError(inputs.resolution.input, field('resolution-error'), '');
+            })
+        };
 
         // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
         const host = document.createElement('div');
@@ -153,7 +158,7 @@
             setDate(draft?.date || now.today);
             inputs.remaining.value = draft?.remaining || 'auto';
             inputs.overtime.checked = Boolean(draft?.overtime);
-            [[inputs.date, 'date'], [inputs.resolution, 'resolution']].forEach(([input, name]) => setError(input, field(name + '-error'), ''));
+            [[inputs.date, 'date'], [inputs.resolution.input, 'resolution']].forEach(([input, name]) => setError(input, field(name + '-error'), ''));
             els.overtimeBox.hidden = !now.form.overtime;
             now.target = now.choice?.name || draft?.target || '';
             now.initial = JSON.stringify(typed());
@@ -220,8 +225,8 @@
             const asked = mover.resolutionOf(moving(), now.checks.found);
             const catalog = window.ToolboxJiraCatalog;
             els.resolutionBox.hidden = !asked.show;
-            inputs.resolution.innerHTML = `<option value="">${esc(text[asked.required ? 'Move.ResolutionNeeded' : 'Move.ResolutionOptional'])}</option>`
-                + (asked.show ? catalog.items(catalog.state, 'resolutions') : []).map((x) => `<option value="${esc(x.id)}"${String(x.id) === now.resolution ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+            inputs.resolution.draw([{ text: text[asked.required ? 'Move.ResolutionNeeded' : 'Move.ResolutionOptional'], value: '' }]
+                .concat((asked.show ? catalog.items(catalog.state, 'resolutions') : []).map((x) => ({ text: x.name, value: String(x.id) }))), now.resolution);
             return asked;
         }
 
@@ -230,9 +235,14 @@
             const known = list || [];
             // A status picked before the dialog opened stays picked while the steps are being read.
             if (list && now.target && !list.some((x) => x.name === now.target)) now.target = '';
-            const names = known.map((x) => x.name).concat(now.target && !known.length ? [now.target] : []);
-            inputs.target.innerHTML = `<option value="">${esc(text['Log.Target.none'])}</option>`
-                + names.map((name) => `<option${name === now.target ? ' selected' : ''}>${esc(name)}</option>`).join('');
+            const targets = known.concat(now.target && !known.length ? [{ name: now.target }] : []);
+            inputs.target.draw([{ text: text['Log.Target.none'], value: '' }].concat(targets.map((x) => ({ text: x.name, value: x.name, category: x.category }))), now.target);
+        }
+
+        function targetPicked(value) {
+            now.target = value;
+            checkSteps();
+            update();
         }
 
         // -------------------------------------------------------------- more subtasks, and fewer
@@ -280,15 +290,13 @@
                 ? fmt(text['Log.Facts'], hours(time.spentSeconds), hours(time.estimateSeconds), hours(time.remainingSeconds))
                 : fmt(text['Log.FactsNoEstimate'], hours(time.spentSeconds));
             const head = `<div class="rq-log-head"><span class="wf-key">${esc(issue.key)}</span>${pill(issue.status, issue.statusCategory)}`
-                + `<span class="rq-log-name" title="${esc(issue.summary)}">${esc(issue.summary)}</span><span class="wf-muted">${esc(facts)}</span>`
+                + `<span class="rq-log-name" title="${esc(issue.summary)}">${esc(issue.summary)}</span><span class="wf-muted rq-log-facts">${esc(facts)}</span>`
                 + (now.rows.length > 1 && !row.sent ? `<button type="button" class="btn btn-link btn-sm" data-rq-log-remove aria-label="${esc(fmt(text['Log.Remove'], issue.key))}" title="${esc(fmt(text['Log.Remove'], issue.key))}">${icon('x')}</button>` : '') + '</div>'
                 + `<p class="wf-muted rq-log-path" hidden><label><input class="form-check-input" type="checkbox" data-rq-log-keep${row.keep ? '' : ' checked'} hidden disabled><span data-rq-log-path></span></label></p>`;
             if (logged(row)) return `<li data-rq-log-key="${esc(issue.key)}">${head}<p class="wf-move-ok">${icon('check')}${esc(fmt(text['Log.Row.created'], hours(row.sent.seconds)))}</p></li>`;
             return `<li data-rq-log-key="${esc(issue.key)}">${head}<div class="rq-log-inputs">`
                 + `<div class="tbx-field"><label class="tbx-field-label" for="${esc(id)}-spent">${esc(text['Log.Spent'])}</label>`
                 + `<input class="form-control" id="${esc(id)}-spent" data-rq-log-input="spent" autocomplete="off" maxlength="20" placeholder="${esc(text['Log.SpentExample'])}" value="${esc(row.spent)}" aria-describedby="${esc(id)}-spent-error">`
-                + `<div class="rq-log-chips"><button type="button" class="tbx-chip" data-rq-log-fill="worked" title="${esc(text['Log.WorkedHint'])}" hidden></button>`
-                + '<button type="button" class="tbx-chip" data-rq-log-fill="left" hidden></button><button type="button" class="tbx-chip" data-rq-log-fill="day" hidden></button></div>'
                 + `<span class="tbx-field-error" id="${esc(id)}-spent-error" data-rq-log-error="spent"></span></div>`
                 + `<div class="tbx-field"><label class="tbx-field-label" for="${esc(id)}-start">${esc(text['Log.Start'])}</label>`
                 + `<input class="form-control" id="${esc(id)}-start" data-rq-log-input="start" autocomplete="off" maxlength="5" inputmode="numeric" placeholder="08:00" value="${esc(row.start)}" aria-describedby="${esc(id)}-start-error">`
@@ -296,6 +304,8 @@
                 + `<div class="tbx-field rq-log-comment"><div class="rq-new-label-row"><label class="tbx-field-label" for="${esc(id)}-comment">${esc(text['Log.Comment'])}</label>`
                 + `<button type="button" class="btn btn-link btn-sm" data-rq-log-title>${icon('copy')}${esc(text['Log.UseTitle'])}</button></div>`
                 + `<textarea class="form-control" id="${esc(id)}-comment" data-rq-log-input="comment" rows="2" maxlength="${config.maxLogComment}">${esc(row.comment)}</textarea></div>`
+                + `<div class="rq-log-chips"><button type="button" class="tbx-chip" data-rq-log-fill="worked" title="${esc(text['Log.WorkedHint'])}" hidden></button>`
+                + '<button type="button" class="tbx-chip" data-rq-log-fill="left" hidden></button><button type="button" class="tbx-chip" data-rq-log-fill="day" hidden></button></div>'
                 + '</div></li>';
         }
 
@@ -456,7 +466,7 @@
             });
             // Only a change of status has its own button; a row whose log is there already may still have to move.
             if (!items.some((x) => x.seconds) && !now.rows.some((row) => logged(row) && !settled(row)) && items.length && !modal.querySelector('[aria-invalid="true"]')) setRowError(items[0].row, 'spent', text['Log.SpentNeeded']);
-            setError(inputs.resolution, field('resolution-error'), drawResolution().required && !inputs.resolution.value ? text['Move.ResolutionNeeded'] : '');
+            setError(inputs.resolution.input, field('resolution-error'), drawResolution().required && !inputs.resolution.value ? text['Move.ResolutionNeeded'] : '');
             const wrong = modal.querySelector('[aria-invalid="true"]');
             if (wrong) {
                 wrong.focus();
@@ -768,11 +778,6 @@
             }
         });
 
-        inputs.target.addEventListener('change', () => { now.target = inputs.target.value; checkSteps(); update(); });
-        inputs.resolution.addEventListener('change', () => {
-            now.resolution = inputs.resolution.value;
-            setError(inputs.resolution, field('resolution-error'), '');
-        });
         inputs.overtime.addEventListener('change', update);
         inputs.date.addEventListener('input', () => setError(inputs.date, field('date-error'), ''));
 

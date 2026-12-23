@@ -1,0 +1,1142 @@
+// Schedule screen (/schedule.html, Views/JiraSchedule/Index.cshtml): my open subtasks on the days of
+// a week. The due date of a subtask is its day, so the plan is what Jira holds plus a draft.
+// - GET /JiraSchedule/Data gives my subtasks, their parents and my parents without a subtask of mine.
+// - Dragging, the menu, the keys and the two ways of planning (jira-schedule-plan.js) only change the
+//   draft (state.draft), which can be undone; jira-schedule-save.js shows every change and writes it.
+// - What a day holds, what may move and where is in jira-schedule-rules.js.
+// - Status changes and work logs are the Requests screen's (jira-move.js, jira-worklog.js): each is
+//   confirmed in its own dialog and written at once.
+// Locks and settings stay in this browser. Nothing reloads on a timer.
+(function (window, document) {
+    'use strict';
+
+    const root = document.querySelector('[data-sch-page]');
+    const J = window.ToolboxJira;
+    const catalog = window.ToolboxJiraCatalog;
+    const rules = window.ToolboxJiraScheduleRules;
+    const requestRules = window.ToolboxJiraRequestRules;
+    if (!root || !J || !catalog || !rules || !requestRules) {
+        return;
+    }
+
+    const config = J.parseJsonScript('jira-schedule-config') || {};
+    const text = config.text || {};
+    const find = (name) => document.querySelector(`[data-sch-${name}]`);
+    const els = {
+        week: find('week'), load: find('week-load'), prev: find('prev'), next: find('next'), today: find('today'), weeks: find('weeks'), refresh: find('refresh'), settings: find('settings'),
+        compact: find('compact'), auto: find('auto'), notes: find('notes'), summary: find('summary'), body: find('body'), search: find('search'), pool: find('pool'), poolCount: find('pool-count'),
+        poolToggle: find('pool-toggle'), days: find('days'), board: find('board'), bar: find('bar'), barText: find('bar-text'), undo: find('undo'), discard: find('discard'), save: find('save'),
+        drawer: document.getElementById('sch-drawer'), drawerTitle: find('drawer-title'), drawerBody: find('drawer-body'), live: find('live')
+    };
+
+    // Dialogs and side panels paint under the backdrop inside .app-shell: they live in <body>.
+    const host = document.createElement('div');
+    host.className = 'content-area tbx-modal-host';
+    document.querySelectorAll('[data-sch-layer]').forEach((layer) => host.appendChild(layer));
+    document.body.appendChild(host);
+
+    const POOL = ['late', 'nodate', 'waiting'];
+    const WEEKS_BACK = 4;
+    const WEEKS_AHEAD = 12;
+    const UNDO_STEPS = 50;
+
+    const state = {
+        prefs: loadPrefs(),
+        status: 'loading',      // loading | ready | error
+        error: '',
+        data: null,
+        rows: [],               // the rows of jira-request-rules.js: an issue with its parent
+        today: '',
+        week: null,             // Monday of the week on show
+        day: null,              // the day on show on a phone
+        draft: new Map(),       // task id → { date?: iso | null, estimate?: hours }
+        history: [],            // earlier drafts, for undo
+        summary: null,          // what the last plan did: { message, left, notes }
+        query: '',
+        selected: null,
+        dragging: null,
+        token: 0,
+        loadedAt: null,
+        reads: new Map()        // issue key → { status, value, error }: descriptions
+    };
+
+    // ------------------------------------------------------------------ helpers
+
+    const esc = J.escapeHtml;
+    const fmt = J.template;
+    const icon = (name, size) => (window.Toolbox?.icon ? window.Toolbox.icon(name, size || 16) : '');
+    const number = (value) => (window.Toolbox?.format ? window.Toolbox.format.number(value, 0) : String(value));
+    const hours = (value) => J.displayHours(rules.round(value));
+    const notify = (message, tone) => window.Toolbox?.notify?.(message, tone || 'info');
+    const request = (url, body) => J.request(url, body, config);
+    const dayDate = (iso) => J.dates.parseIsoDate(iso);
+    const locale = window.Toolbox?.format?.locale || 'vi-VN';
+    const vietnamese = locale.toLowerCase().startsWith('vi');
+    const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+    // Vietnamese keeps the usual short names T2…CN.
+    const shortDay = (iso) => (vietnamese ? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][rules.weekday(iso) - 1] : new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(dayDate(iso)));
+    const dayName = (iso) => `${shortDay(iso)} ${J.shortDate(dayDate(iso))}`;
+    const fullDay = (iso) => `${longDay.format(dayDate(iso))}, ${J.displayDate(iso)}`;
+    const narrow = window.matchMedia('(max-width: 899.98px)');
+
+    /** The minute of the day it is now, in the app time zone. */
+    function minuteNow() {
+        const parts = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: document.documentElement.dataset.timeZone || undefined }).format(new Date());
+        return requestRules.minuteOf(parts) || 0;
+    }
+
+    function loadPrefs() {
+        let saved = {};
+        try {
+            saved = JSON.parse(window.localStorage.getItem(config.storageKey) || 'null') || {};
+        } catch (error) {
+            // A browser without storage starts from the defaults.
+        }
+        const today = J.dates.formatIsoDate(J.dates.today());
+        return {
+            settings: rules.normalise(saved.settings, today),
+            order: rules.normaliseOrder(saved.order),
+            locks: Array.isArray(saved.locks) ? saved.locks.filter((x) => typeof x === 'string') : [],
+            closed: Array.isArray(saved.closed) ? saved.closed.filter((x) => POOL.includes(x)) : [],
+            keepDated: Boolean(saved.keepDated),
+            compact: saved.compact === 'over' ? 'over' : 'all',
+            withLate: saved.withLate !== false
+        };
+    }
+
+    function savePrefs() {
+        try {
+            window.localStorage.setItem(config.storageKey, JSON.stringify(state.prefs));
+        } catch (error) {
+            // Only a convenience.
+        }
+    }
+
+    // ------------------------------------------------------------------ tasks
+
+    function workflowOf(parent) {
+        const { workflow } = catalog.workflowFor(parent.project, parent.issueTypeId || parent.issueType);
+        return workflow ? { statuses: catalog.statusesOf(workflow), transitions: workflow.transitions || [] } : null;
+    }
+
+    /** A row of the Requests rules as a task of jira-schedule-rules.js, with the draft on top of what Jira holds. */
+    function taskOf(row, draft) {
+        const { issue, parent, virtual } = row;
+        const own = draft.get(row.id) || {};
+        const open = virtual || issue.statusCategory !== 'done';
+        const jiraDate = virtual ? null : issue.dueDate || null;
+        const jiraEstimate = virtual ? null : issue.estimateHours || null;
+        const estimate = own.estimate ?? jiraEstimate;
+        const logged = virtual ? 0 : issue.loggedHours || 0;
+        return {
+            id: row.id, key: issue.key, row, issue, parent, virtual, open, jiraDate, jiraEstimate, estimate, logged,
+            project: issue.project, title: issue.summary,
+            date: own.date !== undefined ? own.date : jiraDate,
+            need: open ? J.remainingHours({ estimateHours: estimate, loggedHours: logged }) : 0,
+            load: J.loadHours({ statusTone: open ? 'todo' : 'done', estimateHours: estimate, loggedHours: logged }),
+            estimated: estimate > 0,
+            doing: !virtual && issue.statusCategory === 'indeterminate',
+            todo: virtual || issue.statusCategory === 'new',
+            waiting: !virtual && issue.isWaiting,
+            locked: open && !virtual && state.prefs.locks.includes(row.id),
+            priority: issue.priority,
+            parentKey: parent?.key || issue.parent, parentDue: parent && parent.statusCategory !== 'done' ? parent.dueDate || null : null,
+            parentCreated: parent?.created || null, parentStage: row.stage || 'none',
+            changed: draft.has(row.id)
+        };
+    }
+
+    const allTasks = (draft) => state.rows.map((row) => taskOf(row, draft));
+    let cached = null;
+    const tasks = () => cached || (cached = allTasks(state.draft));
+    const taskById = (id) => tasks().find((x) => x.id === id) || null;
+    /** Open work of a past day waits in the "late" list, not on that day. */
+    const isLate = (task) => task.open && Boolean(task.date) && task.date < state.today;
+    const onBoard = (task) => Boolean(task.date) && !isLate(task);
+    const loadOf = (list) => rules.round(list.reduce((sum, task) => sum + task.load, 0));
+    const onDay = (iso) => tasks().filter((task) => task.date === iso && onBoard(task)).sort(rules.inDay);
+    const limitOf = (iso) => (rules.isWorkday(iso, state.prefs.settings) ? rules.hoursPerDay(state.prefs.settings) : 0);
+    const weekLoad = (monday) => loadOf(tasks().filter((task) => onBoard(task) && rules.monday(task.date) === monday));
+
+    function shownDays() {
+        const held = new Set(tasks().filter(onBoard).map((task) => task.date));
+        return rules.columns(state.week, state.prefs.settings, held);
+    }
+
+    const poolOf = (task) => (!task.open ? null : isLate(task) ? 'late' : task.date ? null : task.virtual ? 'waiting' : 'nodate');
+
+    function matches(task) {
+        const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+        const all = [task.key, task.title, task.parentKey, task.parent?.summary || ''].join(' ').toLowerCase();
+        return words.every((word) => all.includes(word));
+    }
+
+    function poolGroups() {
+        const byDue = (a, b) => (a.date || a.parentDue || '9999').localeCompare(b.date || b.parentDue || '9999') || a.key.localeCompare(b.key, 'en', { numeric: true });
+        return POOL.map((id) => ({ id, all: tasks().filter((task) => poolOf(task) === id).sort(byDue) }));
+    }
+
+    // ------------------------------------------------------------------ the draft
+
+    /** Why a task cannot go to a day (null: back to the list); empty when it can. */
+    function refusal(task, date) {
+        if (!task.open) return text['Why.done'];
+        if (task.locked) return text['Why.locked'];
+        if (date && date < state.today) return text['Why.past'];
+        if (date && state.prefs.settings.off.includes(date)) return text['Why.off'];
+        return '';
+    }
+
+    /** Several changes as one step of undo. patches: Map id → { date?, estimate? }. */
+    function change(patches, summary) {
+        const next = new Map(state.draft);
+        patches.forEach((patch, id) => {
+            const row = state.rows.find((x) => x.id === id);
+            if (!row) return;
+            const own = Object.assign({}, next.get(id), patch);
+            if (!row.virtual && own.date === (row.issue.dueDate || null)) delete own.date;
+            if (row.virtual && !own.date) delete own.date;
+            // A parent without a subtask is only planned while it has a day.
+            if (row.virtual && !own.date) delete own.estimate;
+            if (own.date === undefined && own.estimate === undefined) next.delete(id);
+            else next.set(id, own);
+        });
+        state.history.push({ draft: state.draft, summary: state.summary });
+        if (state.history.length > UNDO_STEPS) state.history.shift();
+        setDraft(next, summary || null);
+    }
+
+    function setDraft(draft, summary) {
+        state.draft = draft;
+        state.summary = summary;
+        cached = null;
+        render();
+    }
+
+    function undo() {
+        const last = state.history.pop();
+        if (!last) return;
+        setDraft(last.draft, last.summary);
+        say(text['Said.undone']);
+    }
+
+    async function discard() {
+        if (!state.draft.size) return;
+        if (!await window.Toolbox.confirm({ title: text['Discard.Title'], message: fmt(text['Discard.Message'], number(state.draft.size)), okText: text['Discard.Ok'] })) return;
+        state.history = [];
+        setDraft(new Map(), null);
+    }
+
+    const say = (message) => { els.live.textContent = message; };
+
+    function moveTo(id, date) {
+        const task = taskById(id);
+        if (!task || task.date === date) return false;
+        const why = refusal(task, date);
+        if (why) {
+            notify(why, 'warning');
+            return false;
+        }
+        const patch = { date };
+        // A new subtask is always estimated; it can be changed before it is created.
+        if (task.virtual && date && !task.estimated) patch.estimate = state.prefs.settings.estimate;
+        change(new Map([[id, patch]]));
+        say(date ? fmt(text['Said.moved'], task.key, fullDay(date), hours(loadOf(onDay(date)))) : fmt(text['Said.unplanned'], task.key));
+        return true;
+    }
+
+    /** Off the calendar: late work goes back to the late date Jira has, other work loses its date. */
+    function unplan(id) {
+        const task = taskById(id);
+        if (!task || !onBoard(task)) return;
+        const why = refusal(task, null);
+        if (why) {
+            notify(why, 'warning');
+            return;
+        }
+        change(new Map([[id, { date: task.jiraDate && task.jiraDate < state.today ? task.jiraDate : null }]]));
+        say(fmt(text['Said.unplanned'], task.key));
+    }
+
+    function toggleLock(id) {
+        const task = taskById(id);
+        if (!task || !task.open || task.virtual) return;
+        if (!task.locked && !task.date) {
+            notify(text['Why.nothingToLock'], 'info');
+            return;
+        }
+        state.prefs.locks = task.locked ? state.prefs.locks.filter((x) => x !== id) : state.prefs.locks.concat(id);
+        savePrefs();
+        cached = null;
+        render();
+        say(fmt(text[task.locked ? 'Said.unlocked' : 'Said.locked'], task.key));
+    }
+
+    function toggleOff(iso) {
+        const { off } = state.prefs.settings;
+        state.prefs.settings.off = off.includes(iso) ? off.filter((x) => x !== iso) : off.concat(iso).sort();
+        savePrefs();
+        render();
+    }
+
+    // ------------------------------------------------------------------ reading
+
+    // As on the Requests screen: the list is not shown before the catalog had a moment to arrive.
+    const catalogReady = Promise.race([
+        catalog.ensure().catch(() => null),
+        new Promise((resolve) => window.addEventListener('toolbox:jira-catalog', resolve, { once: true })),
+        new Promise((resolve) => window.setTimeout(resolve, 3000))
+    ]);
+
+    function rebuild() {
+        state.rows = state.data ? requestRules.build(state.data, workflowOf, new Map()).filter((row) => !row.rejected) : [];
+        const known = new Map(state.rows.map((row) => [row.id, row]));
+        // What was planned for a row that is gone, finished, or already as planned is no change any more.
+        const next = new Map();
+        state.draft.forEach((own, id) => {
+            const row = known.get(id);
+            if (!row || (!row.virtual && row.issue.statusCategory === 'done')) return;
+            const left = Object.assign({}, own);
+            if (!row.virtual && left.date === (row.issue.dueDate || null)) delete left.date;
+            if (!row.virtual && row.issue.estimateHours) delete left.estimate;
+            if (left.date !== undefined || left.estimate !== undefined) next.set(id, left);
+        });
+        if (next.size !== state.draft.size) state.history = [];
+        state.draft = next;
+        if (state.data) {
+            const open = new Set(state.rows.filter((row) => row.virtual || row.issue.statusCategory !== 'done').map((row) => row.id));
+            const locks = state.prefs.locks.filter((id) => open.has(id));
+            if (locks.length !== state.prefs.locks.length) {
+                state.prefs.locks = locks;
+                savePrefs();
+            }
+        }
+        if (!known.has(state.selected)) state.selected = null;
+        cached = null;
+    }
+
+    /** quiet: after a write or a log, the board stays on screen while Jira is read again. */
+    async function load(quiet) {
+        const token = ++state.token;
+        if (quiet !== true) state.status = 'loading';
+        state.reads.clear();
+        mover.live.clear();
+        render();
+        try {
+            const [data] = await Promise.all([request(config.dataUrl), catalogReady]);
+            if (token !== state.token) return;
+            state.data = data;
+            state.status = 'ready';
+            state.loadedAt = new Date();
+            state.today = data.today;
+            if (!state.week) goWeek(rules.isWorkday(data.today, state.prefs.settings) || rules.weekday(data.today) < 6 ? data.today : rules.addDays(data.today, 7), true);
+        } catch (error) {
+            if (token !== state.token) return;
+            if (quiet === true && state.data) {
+                notify(error?.message || text.LoadFailed, 'error');
+                return;
+            }
+            state.data = null;
+            state.status = 'error';
+            state.error = error?.message || text.LoadFailed;
+        }
+        rebuild();
+        render();
+        loadPane();
+    }
+
+    // ------------------------------------------------------------------ rendering: week and notes
+
+    const tone = (load, limit) => ({ over: 'is-over', full: 'is-full', free: '', off: '' })[rules.dayState(load, limit).state];
+
+    function meter(load, limit, past) {
+        const width = limit > 0 ? Math.min(100, (load / limit) * 100) : load > 0 ? 100 : 0;
+        return `<span class="sch-meter ${past ? 'is-past' : tone(load, limit)}" aria-hidden="true"><span style="width:${width.toFixed(1)}%"></span></span>`;
+    }
+
+    function weekLabel(monday) {
+        const days = rules.columns(monday, state.prefs.settings, new Set());
+        return fmt(text['Week.Label'], rules.weekNumber(monday), J.shortDate(dayDate(days[0])), J.shortDate(dayDate(days[days.length - 1])));
+    }
+
+    function renderWeeks() {
+        const ready = state.status === 'ready';
+        [els.prev, els.next, els.today, els.auto, els.compact].forEach((button) => { button.disabled = !ready; });
+        if (!ready) {
+            els.week.textContent = '…';
+            els.load.textContent = '';
+            els.weeks.innerHTML = '';
+            return;
+        }
+        const now = rules.monday(state.today);
+        const away = rules.daysBetween(now, state.week) / 7;
+        els.week.textContent = weekLabel(state.week);
+        els.prev.disabled = away <= -WEEKS_BACK;
+        els.next.disabled = away >= WEEKS_AHEAD;
+        els.today.disabled = away === 0;
+        const budget = state.prefs.settings.weekHours;
+        const own = weekLoad(state.week);
+        els.load.className = 'sch-week-load ' + tone(own, budget);
+        els.load.textContent = fmt(text['Day.load'], hours(own), hours(budget));
+        els.load.title = fmt(text['Week.Load'], hours(own), hours(budget));
+        els.weeks.innerHTML = Array.from({ length: 5 }, (_, i) => rules.addDays(now, i * 7)).map((monday) => {
+            const load = weekLoad(monday);
+            const label = fmt(text['Week.Load'], hours(load), hours(budget));
+            return `<button type="button" class="sch-week" data-sch-week="${monday}"${monday === state.week ? ' aria-current="true"' : ''} title="${esc(weekLabel(monday) + ' · ' + label)}">`
+                + `<span class="${tone(load, budget)}">${esc(fmt(text['Week.Short'], rules.weekNumber(monday)))}</span>${meter(load, budget)}</button>`;
+        }).join('');
+    }
+
+    function renderNotes() {
+        const notes = [];
+        if (state.status === 'ready') {
+            if (state.data.truncated) notes.push(esc(fmt(text.Truncated, number(config.maxIssues))));
+            const guessed = new Set(state.rows.filter((x) => x.guessed && x.virtual).map((x) => x.parent.key)).size;
+            if (guessed) notes.push(`${esc(fmt(text['Note.Guessed'], number(guessed)))} <a href="${esc(config.catalogUrl)}">${esc(text.OpenCatalogs)}</a>`);
+        }
+        els.notes.innerHTML = notes.map((note) => `<p class="rq-note">${note}</p>`).join('');
+    }
+
+    function renderSummary() {
+        const { summary } = state;
+        els.summary.hidden = !summary;
+        if (!summary) {
+            els.summary.innerHTML = '';
+            return;
+        }
+        const left = summary.left.map(({ id, reason }) => ({ task: taskById(id), reason })).filter((x) => x.task);
+        els.summary.innerHTML = `<div class="sch-summary-head">${icon(left.length ? 'triangle-alert' : 'circle-check')}<div><p><strong>${esc(summary.message)}</strong></p>`
+            + summary.notes.map((note) => `<p>${esc(note)}</p>`).join('') + '</div>'
+            + `<div class="sch-summary-actions"><button type="button" class="btn btn-outline-secondary btn-sm" data-sch-summary-undo>${icon('undo-2', 14)}${esc(text['Summary.Undo'])}</button>`
+            + `<button type="button" class="btn-close" data-sch-summary-close aria-label="${esc(text['Summary.Close'])}"></button></div></div>`
+            + (left.length ? `<details class="sch-left"${left.length <= 4 ? ' open' : ''}><summary>${esc(fmt(text['Summary.Left'], number(left.length)))}</summary><ul>`
+                + left.map(({ task, reason }) => `<li><button type="button" class="rq-sibling-key wf-key" data-sch-show="${esc(task.id)}">${esc(task.key)}</button><span class="sch-left-title">${esc(task.title)}</span><span class="wf-muted">${esc(text['Left.' + reason])}</span></li>`).join('')
+                + '</ul></details>' : '');
+        els.summary.classList.toggle('is-warning', left.length > 0);
+    }
+
+    // ------------------------------------------------------------------ rendering: cards
+
+    const TONES = { new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' };
+    const pill = (name, category) => `<span class="tbx-pill ${TONES[category] || 'is-neutral'}">${esc(name)}</span>`;
+
+    function tagsOf(task) {
+        const tags = [];
+        const add = (kind, label, title) => tags.push(`<span class="sch-tag ${kind}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>`);
+        if (isLate(task)) add('is-danger', fmt(text['Tag.late'], number(rules.daysBetween(task.date, state.today))), J.displayDate(task.date));
+        if (task.changed && task.virtual) add('is-accent', text['Tag.create'], text['Tag.createHint']);
+        else if (task.changed && task.date !== task.jiraDate) {
+            const from = task.jiraDate;
+            const late = from && from < state.today;
+            const near = from && task.date && rules.monday(from) === rules.monday(task.date);
+            add('is-accent', !from ? text['Tag.planned'] : fmt(text['Tag.from'], near ? shortDay(from) : J.shortDate(dayDate(from))),
+                late ? fmt(text['Tag.wasLate'], number(rules.daysBetween(from, state.today))) : '');
+        }
+        if (rules.pastParent(task) && !isLate(task)) add('is-warning', text['Tag.pastParent'], fmt(text['Tag.pastParentHint'], J.displayDate(task.parentDue)));
+        return tags.join('');
+    }
+
+    function cardHtml(task) {
+        const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : ''].filter(Boolean).join(' ');
+        const time = !task.open ? hours(task.logged)
+            : task.estimated ? hours(task.need) : null;
+        const timeHint = !task.open ? text['Card.logged'] : fmt(text['Card.need'], hours(task.need), hours(task.estimate || 0));
+        const urgent = J.priorityTone(task.priority);
+        return `<article class="${classes}" data-sch-card="${esc(task.id)}" draggable="true" tabindex="-1" aria-label="${esc(`${task.key}: ${task.title}`)}">`
+            + `<div class="wf-card-top">${task.locked ? `<span class="sch-lock" title="${esc(text['Card.locked'])}">${icon('lock', 14)}</span>` : ''}<span class="wf-key">${esc(task.key)}</span>`
+            + (time ? `<span class="sch-hours" title="${esc(timeHint)}">${esc(time)}</span>`
+                : `<button type="button" class="sch-hours is-missing" data-sch-edit="${esc(task.id)}" title="${esc(text['Card.addEstimate'])}">${esc(text['Card.noEstimate'])}</button>`)
+            + `<button type="button" class="wf-icon-link sch-more" data-sch-menu="${esc(task.id)}" aria-label="${esc(fmt(text['Card.menu'], task.key))}" title="${esc(text['Card.menuHint'])}">${icon('ellipsis', 14)}</button></div>`
+            + `<p class="wf-card-title" title="${esc(task.title)}">${esc(task.title)}</p>`
+            + `<div class="sch-card-meta">${task.virtual ? '' : pill(task.issue.status, task.issue.statusCategory)}`
+            + (task.waiting ? `<span class="wf-waiting" title="${esc(text['Card.waiting'])}">${icon('pause', 14)}</span>` : '')
+            + (urgent !== 'is-neutral' && task.open ? `<span class="wf-prio ${urgent}">${esc(task.priority)}</span>` : '')
+            + tagsOf(task) + '</div></article>';
+    }
+
+    function skeleton(rows) {
+        return `<div class="wf-loading" role="status" aria-label="${esc(text.Loading)}">` + '<div class="wf-skeleton-row"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>'.repeat(rows) + '</div>';
+    }
+
+    function errorBlock(message, action) {
+        return `<div class="tbx-error-state" role="alert">${icon('triangle-alert')}<div><p class="mb-2">${esc(message)}</p><button type="button" class="btn btn-outline-secondary btn-sm" data-sch-${action}>${icon('refresh-cw')}${esc(text.Retry)}</button></div></div>`;
+    }
+
+    function renderPool() {
+        if (state.status !== 'ready') {
+            els.pool.innerHTML = state.status === 'loading' ? skeleton(5) : '';
+            els.poolCount.textContent = '';
+            return;
+        }
+        const { scrollTop } = els.pool;
+        const groups = poolGroups();
+        const total = groups.reduce((sum, group) => sum + group.all.length, 0);
+        els.poolCount.textContent = number(total);
+        const shown = groups.map((group) => Object.assign(group, { tasks: group.all.filter(matches) }));
+        const searching = Boolean(state.query.trim());
+        if (!total) {
+            els.pool.innerHTML = `<div class="tbx-empty" role="status"><span class="tbx-empty-icon">${icon('circle-check', 20)}</span><p class="tbx-empty-text">${esc(text['Pool.Empty'])}</p></div>`;
+        } else if (searching && !shown.some((group) => group.tasks.length)) {
+            els.pool.innerHTML = `<div class="tbx-empty" role="status"><span class="tbx-empty-icon">${icon('search', 20)}</span><p class="tbx-empty-text">${esc(text['Pool.EmptySearch'])}</p></div>`;
+        } else {
+            els.pool.innerHTML = shown.filter((group) => group.tasks.length).map((group) => {
+                const open = searching || !state.prefs.closed.includes(group.id);
+                return `<section class="sch-group is-${group.id}"><h3><button type="button" data-sch-group="${group.id}" aria-expanded="${open}">${icon(open ? 'chevron-down' : 'chevron-right', 14)}<span>${esc(text['Pool.' + group.id])}</span>`
+                    + `<span class="tbx-chip-count">${number(group.tasks.length)}</span></button></h3>${open ? group.tasks.map(cardHtml).join('') : ''}</section>`;
+            }).join('');
+        }
+        els.pool.scrollTop = scrollTop;
+    }
+
+    function dayText(iso, load) {
+        const limit = limitOf(iso);
+        const { state: how, diff } = rules.dayState(load, limit);
+        if (how === 'off') return text['Day.off'];
+        if (limit <= 0) return fmt(text['Day.offLoad'], hours(load));
+        return how === 'over' ? fmt(text['Day.over'], hours(diff)) : how === 'full' ? text['Day.full'] : fmt(text['Day.free'], hours(-diff));
+    }
+
+    const lateOn = (iso) => (iso < state.today ? tasks().filter((task) => isLate(task) && task.date === iso).length : 0);
+    const hasTodayNote = (iso) => iso === state.today && limitOf(iso) > 0 && rules.hoursAfter(minuteNow(), state.prefs.settings) < limitOf(iso);
+
+    /** noted: another day has a line under its hours, so every head keeps the room for one and the cards start level. */
+    function columnHtml(iso, noted) {
+        const list = onDay(iso);
+        const load = loadOf(list);
+        const limit = limitOf(iso);
+        const today = iso === state.today;
+        const past = iso < state.today;
+        const off = state.prefs.settings.off.includes(iso);
+        const left = today ? rules.hoursAfter(minuteNow(), state.prefs.settings) : null;
+        const need = today ? loadOf(list.filter((task) => task.open)) : 0;
+        const late = lateOn(iso);
+        const todayNote = hasTodayNote(iso);
+        const classes = ['sch-col', today ? 'is-today' : '', past ? 'is-past' : '', limit <= 0 ? 'is-off' : '', past ? '' : tone(load, limit), iso === state.day ? 'is-shown' : ''].filter(Boolean).join(' ');
+        return `<section class="${classes}" data-sch-day="${iso}" aria-label="${esc(`${fullDay(iso)}. ${fmt(text['Day.load'], hours(load), hours(limit))}. ${past ? '' : dayText(iso, load)}`)}">`
+            + `<header class="sch-col-head"><div class="sch-col-name"><strong>${esc(shortDay(iso))}</strong><span>${esc(J.shortDate(dayDate(iso)))}</span>`
+            + (today ? `<span class="sch-today">${esc(text.Today)}</span>` : '')
+            + (past ? '' : `<button type="button" class="wf-icon-link sch-off" data-sch-off="${iso}" aria-pressed="${off}" aria-label="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}" title="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}">${icon('ban', 14)}</button>`)
+            + `</div>${meter(load, limit, past)}<div class="sch-col-load"><span>${limit > 0 ? esc(fmt(text['Day.load'], hours(load), hours(limit))) : ''}</span>`
+            + (past ? '' : `<span class="sch-col-state">${esc(dayText(iso, load))}</span>`) + '</div>'
+            + (todayNote ? `<p class="sch-col-note${need > left + 0.005 ? ' is-warning' : ''}">${esc(fmt(text['Day.leftToday'], hours(left)))}</p>` : '')
+            + (late ? `<button type="button" class="sch-col-note is-danger" data-sch-late>${esc(fmt(text['Day.lateHere'], number(late)))}</button>` : noted && !todayNote ? '<p class="sch-col-note" aria-hidden="true">&nbsp;</p>' : '')
+            + `</header><div class="sch-col-body">${list.map(cardHtml).join('')}<p class="sch-drop">${esc(past ? text['Why.past'] : off ? text['Why.off'] : text['Day.drop'])}</p></div></section>`;
+    }
+
+    function renderBoard() {
+        if (state.status !== 'ready') {
+            els.days.innerHTML = '';
+            els.board.innerHTML = state.status === 'loading' ? skeleton(6) : errorBlock(state.error, 'reload');
+            return;
+        }
+        const { scrollTop, scrollLeft } = els.board;
+        const days = shownDays();
+        if (!days.includes(state.day)) state.day = days.includes(state.today) ? state.today : days[0];
+        els.days.innerHTML = days.map((iso) => {
+            const load = loadOf(onDay(iso));
+            return `<button type="button" class="sch-day-pick" data-sch-pick="${iso}" aria-pressed="${iso === state.day}"><span>${esc(shortDay(iso))}</span><strong>${dayDate(iso).getDate()}</strong>${meter(load, limitOf(iso), iso < state.today)}</button>`;
+        }).join('');
+        const noted = days.some((iso) => lateOn(iso) || hasTodayNote(iso));
+        els.board.innerHTML = `<div class="sch-cols" style="--sch-cols:${days.length}">${days.map((iso) => columnHtml(iso, noted)).join('')}</div>`;
+        els.board.scrollTop = scrollTop;
+        els.board.scrollLeft = scrollLeft;
+    }
+
+    function renderBar() {
+        const count = state.draft.size;
+        els.bar.hidden = !count;
+        els.barText.textContent = fmt(text['Bar.Text'], number(count));
+        els.undo.disabled = !state.history.length;
+        root.classList.toggle('has-draft', count > 0);
+    }
+
+    function render() {
+        const active = document.activeElement;
+        const focus = active?.closest?.('[data-sch-card]')?.dataset.schCard;
+        const again = ['data-sch-group', 'data-sch-off', 'data-sch-week', 'data-sch-pick'].map((name) => (active?.hasAttribute?.(name) ? `[${name}="${active.getAttribute(name)}"]` : null)).find(Boolean);
+        renderWeeks();
+        renderNotes();
+        renderSummary();
+        renderPool();
+        renderBoard();
+        renderBar();
+        renderDetail();
+        // Each list is one Tab stop: the picked card, or its first one.
+        [els.pool, els.board].forEach((box) => (box.querySelector('.sch-card.is-selected') || box.querySelector('.sch-card'))?.setAttribute('tabindex', '0'));
+        if (focus) cardOf(focus)?.focus({ preventScroll: true });
+        else if (again) root.querySelector(again)?.focus({ preventScroll: true });
+        fitHeight();
+    }
+
+    const cardOf = (id) => root.querySelector(`[data-sch-card="${CSS.escape(id || '')}"]`);
+
+    // List and board scroll on their own; on a phone the page does.
+    function fitHeight() {
+        if (narrow.matches) {
+            els.body.style.height = '';
+            return;
+        }
+        const below = (root.querySelector('[data-shortcuts-line]')?.getBoundingClientRect().height || 0) + 42 + (els.bar.hidden ? 0 : 56);
+        els.body.style.height = Math.max(420, window.innerHeight - els.body.getBoundingClientRect().top - below) + 'px';
+    }
+
+    // ------------------------------------------------------------------ weeks
+
+    function goWeek(iso, silent) {
+        const now = rules.monday(state.today);
+        const wanted = rules.monday(iso);
+        const first = rules.addDays(now, -7 * WEEKS_BACK);
+        const last = rules.addDays(now, 7 * WEEKS_AHEAD);
+        state.week = wanted < first ? first : wanted > last ? last : wanted;
+        state.day = null;
+        if (silent) return;
+        render();
+        say(weekLabel(state.week));
+    }
+
+    /** Shows a task wherever it is: its week, its day on a phone, or its open group in the list. */
+    function show(id) {
+        const task = taskById(id);
+        if (!task) return;
+        if (onBoard(task)) {
+            goWeek(task.date, true);
+            state.day = task.date;
+        } else {
+            state.query = els.search.value = '';
+            state.prefs.closed = state.prefs.closed.filter((x) => x !== poolOf(task));
+            root.classList.add('is-pool-open');
+        }
+        render();
+        const card = cardOf(id);
+        card?.scrollIntoView({ block: 'center', inline: 'nearest' });
+        card?.focus({ preventScroll: true });
+        card?.classList.add('is-flash');
+        window.setTimeout(() => card?.classList.remove('is-flash'), 1600);
+    }
+
+    // ------------------------------------------------------------------ status changes and work logs
+
+    const mover = window.ToolboxJiraMove.create({
+        onDone: applyResults,
+        onLive(key) {
+            const task = taskById(state.selected);
+            if (task && (task.key === key || task.parentKey === key)) renderDetail();
+            logTime.onLive(key);
+            saver.onLive(key);
+            // The menu that was waiting for these steps gets them where it is.
+            if (menu && menu.task.key === key && mover.menuOpen()) openMenu(taskById(menu.task.id), menu.x, menu.y, menu.origin);
+        }
+    });
+
+    const choicesOf = (issues) => requestRules.moveChoices(issues, (issue) => {
+        const routes = mover.routesFor(issue);
+        if (routes) return routes;
+        mover.loadLive(issue);
+        return mover.live.get(issue.key)?.status === 'error' ? [] : null;
+    })?.map((choice) => Object.assign(choice, { label: choice.name })) ?? null;
+
+    const moveOnly = (choice) => mover.start({ rows: choice.rows, skipped: [] });
+
+    const logTime = window.ToolboxJiraWorklog.create({
+        config, mover, choicesFor: choicesOf, onMoveOnly: moveOnly,
+        onLogged: () => load(true),
+        others: (keys) => tasks().filter((x) => !x.virtual && x.open && !keys.includes(x.key)).map((x) => x.issue),
+        parentsReady: async () => []
+    });
+
+    /** Finishing a subtask asks for its hours first, as on the Requests screen. */
+    function startChoice(choice) {
+        if (requestRules.asksForLog(choice)) logTime.open({ issues: choice.rows.map((x) => x.issue), today: state.today, choice });
+        else moveOnly(choice);
+    }
+
+    const startLog = (task) => logTime.open({ issues: [task.issue], today: state.today });
+
+    // The rows as Jira has them now replace the ones on the page.
+    function applyResults(results) {
+        if (!state.data || saver.busy()) return;
+        const fresh = new Map(results.filter((r) => r.issue).map((r) => [r.key, r.issue]));
+        const merge = (list) => list.map((old) => (fresh.has(old.key) ? Object.assign({}, fresh.get(old.key), { created: old.created, subtaskCount: old.subtaskCount }) : old));
+        state.data.subtasks = merge(state.data.subtasks);
+        state.data.parents = merge(state.data.parents);
+        if (results.some((r) => (r.ok || r.stepsDone > 0) && !r.issue)) {
+            load(true);
+            return;
+        }
+        rebuild();
+        render();
+    }
+
+    // ------------------------------------------------------------------ menu
+
+    let menu = null;   // the last one opened: { task, x, y, origin }
+
+    function openMenu(task, x, y, origin) {
+        menu = { task, x, y, origin };
+        const extra = [];
+        if (!task.virtual) extra.push({ label: text['Menu.log'], icon: 'clock', run: () => startLog(task) });
+        if (task.open && !task.virtual) extra.push({ label: text[task.locked ? 'Menu.unlock' : 'Menu.lock'], icon: 'lock', run: () => toggleLock(task.id) });
+        if (task.open && !task.locked) {
+            extra.push({ label: text[task.estimated && !task.virtual ? 'Menu.date' : 'Menu.dateEstimate'], icon: 'calendar', run: () => edit.open(task) });
+            if (onBoard(task)) extra.push({ label: text['Menu.unplan'], icon: 'undo-2', run: () => unplan(task.id) });
+        }
+        const days = task.open && !task.locked ? shownDays().filter((iso) => iso !== task.date && iso >= state.today) : [];
+        mover.openMenu({
+            key: task.key, x, y, origin, extra, onPick: startChoice,
+            choices: task.virtual ? undefined : choicesOf([task.issue]),
+            groups: days.length ? [{
+                title: text['Menu.days'],
+                items: days.map((iso) => ({
+                    label: `${shortDay(iso)} (${J.shortDate(dayDate(iso))})`, hint: refusal(task, iso) ? text['Day.off'] : fmt(text['Day.load'], hours(loadOf(onDay(iso))), hours(limitOf(iso))),
+                    disabled: Boolean(refusal(task, iso)), run: () => moveTo(task.id, iso)
+                }))
+            }] : []
+        });
+    }
+
+    function menuAt(task) {
+        const card = cardOf(task.id);
+        const box = (card || els.board).getBoundingClientRect();
+        openMenu(task, box.left + 24, Math.min(box.top + 32, window.innerHeight - 48), card);
+    }
+
+    // ------------------------------------------------------------------ date and estimate of one task
+
+    const edit = (function () {
+        const modal = document.getElementById('sch-edit-modal');
+        const field = (name) => document.getElementById('sch-edit-' + name);
+        const error = (name, message) => {
+            field(name + '-error').textContent = message || '';
+            if (message) field(name).setAttribute('aria-invalid', 'true');
+            else field(name).removeAttribute('aria-invalid');
+        };
+        let picker = null;
+        let id = null;
+
+        function date() {
+            if (!field('date').value.trim()) return null;
+            return (picker ? J.dates.formatIsoDate(picker.value()) : field('date').value) || undefined;
+        }
+
+        modal.querySelector('form').addEventListener('submit', (event) => {
+            event.preventDefault();
+            const task = taskById(id);
+            if (!task) return;
+            const wanted = date();
+            const estimates = !field('estimate-box').hidden;
+            const seconds = estimates ? requestRules.secondsOf(field('estimate').value, 8) : 0;
+            error('date', wanted === undefined ? text['Edit.DateWrong'] : task.virtual && !wanted ? text['Edit.DateNeeded'] : wanted && wanted !== task.date ? refusal(task, wanted) : '');
+            error('estimate', estimates && (seconds === null || (task.virtual && !seconds)) ? text['Edit.EstimateWrong'] : '');
+            const wrong = modal.querySelector('[aria-invalid="true"]');
+            if (wrong) {
+                wrong.focus();
+                return;
+            }
+            const patch = {};
+            if (wanted !== task.date) patch.date = wanted;
+            if (estimates && (seconds ? seconds / 3600 : undefined) !== (task.changed ? state.draft.get(id)?.estimate : undefined)) patch.estimate = seconds ? seconds / 3600 : undefined;
+            window.bootstrap?.Modal.getInstance(modal)?.hide();
+            if (Object.keys(patch).length) change(new Map([[id, patch]]));
+            if (wanted && rules.monday(wanted) !== state.week) notify(fmt(text['Said.otherWeek'], task.key, weekLabel(rules.monday(wanted))), 'info');
+        });
+        modal.addEventListener('shown.bs.modal', () => field('estimate-box').hidden || taskById(id)?.date === null ? field('date').focus() : field('estimate').focus());
+        modal.addEventListener('hidden.bs.modal', () => cardOf(id)?.focus());
+
+        return {
+            open(task) {
+                id = task.id;
+                const $ = window.jQuery;
+                if (!picker && $?.fn?.kendoDatePicker) {
+                    if (window.kendo.cultures?.[locale]) window.kendo.culture(locale);
+                    picker = $(field('date')).kendoDatePicker({ format: window.Toolbox?.format?.datePattern || 'dd/MM/yyyy' }).data('kendoDatePicker');
+                } else if (!picker) {
+                    field('date').type = 'date';
+                }
+                field('task').innerHTML = `<span class="wf-key">${esc(task.key)}</span> ${esc(task.title)}`;
+                if (picker) picker.value(dayDate(task.date));
+                else field('date').value = task.date || '';
+                // An estimate Jira already holds is changed there: it is what the work was agreed on.
+                field('estimate-box').hidden = Boolean(task.jiraEstimate);
+                field('estimate').value = task.estimate ? rules.writtenHours(task.estimate) : task.virtual ? rules.writtenHours(state.prefs.settings.estimate) : '';
+                ['date', 'estimate'].forEach((name) => error(name, ''));
+                window.bootstrap?.Modal.getOrCreateInstance(modal).show();
+            }
+        };
+    })();
+
+    // ------------------------------------------------------------------ detail
+
+    const drawer = () => (window.bootstrap?.Offcanvas ? window.bootstrap.Offcanvas.getOrCreateInstance(els.drawer) : null);
+    const drawerOpen = () => els.drawer.classList.contains('show') || els.drawer.classList.contains('showing');
+
+    async function loadPane() {
+        const task = taskById(state.selected);
+        if (!task) return;
+        const keys = [task.virtual ? null : task.key, task.parent?.key].filter(Boolean);
+        await Promise.all(keys.map(async (key) => {
+            if (state.reads.has(key) && state.reads.get(key).status !== 'error') return;
+            const token = state.token;
+            state.reads.set(key, { status: 'loading' });
+            let read;
+            try {
+                read = { status: 'ready', value: await request(config.issueUrl + '?key=' + encodeURIComponent(key)) };
+            } catch (error) {
+                read = { status: 'error', error: error?.message || text.DetailFailed };
+            }
+            if (token !== state.token) return;
+            state.reads.set(key, read);
+            const now = taskById(state.selected);
+            const box = now && (now.key === key || now.parentKey === key) ? els.drawerBody.querySelector('[data-sch-texts]') : null;
+            if (box) box.innerHTML = textsHtml(now);
+        }));
+    }
+
+    function textHtml(key, heading) {
+        const read = state.reads.get(key) || { status: 'loading' };
+        const head = `<p class="wf-label">${esc(heading)} · ${esc(key)}</p>`;
+        if (read.status === 'loading') return `<div class="rq-block">${head}${skeleton(2)}</div>`;
+        if (read.status === 'error') return `<div class="rq-block">${head}${errorBlock(read.error, 'pane-retry')}</div>`;
+        const html = J.cleanHtml(read.value.descriptionHtml, config.browseBase);
+        return `<div class="rq-block">${head}${html.trim() ? `<div class="wf-rich">${html}</div>` : `<p class="wf-muted">${esc(text.NoDescription)}</p>`}</div>`;
+    }
+
+    const textsHtml = (task) => (task.virtual ? '' : textHtml(task.key, text['Content.Subtask'])) + (task.parent ? textHtml(task.parent.key, text['Content.Parent']) : '');
+    const field = (label, value) => `<div class="wf-field"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+    const jiraLink = (key) => `<a class="wf-key" href="${esc(J.browseUrl(config.browseBase, key))}" target="_blank" rel="noopener noreferrer">${esc(key)}</a>`;
+
+    function renderDetail() {
+        const task = taskById(state.selected);
+        mover.unwidget(els.drawerBody);
+        if (!task) {
+            if (drawerOpen()) drawer()?.hide();
+            els.drawerBody.innerHTML = '';
+            return;
+        }
+        const { issue, parent, virtual } = task;
+        els.drawerTitle.textContent = task.key;
+        const tags = tagsOf(task);
+        const due = (iso) => (iso ? esc(J.displayDate(iso)) : `<span class="wf-muted">${esc(text.NoDue)}</span>`);
+        els.drawerBody.innerHTML = '<div class="wf-detail">'
+            + `<h2 class="wf-detail-title">${esc(task.title)}</h2>`
+            + `<div class="wf-detail-status">${virtual ? `<span class="wf-muted">${esc(text['Detail.virtual'])}</span>` : pill(issue.status, issue.statusCategory)}${tags}`
+            + `<a class="wf-open-jira sch-open" href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(text.OpenInJira)}${icon('external-link', 14)}</a></div>`
+            + '<div class="sch-detail-actions">'
+            + (task.open && !task.locked ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-edit="${esc(task.id)}">${icon('calendar', 14)}${esc(text[task.estimated && !virtual ? 'Menu.date' : 'Menu.dateEstimate'])}</button>` : '')
+            + (virtual ? '' : `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-log="${esc(task.id)}">${icon('clock', 14)}${esc(text['Menu.log'])}</button>`)
+            + (task.open && !virtual ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-lock="${esc(task.id)}" aria-pressed="${task.locked}">${icon('lock', 14)}${esc(text[task.locked ? 'Menu.unlock' : 'Menu.lock'])}</button>` : '') + '</div>'
+            + (virtual ? '' : mover.block(issue))
+            + '<dl class="wf-fields">'
+            + field(text['Detail.day'], task.date ? esc(fullDay(task.date)) : `<span class="wf-muted">${esc(text['Detail.noDay'])}</span>`)
+            + (task.changed && !virtual && task.date !== task.jiraDate ? field(text['Detail.jiraDay'], due(task.jiraDate)) : '')
+            + field(text['Field.Estimate'], esc(task.estimate ? hours(task.estimate) : text.NoEstimate))
+            + (virtual ? '' : field(text['Detail.logged'], esc(hours(task.logged))))
+            + field(text['Detail.priority'], `<span class="wf-prio ${J.priorityTone(task.priority)}">${esc(task.priority || '–')}</span>`) + '</dl>'
+            + (parent && !virtual ? `<div class="sch-parent"><p class="wf-label">${esc(text['Field.Parent'])}</p><p>${jiraLink(parent.key)} ${esc(parent.summary)}</p>`
+                + `<dl class="wf-fields">${field(text['Detail.status'], pill(parent.status, parent.statusCategory))}${field(text['Field.Due'], due(parent.dueDate))}${field(text['Detail.type'], esc(parent.issueType))}${field(text['Detail.assignee'], esc(parent.assignee || text.Unassigned))}</dl></div>`
+                : virtual ? `<dl class="wf-fields">${field(text['Detail.status'], pill(issue.status, issue.statusCategory))}${field(text['Field.Due'], due(issue.dueDate))}${field(text['Detail.type'], esc(issue.issueType))}</dl>` : '')
+            + `<div data-sch-texts>${textsHtml(task)}</div></div>`;
+        if (!virtual) mover.bindBlock(els.drawerBody, issue, (route) => startChoice({ name: route.to.name, category: route.to.category, rows: [{ issue, route }], skipped: [] }));
+    }
+
+    function select(id, open) {
+        state.selected = id;
+        root.querySelectorAll('.sch-card.is-selected').forEach((card) => card.classList.remove('is-selected'));
+        const card = cardOf(id);
+        card?.classList.add('is-selected');
+        card?.focus({ preventScroll: true });
+        card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (!open && !drawerOpen()) return;
+        renderDetail();
+        els.drawerBody.scrollTop = 0;
+        loadPane();
+        if (!drawerOpen()) drawer()?.show();
+    }
+
+    function closeDrawer() {
+        const id = state.selected;
+        drawer()?.hide();
+        cardOf(id)?.focus({ preventScroll: true });
+    }
+
+    els.drawer.addEventListener('hidden.bs.offcanvas', () => {
+        const id = state.selected;
+        state.selected = null;
+        mover.unwidget(els.drawerBody);
+        els.drawerBody.innerHTML = '';
+        cardOf(id)?.classList.remove('is-selected');
+        if (!document.activeElement || document.activeElement === document.body) cardOf(id)?.focus({ preventScroll: true });
+    });
+
+    // ------------------------------------------------------------------ planning and saving
+
+    /** What the panels and the save dialog work with. */
+    const board = {
+        text, config, mover, prefs: state.prefs, savePrefs, tasks, change, shortDay, dayName, fullDay, hours, number,
+        rows: () => state.rows,
+        data: () => state.data,
+        today: () => state.today,
+        minute: minuteNow,
+        week: () => state.week,
+        isLate,
+        projectName: (key) => catalog.items(catalog.state, 'projects').find((p) => p.key === key)?.name || '',
+        tasksWith: (draft) => allTasks(draft),
+        draft: () => state.draft,
+        render() { cached = null; render(); }
+    };
+
+    const planner = window.ToolboxJiraSchedulePlan.create(board);
+    const saver = window.ToolboxJiraScheduleSave.create(board, {
+        /** ids whose change is in Jira now; anything else stays in the draft. */
+        onSaved(ids) {
+            const next = new Map(state.draft);
+            ids.forEach((id) => next.delete(id));
+            state.draft = next;
+            state.history = [];
+            state.summary = null;
+            cached = null;
+            load(true);
+        }
+    });
+
+    window.Toolbox?.pendingChanges?.add(() => state.draft.size);
+    window.addEventListener('beforeunload', (event) => {
+        if (!state.draft.size) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
+
+    // ------------------------------------------------------------------ dragging
+
+    function clearDrag() {
+        state.dragging = null;
+        root.classList.remove('is-dragging');
+        root.querySelectorAll('.is-allowed, .is-blocked, .is-over-drop, .is-dragged').forEach((el) => el.classList.remove('is-allowed', 'is-blocked', 'is-over-drop', 'is-dragged'));
+    }
+
+    const zoneOf = (target) => target.closest?.('[data-sch-day], [data-sch-pool-zone]');
+    const zoneDate = (zone) => zone.dataset.schDay || null;
+
+    root.addEventListener('dragstart', (event) => {
+        const card = event.target.closest?.('[data-sch-card]');
+        const task = card && taskById(card.dataset.schCard);
+        if (!task) return;
+        const why = refusal(task, null);
+        if (why) {
+            event.preventDefault();
+            notify(why, 'info');
+            return;
+        }
+        state.dragging = task.id;
+        event.dataTransfer.setData('text/plain', task.key);
+        event.dataTransfer.effectAllowed = 'move';
+        // After the browser took its picture of the card.
+        window.setTimeout(() => {
+            if (state.dragging !== task.id) return;
+            root.classList.add('is-dragging');
+            card.classList.add('is-dragged');
+            root.querySelectorAll('[data-sch-day], [data-sch-pool-zone]').forEach((zone) => {
+                const date = zoneDate(zone);
+                const here = date ? date === task.date && onBoard(task) : !onBoard(task);
+                if (!here) zone.classList.add(refusal(task, date) ? 'is-blocked' : 'is-allowed');
+            });
+        }, 0);
+    });
+    root.addEventListener('dragover', (event) => {
+        const zone = state.dragging && zoneOf(event.target);
+        if (!zone?.classList.contains('is-allowed')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        if (zone.classList.contains('is-over-drop')) return;
+        root.querySelectorAll('.is-over-drop').forEach((el) => el.classList.remove('is-over-drop'));
+        zone.classList.add('is-over-drop');
+    });
+    root.addEventListener('dragleave', (event) => {
+        const zone = zoneOf(event.target);
+        if (zone && !zone.contains(event.relatedTarget)) zone.classList.remove('is-over-drop');
+    });
+    root.addEventListener('drop', (event) => {
+        const zone = state.dragging && zoneOf(event.target);
+        if (!zone?.classList.contains('is-allowed')) return;
+        event.preventDefault();
+        const id = state.dragging;
+        clearDrag();
+        if (zoneDate(zone)) moveTo(id, zoneDate(zone));
+        else unplan(id);
+    });
+    root.addEventListener('dragend', clearDrag);
+
+    // ------------------------------------------------------------------ events
+
+    els.prev.addEventListener('click', () => goWeek(rules.addDays(state.week, -7)));
+    els.next.addEventListener('click', () => goWeek(rules.addDays(state.week, 7)));
+    els.today.addEventListener('click', () => goWeek(state.today));
+    els.refresh.addEventListener('click', () => load(Boolean(state.data)));
+    els.settings.addEventListener('click', () => planner.openSettings());
+    els.auto.addEventListener('click', () => planner.openAuto());
+    els.compact.addEventListener('click', () => planner.openCompact());
+    els.undo.addEventListener('click', undo);
+    els.discard.addEventListener('click', discard);
+    els.save.addEventListener('click', () => saver.open());
+    els.search.addEventListener('input', () => {
+        state.query = els.search.value;
+        renderPool();
+    });
+    els.poolToggle.addEventListener('click', () => {
+        const open = root.classList.toggle('is-pool-open');
+        els.poolToggle.setAttribute('aria-expanded', String(open));
+    });
+
+    root.addEventListener('click', (event) => {
+        const at = (name) => event.target.closest(`[data-sch-${name}]`);
+        const week = at('week');
+        if (week && week.dataset.schWeek) return void goWeek(week.dataset.schWeek);
+        const pick = at('pick');
+        if (pick) {
+            state.day = pick.dataset.schPick;
+            render();
+            return;
+        }
+        const group = at('group');
+        if (group) {
+            const id = group.dataset.schGroup;
+            state.prefs.closed = state.prefs.closed.includes(id) ? state.prefs.closed.filter((x) => x !== id) : state.prefs.closed.concat(id);
+            savePrefs();
+            render();
+            return;
+        }
+        if (at('off')) return void toggleOff(at('off').dataset.schOff);
+        if (at('late')) return void show(poolGroups()[0].all[0]?.id);
+        if (at('show')) return void show(at('show').dataset.schShow);
+        if (at('summary-undo')) return void undo();
+        if (at('summary-close')) {
+            state.summary = null;
+            render();
+            return;
+        }
+        if (at('reload')) return void load();
+        if (at('edit')) return void edit.open(taskById(at('edit').dataset.schEdit));
+        const more = at('menu');
+        if (more) {
+            const box = more.getBoundingClientRect();
+            openMenu(taskById(more.dataset.schMenu), box.left, box.bottom + 4, more);
+            return;
+        }
+        const card = at('card');
+        if (card) select(card.dataset.schCard, true);
+    });
+    root.addEventListener('contextmenu', (event) => {
+        const card = event.target.closest('[data-sch-card]');
+        const task = card && taskById(card.dataset.schCard);
+        if (!task) return;
+        event.preventDefault();
+        openMenu(task, event.clientX, event.clientY, card);
+    });
+    root.addEventListener('keydown', (event) => {
+        const card = event.target.closest?.('[data-sch-card]');
+        if (!card || event.target !== card) return;
+        const task = taskById(card.dataset.schCard);
+        if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+            event.preventDefault();
+            menuAt(task);
+        } else if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            select(task.id, true);
+        } else if (!event.shiftKey && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+            event.preventDefault();
+            step(event.key === 'ArrowDown' ? 1 : -1);
+        }
+    });
+
+    els.drawer.addEventListener('click', (event) => {
+        const at = (name) => event.target.closest(`[data-sch-${name}]`);
+        if (at('drawer-close')) closeDrawer();
+        else if (at('edit')) edit.open(taskById(at('edit').dataset.schEdit));
+        else if (at('log')) startLog(taskById(at('log').dataset.schLog));
+        else if (at('lock')) {
+            toggleLock(at('lock').dataset.schLock);
+            els.drawerBody.querySelector('[data-sch-lock]')?.focus();
+        } else if (at('pane-retry')) {
+            loadPane();
+            renderDetail();
+        }
+    });
+
+    window.addEventListener('resize', fitHeight);
+
+    // ------------------------------------------------------------------ keys and Ctrl+K
+
+    /** The card the keys act on: the one with the focus, else the picked one. */
+    function current() {
+        const card = document.activeElement?.closest?.('[data-sch-card]');
+        return taskById(card?.dataset.schCard || state.selected);
+    }
+
+    function step(delta) {
+        // On a phone the cards of the other days are there but not shown.
+        const cards = Array.from(root.querySelectorAll('[data-sch-card]')).filter((card) => card.offsetParent);
+        if (!cards.length) return;
+        const at = cards.findIndex((card) => card.dataset.schCard === current()?.id);
+        const next = cards[at < 0 ? (delta > 0 ? 0 : cards.length - 1) : Math.max(0, Math.min(cards.length - 1, at + delta))];
+        select(next.dataset.schCard, false);
+    }
+
+    /** One working day earlier or later; from the list, onto the first day on show that takes work. */
+    function shift(delta) {
+        const task = current();
+        if (!task) return;
+        const days = shownDays().filter((iso) => iso >= state.today && !state.prefs.settings.off.includes(iso));
+        const at = onBoard(task) ? days.indexOf(task.date) : -1;
+        const next = at < 0 ? (delta > 0 ? days[0] : null) : days[at + delta];
+        if (refusal(task, null)) notify(refusal(task, null), 'info');
+        else if (!next) notify(text['Why.weekEdge'], 'info');
+        else if (moveTo(task.id, next)) {
+            state.day = next;
+            if (narrow.matches) render();
+            cardOf(task.id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    }
+
+    const keys = window.Toolbox?.keys;
+    const idle = () => !mover.menuOpen() && state.status === 'ready';
+    const picked = () => idle() && Boolean(current());
+    if (keys) {
+        const focusSearch = () => {
+            root.classList.add('is-pool-open');
+            els.search.focus();
+            els.search.select();
+        };
+        keys.add({ keys: '/', label: keys.label('search'), run: focusSearch });
+        keys.add({ keys: 'j', display: ['J', 'K'], label: text['Keys.NextPrev'], when: (e) => !e.shiftKey && idle(), run: () => step(1) });
+        keys.add({ keys: 'k', hidden: true, label: text['Keys.NextPrev'], when: (e) => !e.shiftKey && idle(), run: () => step(-1) });
+        keys.add({ keys: 'shift+arrowright', display: ['Shift ←', '→'], label: text['Keys.Shift'], when: picked, run: () => shift(1) });
+        keys.add({ keys: 'shift+arrowleft', hidden: true, label: text['Keys.Shift'], when: picked, run: () => shift(-1) });
+        keys.add({ keys: '[', display: ['[ ]'], label: text['Keys.Week'], when: () => idle() && !els.prev.disabled, run: () => els.prev.click() });
+        keys.add({ keys: ']', hidden: true, label: text['Keys.Week'], when: () => idle() && !els.next.disabled, run: () => els.next.click() });
+        keys.add({ keys: 't', label: text['Keys.Menu'], when: picked, run: () => menuAt(current()) });
+        keys.add({ keys: 'e', label: text['Keys.Edit'], when: () => picked() && current().open && !current().locked, run: () => edit.open(current()) });
+        keys.add({ keys: 'l', label: text['Keys.Log'], when: () => picked() && !current().virtual, run: () => startLog(current()) });
+        keys.add({ keys: 'p', label: text['Keys.Lock'], when: () => picked() && current().open && !current().virtual, run: () => toggleLock(current().id) });
+        keys.add({ keys: 'mod+z', label: text['Keys.Undo'], when: () => state.history.length > 0, run: undo });
+        keys.add({ keys: 'escape', hidden: true, label: text['Keys.Close'], when: () => drawerOpen() && idle(), run: closeDrawer });
+    }
+
+    const palette = window.Toolbox?.palette;
+    if (palette) {
+        const command = (id, glyph, keywords, run) => palette.add({ id: 'sch-' + id, label: text['Cmd.' + id], icon: glyph, keywords, run });
+        command('auto', 'wand-sparkles', 'xep lich tu dong auto schedule uu tien', () => els.auto.click());
+        command('compact', 'arrow-left-right', 'don lich qua tai task chen overload', () => els.compact.click());
+        command('save', 'upload', 'ghi luu lich jira due date save', () => (state.draft.size ? saver.open() : notify(text['Said.nothing'], 'info')));
+        command('today', 'calendar', 'tuan nay hom nay today week', () => els.today.click());
+        command('settings', 'settings', 'cai dat gio lam ngay nghi settings', () => planner.openSettings());
+        command('refresh', 'refresh-cw', 'refresh lam moi lich', () => els.refresh.click());
+    }
+
+    // A sync of the workflows can tell better which parents still wait for a subtask.
+    window.addEventListener('toolbox:jira-catalog', () => {
+        if (state.status !== 'ready') return;
+        rebuild();
+        render();
+    });
+
+    load();
+})(window, document);

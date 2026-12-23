@@ -1,0 +1,16 @@
+@* Every change of the plan, listed before anything is written to Jira (Content/js/jira-schedule-save.js). *@
+<div class="modal fade" id="sch-save-modal" tabindex="-1" aria-labelledby="sch-save-title" aria-hidden="true" data-bs-backdrop="static" data-sch-layer>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" data-sch-save-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="sch-save-title">@T["JiraSchedule.Save.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body" data-sch-save-body></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-sch-save-cancel>@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary" data-sch-save-ok disabled></button>
+            </div>
+        </form>
+    </div>
+</div>

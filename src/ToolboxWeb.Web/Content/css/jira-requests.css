@@ -2,7 +2,8 @@
    and tab strip are the Workflow screen's (jira-workflow.css); only what differs is here. */
 
 .rq-page .rq-search {
-    flex: 0 1 320px;
+    flex: 1 1 200px;
+    max-width: 320px;
 }
 
 .rq-field {
@@ -11,24 +12,49 @@
     gap: var(--space-2);
 }
 
-    .rq-field .form-select {
-        width: auto;
+    .rq-field[hidden] {
+        display: none;
     }
 
-/* Room for the arrow; above vendor-sync's .content-area .form-select, which loads after this file. */
-.content-area .rq-page .rq-field .form-select {
-    padding-right: 36px;
+    .rq-field .k-combobox,
+    .rq-field .form-select {
+        width: 145px;
+    }
+
+    .rq-field[data-rq-days-field] :is(.k-combobox, .form-select) {
+        width: 115px;
+    }
+
+/* A tick box on the line of the controls beside it. */
+.rq-check-line {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    margin: 0;
+    min-height: var(--input-height);
+    padding: 0;
 }
+
+    .content-area .rq-check-line .form-check-input {
+        flex: none;
+        float: none;
+        margin: 0;
+    }
+
+    .rq-check-line .form-check-label {
+        font-size: var(--text-sm);
+        white-space: nowrap;
+    }
 
 .rq-logged {
     white-space: nowrap;
 }
 
-/* ------------------------------------------------------------------ eight tabs of one width */
+/* ------------------------------------------------------------------ tabs of one width */
 
 .rq-tabs {
     display: grid;
-    grid-template-columns: repeat(8, minmax(144px, 1fr));
+    grid-template-columns: repeat(var(--rq-tab-count, 8), minmax(144px, 1fr));
 }
 
 .rq-page .rq-tabs .wf-tab {
@@ -110,10 +136,6 @@
 }
 
 /* The room of a tick box, where there is no subtask to move. */
-.rq-no-check {
-    visibility: hidden;
-}
-
 .rq-list-head {
     font-size: var(--text-sm);
     padding: var(--space-1) var(--space-3);
@@ -374,9 +396,10 @@
 /* Outside the part that scrolls: seen before the button is pressed. */
 .rq-new-warnings:not(:empty) {
     border-top: 1px solid var(--line);
+    flex: none;
     max-height: 30vh;
     overflow-y: auto;
-    padding: var(--space-1) var(--space-3) var(--space-2);
+    padding: var(--space-1) var(--space-4) var(--space-2);
 }
 
     .rq-new-warnings .wf-move-warn {
@@ -408,7 +431,10 @@
     justify-content: space-between;
 }
 
-    .rq-new-label-row .btn {
+    .modal .rq-new-label-row .btn {
+        font-size: var(--text-sm);
+        line-height: 20px;
+        min-height: 20px;
         padding: 0;
     }
 
@@ -463,17 +489,13 @@
     align-items: start;
     display: grid;
     gap: var(--space-2) var(--space-4);
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-}
-
-/* On the line of the boxes beside it, below their labels. */
-.rq-log-overtime {
-    margin-top: 30px;
+    /* The first column is the one of the rows below. */
+    grid-template-columns: 200px repeat(2, minmax(0, 1fr)) auto;
 }
 
 /* Its hint is a sentence. */
 .rq-log-resolution {
-    grid-column: span 2;
+    grid-column: 1 / span 2;
 }
 
 .rq-log-day {
@@ -484,8 +506,9 @@
     flex-wrap: wrap;
     font-size: var(--text-sm);
     gap: var(--space-1) var(--space-3);
-    margin: var(--space-2) 0;
-    padding: var(--space-2) var(--space-3);
+    margin: var(--space-3) 0 0;
+    min-height: 44px;
+    padding: var(--space-1) var(--space-3);
 }
 
     .rq-log-day progress {
@@ -511,18 +534,31 @@
         }
 
 .rq-log-head {
-    align-items: center;
+    align-items: baseline;
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--space-2);
 }
 
 .rq-log-name {
-    flex: 1 1 240px;
+    flex: 1 1 auto;
     font-weight: var(--weight-medium);
     min-width: 0;
     overflow-wrap: anywhere;
 }
+
+.rq-log-head .wf-key,
+.rq-log-facts {
+    flex: none;
+    white-space: nowrap;
+}
+
+    .rq-log-head .btn {
+        align-self: flex-start;
+        height: 22px;
+        line-height: 1;
+        min-height: 0;
+        padding: 0 var(--space-1);
+    }
 
 .rq-log-path {
     margin: var(--space-1) 0 0;
@@ -534,9 +570,14 @@
 
 .rq-log-add {
     border-top: 1px solid var(--line);
-    max-width: 560px;
     padding-top: var(--space-3);
 }
+
+    .rq-log-add .k-combobox,
+    .rq-log-add .form-select {
+        max-width: 560px;
+        width: 100%;
+    }
 
 .rq-log-next,
 .rq-log-ask {
@@ -568,22 +609,174 @@
     margin-top: var(--space-2);
 }
 
+/* Beside the two boxes and the quick times below them. */
+.rq-log-comment {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+}
+
 .rq-log-chips {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
+    grid-column: 1 / span 2;
+    grid-row: 2;
 }
 
-/* The page's text boxes are taller: here several rows should fit a laptop. */
+/* The page's text boxes are taller: here several rows should fit a laptop. This height ends with the quick times. */
 .content-area .rq-log-comment textarea.form-control:not(.k-input-inner):not(.k-input) {
-    min-height: 64px;
+    min-height: 75px;
 }
 
-/* Its label stays on the line of the ones beside it. */
-.rq-log-comment .rq-new-label-row .btn {
-    line-height: inherit;
-    padding-block: 0;
+/* Every label line has one height, so the boxes below them start together. */
+.rq-log-inputs .tbx-field-label,
+.rq-log-inputs .rq-new-label-row {
+    line-height: 20px;
+    min-height: 20px;
 }
+
+.rq-log-inputs .rq-new-label-row {
+    height: 20px;
+}
+
+/* ------------------------------------------------------------------ dialogs with rows of fields */
+
+/* Bootstrap's widest dialog drops to 500px below 992px: these use what the window has. */
+.rq-wide-dialog {
+    --bs-modal-width: min(1140px, calc(100vw - var(--space-6)));
+    max-width: var(--bs-modal-width);
+}
+
+.rq-accept-dialog {
+    --bs-modal-width: min(1280px, calc(100vw - var(--space-6)));
+}
+
+/* An empty message line would push the rows apart. */
+:is(#rq-new-modal, .rq-wide-dialog) .tbx-field-error:empty {
+    display: none;
+}
+
+/* A text box is a hair taller than Kendo's: on one line they are the same. */
+.content-area :is(#rq-new-modal, #rq-log-modal, #rq-accept-modal) input.form-control:not(.k-input-inner) {
+    height: var(--input-height);
+    min-height: 0;
+}
+
+/* Kendo writes larger than the boxes beside it. */
+.content-area :is(#rq-new-modal, #rq-log-modal, #rq-accept-modal) .k-input-inner,
+.content-area .rq-page .rq-field .k-input-inner {
+    font-size: var(--text-md);
+    padding-left: var(--space-3);
+}
+
+.rq-accept-intro {
+    margin: 0 0 var(--space-3);
+}
+
+.rq-accept-head,
+.rq-accept-row {
+    align-items: start;
+    display: grid;
+    gap: var(--space-1) var(--space-3);
+    grid-template-columns: 150px minmax(0, 1fr) 160px 150px 90px 150px 28px;
+}
+
+.rq-accept-head {
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    padding-bottom: var(--space-2);
+}
+
+.rq-accept-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.rq-accept-row {
+    border-bottom: 1px solid var(--line);
+    padding: var(--space-3) 0;
+}
+
+    .rq-accept-row[hidden] {
+        display: none;
+    }
+
+    .rq-accept-row:last-child {
+        border-bottom: 0;
+    }
+
+/* The line of heads says it; the label stays for screen readers. */
+.rq-accept-row .tbx-field-label {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
+.rq-accept-parent {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: 2px var(--space-2);
+    /* As tall as it needs beside the boxes and the notes; its first line is level with the boxes. */
+    grid-row: 1 / span 2;
+    padding-top: 9px;
+}
+
+    .rq-accept-parent .tbx-pill {
+        order: 1;
+    }
+
+/* One line that grows with a long title. */
+.content-area .rq-accept-title textarea.form-control:not(.k-input-inner):not(.k-input) {
+    field-sizing: content;
+    line-height: 22px;
+    max-height: 104px;
+    min-height: var(--input-height);
+    padding-block: 7px;
+    resize: none;
+}
+
+.rq-accept-wait {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    grid-column: 2 / 7;
+    min-height: var(--input-height);
+}
+
+    .rq-accept-wait .tbx-skeleton {
+        height: 20px;
+        width: 100%;
+    }
+
+.rq-accept-remove {
+    grid-column: 7;
+    min-height: var(--input-height);
+    padding: 0 var(--space-1);
+}
+
+.rq-accept-notes {
+    font-size: var(--text-sm);
+    grid-column: 2 / 7;
+}
+
+    .rq-accept-notes p {
+        align-items: baseline;
+        display: flex;
+        gap: var(--space-1);
+        margin: 0;
+    }
+
+        .rq-accept-notes p .tbx-icon {
+            flex: none;
+            transform: translateY(2px);
+        }
 
 /* ------------------------------------------------------------------ narrow windows */
 
@@ -609,28 +802,83 @@
         flex: 1 1 40%;
     }
 
-        .rq-field .form-select {
+        .rq-field .k-combobox,
+        .rq-field .form-select,
+        .rq-field[data-rq-days-field] :is(.k-combobox, .form-select) {
             flex: 1 1 auto;
             min-width: 0;
+            width: auto;
         }
 
     .rq-log-common {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .rq-log-resolution {
-        grid-column: auto;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .rq-log-overtime {
-        margin-top: 0;
+        grid-row: 1;
+        grid-column: 2;
+    }
+
+    .rq-log-resolution {
+        grid-column: 1 / -1;
+    }
+
+    .rq-log-head {
+        flex-wrap: wrap;
+    }
+
+    .rq-log-name,
+    .rq-log-facts {
+        flex: 1 1 100%;
+        order: 1;
+    }
+
+    .rq-log-head .btn {
+        margin-left: auto;
     }
 
     .rq-log-inputs {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .rq-log-comment {
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+
+    .rq-accept-head {
+        display: none;
+    }
+
+    .rq-accept-row {
+        gap: var(--space-2) var(--space-3);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+        .rq-accept-row .tbx-field-label {
+            clip-path: none;
+            height: auto;
+            position: static;
+            width: auto;
+        }
+
+    .rq-accept-parent {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        min-height: 28px;
+        padding: 0 var(--space-6) 0 0;
+    }
+
+    .rq-accept-remove {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+        min-height: 28px;
+    }
+
+    .rq-accept-title,
+    .rq-accept-wait,
+    .rq-accept-notes {
         grid-column: 1 / -1;
     }
 
@@ -641,5 +889,12 @@
     .rq-sibling-title {
         grid-column: 1 / -1;
         white-space: normal;
+    }
+}
+
+@media (max-width: 559.98px) {
+    /* The day and OT share a line; a status or a sentence needs the whole one. */
+    .rq-log-common > .tbx-field:not(.rq-log-date, .rq-log-overtime) {
+        grid-column: 1 / -1;
     }
 }

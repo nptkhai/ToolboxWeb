@@ -288,3 +288,10 @@ test('time in progress counts working hours only, without what is logged', () =>
   assert.deepEqual(worked([move('2026-12-22T14:00:00', 'In Progress')], '2026-12-21', 1440), [0, 0]);
   assert.deepEqual(worked([], '2026-12-22', 660), [0, 0]);
 });
+
+test('hiding what is finished keeps rows that still need something', () => {
+  const settled = [{ tab: 'done' }, { tab: null, rejected: true }];
+  const open = ['waiting', 'accepted', 'doing', 'pending', 'reopened'].map((tab) => ({ tab, rejected: false }));
+  assert.ok(settled.every(rules.isSettled));
+  assert.ok(!open.some(rules.isSettled));
+});

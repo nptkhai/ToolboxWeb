@@ -59,8 +59,9 @@ Lưu ý:
 | Màn hình | Đường dẫn | Nhóm menu | Ai thấy | Phím đi tới |
 |---|---|---|---|---|
 | Thống kê | `/statistics.html` (link cũ `/jira-dashboard.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G J |
-| Quản lý công việc (3 tab) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G W |
+| Quản lý công việc (2 tab) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G W |
 | Yêu cầu (subtask Jira) | `/requests.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G Y |
+| Lập lịch (subtask theo tuần) | `/schedule.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G K |
 | Danh mục | `/catalogs.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G M |
 | Quy trình | `/workflow.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G R |
 | Tổng quan | `/dashboard.html` | CÁ NHÂN | Mọi tài khoản | G D |
@@ -497,6 +498,8 @@ Lưu ý:
 
 ## 12. Công việc Jira – Sắp xếp tự động (JAUTO)
 
+> **Đã gỡ ngày 23/12/2026**, thay bằng màn Lập lịch (mục 12d). Ngày nghỉ (JAUTO-P01), khóa ngày (một phần JAUTO-P02) và xếp theo độ ưu tiên (JAUTO-P03) đã có ở màn mới. Bảng dưới giữ lại để tra cứu.
+
 ### Chức năng đang có
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
@@ -571,7 +574,7 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-02 | Dòng tạm (nền sọc) cho issue cha giao cho tôi mà tôi chưa có subtask: "(chưa có subtask)", hoặc "(bạn chưa có subtask)" khi người khác đã có | | |
 | JREQ-03 | "Chưa hoàn tất": subtask đã xong nhưng issue cha chưa tới `Ready To Test`, theo workflow của cha. Cha không có bước này (Epic, Task, Build Release) thì tính là đã hoàn tất | | |
 | JREQ-04 | "Đã mở lại": issue cha bị kéo về trước `Ready To Test` sau khi subtask xong; hết cảnh báo khi tôi có subtask mới cùng cha | | |
-| JREQ-05 | Lọc theo mã, tiêu đề, issue cha; chip Quá hạn, Chưa có hạn, Chưa ước tính, Bị từ chối (tab Tất cả); sắp xếp theo hạn, ưu tiên, cập nhật; việc đã xong trong 30 / 60 / 90 ngày | | |
+| JREQ-05 | Lọc theo mã, tiêu đề, issue cha; chip Quá hạn, Chưa có hạn, Chưa ước tính, Bị từ chối (tab Tất cả); sắp xếp theo hạn, ưu tiên, cập nhật; việc đã xong trong 30 / 60 / 90 ngày (khi bỏ chọn "Ẩn việc đã xong", JREQ-26) | | |
 | JREQ-06 | Chi tiết: đường dẫn dự án › cha › subtask, chép mã, mở trên Jira, cảnh báo, thông tin, 3 tab Nội dung, Subtask cùng cha (của tôi, người khác chỉ đếm), Lịch sử (chuyển trạng thái và log theo thời gian) | | |
 | JREQ-07 | "Hôm nay đã log x / 8h", giờ tải gần nhất, Làm mới. Không tự tải lại theo giờ | | |
 | JREQ-08 | Phím: `/` hoặc Ctrl+P tìm, J/K việc sau/trước, T menu chuyển trạng thái, L log giờ, N tiếp nhận hoặc thêm subtask, X chọn hoặc bỏ chọn; lệnh mở từng tab, tạo subtask, log giờ và làm mới trong Ctrl+K | | |
@@ -579,7 +582,7 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-10 | Chọn nhiều subtask (tối đa 50), kể cả khác trạng thái: mỗi việc đi đường riêng, việc không tới được thì giữ nguyên và ghi lý do. "Chọn các dòng đang hiện", Shift + bấm chọn một dải; ghi rõ số việc đã chọn mà đang không hiện. Một việc lỗi không chặn việc khác và vẫn được chọn để thử lại | | |
 | JREQ-11 | Đẩy issue cha sang `Ready To Test` ngay trong cảnh báo "Chưa hoàn tất": ghi "3/5 subtask đã xong", chỉ là nút chính khi mọi subtask của cha đã xong; cảnh báo riêng khi còn subtask chưa xong, khi đi qua `Review Code`, khi cha không giao cho tôi | | |
 | JREQ-12 | Tạo subtask trên Jira: **Tiếp nhận** (việc chờ tiếp nhận), **Tạo subtask xử lý lại** (việc bị mở lại; tiêu đề có `[Xử lý lại]`, loại `Fixing bug`), **Thêm subtask cùng cha**; từ cảnh báo, tab Subtask cùng cha, menu chuột phải hoặc phím N. Điền sẵn tiêu đề, Sub-task Type, hạn, ưu tiên theo cha, giao cho tôi; ước tính `4h`, `1d 2h`, `1,5h`; chép mô tả của cha. Cảnh báo khi trùng tiêu đề, hạn đã qua hoặc muộn hơn cha, cha đã đóng | | |
-| JREQ-13 | Mỗi dòng tiêu đề tạo một subtask (tối đa 10). Tạo xong tự chuyển sang `In Progress` (hoặc để `To Do`); chuyển lỗi thì giữ subtask và cho thử lại riêng bước này. Tùy chọn chuyển luôn issue cha sang `In Developing`, mặc định tắt | | |
+| JREQ-13 | Mỗi dòng tiêu đề tạo một subtask (tối đa 10). Trạng thái ban đầu mặc định `To Do`; chọn `In Progress` thì tạo xong tự chuyển, chuyển lỗi thì giữ subtask và cho thử lại riêng bước này. Tùy chọn chuyển luôn issue cha sang `In Developing`, mặc định bật khi tiếp nhận và xử lý lại | | |
 | JREQ-14 | Không tạo trùng khi mất mạng hoặc bấm hai lần: kết quả chưa rõ thì phải bấm "Kiểm tra lại trên Jira", Jira chưa có mới được tạo lại | | |
 | JREQ-15 | **Log giờ** cho một hoặc nhiều subtask (tối đa 20) từ chi tiết, thanh chọn nhiều, menu chuột phải hoặc phím L: ngày, thời gian làm (`1h 30m`, `1,5h`), giờ bắt đầu tự nối tiếp (bỏ giờ nghỉ trưa và log đã có, sửa được), nội dung, ước tính còn lại (tự giảm, giữ nguyên, về 0). Bấm một lần để điền phần ước tính còn lại hoặc phần còn thiếu của ngày | | |
 | JREQ-16 | Ô **Làm thêm giờ (OT)** ghi vào "Over Time?" của WorklogPRO, đọc lại sau khi ghi và báo nếu Jira lưu khác. Jira không có WorklogPRO thì ẩn ô này | | |
@@ -591,6 +594,8 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-22 | Thêm hoặc bỏ subtask ngay trong hộp log; chọn từng dòng có chuyển trạng thái hay không | | |
 | JREQ-23 | Sau khi log: ước tính còn lại bằng 0 thì hỏi chuyển `Done`; mọi subtask của cha đã xong thì gợi ý chuyển issue cha | | |
 | JREQ-24 | Xóa log vừa ghi ngay trong hộp kết quả (hỏi lại một lần): chỉ log của mình, trả ước tính còn lại về như cũ, không đổi trạng thái | | |
+| JREQ-25 | **Tiếp nhận nhiều**: đánh dấu các dòng chờ tiếp nhận (tối đa 20) rồi bấm "Tiếp nhận N issue" (hoặc phím N, menu chuột phải). Mỗi issue cha một dòng: tiêu đề của cha, Sub-task Type `Developing`, `To Do`, `2h`, hạn hôm nay, sửa được; ưu tiên theo cha, giao cho tôi. Tạo xong issue cha tự chuyển sang `In Developing`, chỉ ghi chú. Dòng lỗi không chặn dòng khác, làm tiếp được phần còn lại, không tạo trùng (JREQ-14) | | |
+| JREQ-26 | Ô **Ẩn việc đã xong**, mặc định bật, được nhớ: ẩn tab "Đã hoàn tất", việc đã xong và bị từ chối. Bỏ chọn thì hiện lại, kèm ô chọn số ngày. "Chưa hoàn tất" và "Đã mở lại" luôn hiện | | |
 
 ### Đã biết / chưa kiểm tra
 
@@ -598,6 +603,35 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 - Chuyển trạng thái và đẩy issue cha đã ghi thật trên 1 subtask và 1 Story test (22/12/2026). Chuyển nhiều việc một lần mới kiểm bằng dữ liệu giả.
 - Tạo subtask, log có OT và xóa log chưa được xác nhận trên Jira thật; các bước tự thử ở mục 9 của kế hoạch.
 - Subtask đã `Done` không chuyển ngược được trên Jira thật.
+
+---
+
+## 12d. Lập lịch (JSCH)
+
+Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCREEN_PLAN.md`. Mọi thay đổi là bản nháp cho tới khi xác nhận ghi lên Jira.
+
+### Chức năng đang có
+
+| Mã | Chức năng | Đánh giá | Ghi chú của bạn |
+|---|---|---|---|
+| JSCH-01 | Bảng tuần: mỗi ngày làm việc một cột, thanh tải kèm chữ "Còn 3h", "Đủ giờ", "Quá 1h"; hôm nay ghi số giờ làm việc còn lại. Tổng giờ tuần so với quỹ giờ, dải tải 5 tuần tới | | |
+| JSCH-02 | Cột "Chưa phân bổ": Quá hạn, Chưa có hạn, Issue chưa có subtask; tìm theo mã, tiêu đề, issue cha | | |
+| JSCH-03 | Kéo thả giữa các ngày và về cột trái. Ngày đã qua, ngày nghỉ, việc đã xong và việc đang khóa không nhận, có nói lý do | | |
+| JSCH-04 | Kéo issue chưa có subtask vào ngày: thẻ nét đứt "Sẽ tạo subtask" với ước tính mặc định; subtask chỉ được tạo khi ghi lên Jira | | |
+| JSCH-05 | Menu chuột phải (Shift+F10, nút "…"): chuyển trạng thái, log giờ, khóa ngày, sửa ngày và ước tính, chuyển sang ngày khác kèm giờ của ngày đó, đưa về chưa phân bổ | | |
+| JSCH-06 | Bấm thẻ mở chi tiết bên phải: subtask, issue cha, mô tả của cả hai | | |
+| JSCH-07 | **Xếp tự động** theo 4 nhóm ưu tiên (bật tắt, đổi thứ tự), từ ngày, số tuần, giờ mỗi ngày, quỹ tuần; nhập nhanh ước tính còn thiếu và chọn issue muốn tiếp nhận. Cho biết trước sẽ xếp được bao nhiêu việc; việc không có chỗ được liệt kê kèm lý do | | |
+| JSCH-08 | **Dồn lịch**: đẩy lịch về sau, hoặc chỉ dời phần dư; có thể kèm việc quá hạn. Hết chỗ thì sang tuần sau | | |
+| JSCH-09 | Bản nháp: số thay đổi, hoàn tác từng bước, bỏ hết, hỏi lại khi rời trang | | |
+| JSCH-10 | **Ghi lên Jira**: liệt kê subtask sẽ tạo, hạn cũ → mới, ước tính, hạn issue cha (chọn từng issue); báo kết quả từng dòng, không ghi đè hạn vừa bị người khác đổi, dòng lỗi giữ trong nháp | | |
+| JSCH-11 | Cài đặt: ca sáng, ca chiều, ngày làm việc, ngày nghỉ, quỹ giờ tuần, số tuần, ngưỡng issue tạo lâu, ước tính mặc định. Lưu trên trình duyệt | | |
+| JSCH-12 | Phím: J/K thẻ sau/trước, Shift+←/→ dời ngày, `[` `]` đổi tuần, T menu, E sửa ngày, L log giờ, P khóa, Ctrl+Z hoàn tác, `/` tìm; các lệnh trong Ctrl+K | | |
+| JSCH-13 | Điện thoại: xem từng ngày, chuyển ngày bằng menu | | |
+
+### Đã biết / chưa kiểm tra
+
+- Số việc mở, quá hạn, chưa có hạn và chưa ước tính đã đối chiếu với Jira thật (23/12/2026). Mọi lệnh ghi mới kiểm bằng dữ liệu giả; các bước tự thử ở mục 6 của kế hoạch.
+- Chưa thử bản Desktop.
 
 ---
 
@@ -828,7 +862,7 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| ACC-01 | Đăng nhập 3 cách trên một thẻ: tài khoản ToolboxWeb, tài khoản Jira, đăng ký mới; "Ghi nhớ đăng nhập" | | |
+| ACC-01 | Đăng nhập 3 cách trên một thẻ: tài khoản ToolboxWeb, tài khoản Jira, đăng ký mới; "Ghi nhớ đăng nhập". Tài khoản Jira vào thẳng màn **Yêu cầu** (hoặc trang đang mở dở), logo và địa chỉ gốc cũng về đó | | |
 | ACC-02 | Trang trước đăng nhập: logo, đồng hồ, thời tiết, đổi ngôn ngữ và giao diện, hình nền động | | |
 | ACC-03 | Xác thực hai lớp bằng ứng dụng (mã QR, mã khôi phục, tắt/đặt lại) | | |
 | ACC-04 | Hồ sơ: tên đăng nhập, email (chỉ xem), ảnh đại diện kéo thả (tối đa 5 MB), tùy chọn hình nền động | | |
