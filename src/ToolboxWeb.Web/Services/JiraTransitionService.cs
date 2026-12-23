@@ -230,6 +230,8 @@ public sealed partial class JiraTransitionService : IJiraTransitionService
             _localizer["JiraWorkflow.Move.Failed"].Value,
             _localizer["Jira.SessionExpired"].Value,
             _localizer["Jira.NotFound"].Value,
-            _localizer["Jira.InvalidRequest"].Value);
+            _localizer["Jira.InvalidRequest"].Value,
+            withJiraMessages: true,
+            forbidden: _localizer["Jira.Forbidden"].Value);
     }
 }

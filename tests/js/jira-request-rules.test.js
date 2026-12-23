@@ -222,6 +222,19 @@ test('time spent: units are needed, a day is Jira\'s hours per day', () => {
   assert.equal(rules.writtenTime(1800), '30m');
 });
 
+test('a new log starts with the estimate, or what is left of it', () => {
+  const at = (estimate, spent, remaining) => rules.suggestedTime({ estimateSeconds: estimate * 3600, spentSeconds: spent * 3600, remainingSeconds: remaining * 3600 });
+  assert.equal(at(2.5, 0, 2.5), '2h 30m');
+  // Nothing logged: the estimate, whatever was made of the remaining one.
+  assert.equal(at(4, 0, 0), '4h');
+  assert.equal(at(4, 1, 3), '3h');
+  assert.equal(at(4, 4, 0), '');
+  assert.equal(at(0, 0, 0), '');
+  // More than a day cannot be one log.
+  assert.equal(at(24, 0, 24), '24h');
+  assert.equal(at(40, 0, 40), '');
+});
+
 test('a start is read as people type it', () => {
   const cases = { '8:30': 510, '08h30': 510, '8h': 480, '0830': 510, '13:05': 785, '24:00': null, '8:75': null, '8': null, '': null };
   Object.entries(cases).forEach(([value, minute]) => assert.equal(rules.minuteOf(value), minute, value));

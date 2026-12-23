@@ -365,6 +365,15 @@
         return [[Math.floor(minutes / 60), 'h'], [minutes % 60, 'm']].filter(([n]) => n > 0).map(([n, unit]) => n + unit).join(' ');
     }
 
+    /**
+     * The time a new log starts with, as written: the estimate, or what is left of it once something
+     * is logged. '' without an estimate, when it is used up, and when it is more than a day.
+     */
+    function suggestedTime(time) {
+        const seconds = time.spentSeconds ? time.remainingSeconds : time.estimateSeconds;
+        return seconds >= 60 && seconds <= 86400 ? writtenTime(seconds) : '';
+    }
+
     /** Minutes after midnight of "8:30", "08h30", "8h" or "0830"; null when it is not a time of day. */
     function minuteOf(value) {
         const [all, hour, minute] = /^(\d{1,2})(?:[:h.]?(\d{2})|h)$/.exec(lower(value).replace(/\s+/g, '')) || [];
@@ -481,7 +490,7 @@
     const asksForLog = (choice) => choice.category === 'done' && !isRejected({ statusCategory: 'done', status: choice.name });
 
     return {
-        secondsOf, writtenTime, minuteOf, clockOf, endOf, placeLogs, overlapping, shareTime, workedTime, asksForLog,
+        secondsOf, writtenTime, suggestedTime, minuteOf, clockOf, endOf, placeLogs, overlapping, shareTime, workedTime, asksForLog,
         subtaskKind, titleTaken, titleFor, titlesOf, estimateOf, parentStart,
         TABS, LIFECYCLE, milestoneOf, stageOf, reopenOf, finishedAt, build, parentsToCheck, subtasksToCheck, isSettled, inTab, counts, CHIPS, matches, sort, range, moveChoices, parentPush
     };

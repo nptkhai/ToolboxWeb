@@ -205,5 +205,6 @@ public sealed class JiraScheduleService : IJiraScheduleService
         _localizer["Jira.SessionExpired"].Value,
         _localizer["Jira.Save.NotFound"].Value,
         _localizer["Jira.Save.Rejected"].Value,
-        withJiraMessages: true);
+        withJiraMessages: true,
+        forbidden: _localizer["Jira.Forbidden"].Value);
 }

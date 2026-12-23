@@ -7,6 +7,8 @@ namespace ToolboxWeb.Web.Infrastructure.Jira;
 // Logging time in the sample Jira (Jira__UseFakeData=true), with WorklogPRO's overtime box. A word
 // in the text plays what a real Jira does on a bad day, to see each outcome on the screen:
 //   [refuse]     Jira answers 400, nothing is logged
+//   [forbid]     Jira answers 403, as for a log of somebody else
+//   [silent]     Jira answers 403 without saying why, as it does for a log without a text
 //   [lost]       logged, but the answer never arrives
 //   [late]       no answer, and the log only shows up ten seconds later
 //   [gone]       answered as if it went well the first time, but nothing was logged
@@ -49,6 +51,8 @@ public sealed partial class FakeJiraClient
     public Task<Dictionary<string, int>> GetLogDaysBackAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default) =>
         Task.FromResult(issueKeys.Where(x => !x.StartsWith("DNTUM-", StringComparison.OrdinalIgnoreCase)).ToDictionary(x => x, _ => 1, StringComparer.OrdinalIgnoreCase));
 
+    public Task<bool> IsLogCommentRequiredAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
     public Task<Dictionary<int, string>> GetLogAttributeValuesAsync(string worklogId, CancellationToken cancellationToken = default)
     {
         lock (_workLock)
@@ -65,6 +69,17 @@ public sealed partial class FakeJiraClient
         if (Plays("[refuse]"))
         {
             throw new JiraApiException(HttpStatusCode.BadRequest, "{\"errorMessages\":[\"The sample Jira refuses this log.\"],\"errors\":{}}");
+        }
+
+        // As the real add-on does: a refusal without a word.
+        if (string.IsNullOrWhiteSpace(log.Comment) || Plays("[silent]"))
+        {
+            throw new JiraApiException(HttpStatusCode.Forbidden, string.Empty);
+        }
+
+        if (Plays("[forbid]"))
+        {
+            throw new JiraApiException(HttpStatusCode.Forbidden, "{\"message\":\"The sample Jira does not let you log for others.\"}");
         }
 
         if (Plays("[late]"))

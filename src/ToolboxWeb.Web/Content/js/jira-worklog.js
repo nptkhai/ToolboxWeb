@@ -12,6 +12,8 @@
 // });
 // dialog.open({ issues, today, choice })   // choice: the status picked before the dialog opened
 //
+// Each row opens with its estimate as the time (rules.suggestedTime); the person changes it as needed.
+//
 // Per subtask: the log first, and its status only when the log is in Jira, since a finished
 // subtask often cannot be opened again. One that fails does not stop the others. A log without an
 // answer is "unknown": the only way on is to look in Jira first (checkOnly), so a lost connection
@@ -56,8 +58,8 @@
 
         // { id, issues, today, choice, form, day, target, resolution, checks, phase: 'loading'|'error'|'edit'|'running'|'done', error, rows, moves, parents }
         //   id: the issues it was opened with; moves: status changes by issue key; parents: from parentsReady
-        // rows: [{ issue, time, spent, start, own, comment, keep, tried, log, move, sent, route, message, warning, moveError, id, before, after, ask }]
-        //   spent, start, comment: as typed; own: the start was typed, not placed; keep: its status stays
+        // rows: [{ issue, time, spent, auto, start, own, comment, keep, tried, log, move, sent, route, message, warning, moveError, id, before, after, ask }]
+        //   spent, start, comment: as typed; auto: spent is still the suggested time; own: the start was typed, not placed; keep: its status stays
         //   id, before, after: the log as written, and the remaining estimate around it; ask: asked whether to delete it
         //   log: none | wait | running | created | failed | missing | unknown | deleting | deleted;  move: none | wait | running | ok | failed
         let now = null;
@@ -134,9 +136,9 @@
             }
         }
 
+        const timeOf = (issue, form) => form.issues.find((x) => x.key.toUpperCase() === issue.key.toUpperCase()) || form.issues[0];
         const newRow = (issue, form) => ({
-            issue, time: form.issues.find((x) => x.key.toUpperCase() === issue.key.toUpperCase()) || form.issues[0],
-            spent: '', start: '', own: false, comment: '', keep: false, tried: false, log: 'none', move: 'none', sent: null, route: null,
+            issue, time: timeOf(issue, form), spent: rules.suggestedTime(timeOf(issue, form)), auto: true, start: '', own: false, comment: '', keep: false, tried: false, log: 'none', move: 'none', sent: null, route: null,
             message: '', warning: '', moveError: '', id: '', before: 0, after: 0, ask: false
         });
 
@@ -154,7 +156,13 @@
 
         function fill() {
             const draft = drafts.get(now.id);
-            now.rows = now.issues.map((issue) => Object.assign(newRow(issue, now.form), draft?.rows[issue.key]));
+            now.rows = now.issues.map((issue) => {
+                const row = newRow(issue, now.form);
+                const { spent } = row;
+                Object.assign(row, draft?.rows[issue.key]);
+                // The estimate may have changed since the draft was left.
+                return row.auto ? Object.assign(row, { spent }) : row;
+            });
             setDate(draft?.date || now.today);
             inputs.remaining.value = draft?.remaining || 'auto';
             inputs.overtime.checked = Boolean(draft?.overtime);
@@ -167,7 +175,7 @@
         const typed = () => ({
             date: pickedDate(), remaining: inputs.remaining.value, overtime: inputs.overtime.checked, target: now.target,
             added: now.rows.map((x) => x.issue.key).filter((key) => !now.id.split(' ').includes(key)),
-            rows: Object.fromEntries(now.rows.map((x) => [x.issue.key, { spent: x.spent, start: x.own ? x.start : '', own: x.own, comment: x.comment, keep: x.keep }]))
+            rows: Object.fromEntries(now.rows.map((x) => [x.issue.key, { spent: x.spent, auto: x.auto, start: x.own ? x.start : '', own: x.own, comment: x.comment, keep: x.keep }]))
         });
 
         /** What is logged on the picked day already: the progress line, and where new logs can start. */
@@ -301,9 +309,10 @@
                 + `<div class="tbx-field"><label class="tbx-field-label" for="${esc(id)}-start">${esc(text['Log.Start'])}</label>`
                 + `<input class="form-control" id="${esc(id)}-start" data-rq-log-input="start" autocomplete="off" maxlength="5" inputmode="numeric" placeholder="08:00" value="${esc(row.start)}" aria-describedby="${esc(id)}-start-error">`
                 + `<span class="tbx-field-error" id="${esc(id)}-start-error" data-rq-log-error="start"></span></div>`
-                + `<div class="tbx-field rq-log-comment"><div class="rq-new-label-row"><label class="tbx-field-label" for="${esc(id)}-comment">${esc(text['Log.Comment'])}</label>`
+                + `<div class="tbx-field rq-log-comment"><div class="rq-new-label-row"><label class="tbx-field-label" for="${esc(id)}-comment">${esc(text['Log.Comment'])}${now.form.commentRequired ? '<span class="tbx-required" aria-hidden="true">*</span>' : ''}</label>`
                 + `<button type="button" class="btn btn-link btn-sm" data-rq-log-title>${icon('copy')}${esc(text['Log.UseTitle'])}</button></div>`
-                + `<textarea class="form-control" id="${esc(id)}-comment" data-rq-log-input="comment" rows="2" maxlength="${config.maxLogComment}">${esc(row.comment)}</textarea></div>`
+                + `<textarea class="form-control" id="${esc(id)}-comment" data-rq-log-input="comment" rows="2" maxlength="${config.maxLogComment}"${now.form.commentRequired ? ' aria-required="true"' : ''} aria-describedby="${esc(id)}-comment-error">${esc(row.comment)}</textarea>`
+                + `<span class="tbx-field-error" id="${esc(id)}-comment-error" data-rq-log-error="comment"></span></div>`
                 + `<div class="rq-log-chips"><button type="button" class="tbx-chip" data-rq-log-fill="worked" title="${esc(text['Log.WorkedHint'])}" hidden></button>`
                 + '<button type="button" class="tbx-chip" data-rq-log-fill="left" hidden></button><button type="button" class="tbx-chip" data-rq-log-fill="day" hidden></button></div>'
                 + '</div></li>';
@@ -366,12 +375,17 @@
                 + (old.length < items.length ? ' ' + fmt(text['Log.TooOldRows'], old.map(({ row }) => row.issue.key).join(', ')) : '');
         }
 
-        /** Empty rows that can take what is missing in the day, and how much each would get. */
-        function shares(items, missing) {
-            const empty = items.filter(({ row }) => !row.spent.trim());
-            if (empty.length < 2 || missing < 900 || now.day?.status !== 'ready' || inputs.overtime.checked) return [];
-            const parts = rules.shareTime(missing, empty.map(({ row }) => row.time.remainingSeconds || row.time.estimateSeconds));
-            return empty.map(({ row }, i) => ({ row, seconds: parts[i] })).filter((x) => x.seconds);
+        /**
+         * What is missing in the day, shared among the rows nobody typed a time in (empty, or still the
+         * suggested one): { missing, parts }. No parts when they have exactly that already.
+         */
+        function shares(items) {
+            const free = items.filter(({ row }) => row.auto || !row.spent.trim());
+            const used = now.day?.logs.concat(items.filter((x) => !free.includes(x))).reduce((sum, x) => sum + x.seconds, 0);
+            const missing = now.day?.workingDay ? now.form.hoursPerDay * 3600 - used : 0;
+            if (free.length < 2 || missing < 900 || now.day.status !== 'ready' || inputs.overtime.checked) return { missing, parts: [] };
+            const parts = rules.shareTime(missing, free.map(({ row }) => row.time.remainingSeconds || row.time.estimateSeconds));
+            return { missing, parts: free.every((x, i) => x.seconds === parts[i]) ? [] : free.map(({ row }, i) => ({ row, seconds: parts[i] })) };
         }
 
         /** Everything that follows from what is typed, without drawing the inputs again. */
@@ -409,14 +423,13 @@
                     : choices() === null ? text['Move.LoadingSteps'] : text['Log.NoPath'];
             });
 
-            const missing = target - before - added;
-            const split = shares(items, missing);
+            const { missing, parts: split } = shares(items);
             const label = J.displayDate(day?.date || now.today);
             const line = day?.status === 'loading' ? text['Log.DayReading']
                 : day?.status === 'error' ? text['Log.DayFailed']
                     : target ? fmt(text['Log.Day'], label, hours(before), hours(target), hours(before + added)) : fmt(text['Log.DayOff'], label, hours(before), hours(before + added));
             els.day.innerHTML = `<span>${esc(line)}</span>` + (target && day?.status === 'ready' ? `<progress max="${target}" value="${Math.min(target, before + added)}" aria-hidden="true"></progress>` : '')
-                + (split.length ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-log-share>${esc(fmt(text['Log.Share'], hours(missing), number(split.length)))}</button>` : '');
+                + (split.length ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-rq-log-share>${esc(fmt(text['Log.Share'], hours(missing), number(split.filter((x) => x.seconds).length)))}</button>` : '');
 
             const old = limitError(items);
             // Shown as soon as the day is picked; another error of the date stays until it is changed.
@@ -463,6 +476,8 @@
             items.forEach(({ row, seconds: own, start }) => {
                 setRowError(row, 'spent', rules.secondsOf(row.spent, now.form.hoursPerDay) === null ? text['Log.SpentWrong'] : '');
                 setRowError(row, 'start', own && start === null ? text[row.own ? 'Log.StartWrong' : 'Log.DayFull'] : '');
+                // WorklogPRO refuses a log without a text, and does not say that this is why.
+                setRowError(row, 'comment', own && now.form.commentRequired && !row.comment.trim() ? text['Log.CommentNeeded'] : '');
             });
             // Only a change of status has its own button; a row whose log is there already may still have to move.
             if (!items.some((x) => x.seconds) && !now.rows.some((row) => logged(row) && !settled(row)) && items.length && !modal.querySelector('[aria-invalid="true"]')) setRowError(items[0].row, 'spent', text['Log.SpentNeeded']);
@@ -663,8 +678,12 @@
 
         function focus() {
             if (!now || !modal.classList.contains('show')) return;
-            if (now.phase === 'edit') els.rows.querySelector('[data-rq-log-input="spent"]')?.focus();
-            else (els.ok.disabled ? els.cancel : els.ok).focus();
+            if (now.phase === 'edit') {
+                const first = els.rows.querySelector('[data-rq-log-input="spent"]');
+                first?.focus();
+                // Typing replaces the suggested time.
+                first?.select();
+            } else (els.ok.disabled ? els.cancel : els.ok).focus();
         }
 
         // -------------------------------------------------------------- events
@@ -720,10 +739,9 @@
 
         els.day.addEventListener('click', (event) => {
             if (!event.target.closest('[data-rq-log-share]') || now?.phase !== 'edit') return;
-            const items = plan();
-            const logs = now.day.logs.concat(items).reduce((sum, x) => sum + x.seconds, 0);
-            const split = shares(items, now.form.hoursPerDay * 3600 - logs);
+            const split = shares(plan()).parts;
             split.forEach(({ row, seconds: own }) => {
+                row.auto = false;
                 inputOf(row, 'spent').value = row.spent = rules.writtenTime(own);
                 setRowError(row, 'spent', '');
             });
@@ -738,9 +756,10 @@
             const row = name && rowAt(event.target);
             if (!row) return;
             row[name] = event.target.value;
+            if (name === 'spent') row.auto = false;
             // Emptied: the start is placed again.
             if (name === 'start') row.own = Boolean(row.start.trim());
-            if (name !== 'comment') setRowError(row, name, '');
+            setRowError(row, name, '');
             // While the start is being typed it must not be filled in again.
             if (name !== 'start' || row.own) update();
         });
@@ -768,12 +787,14 @@
             if (row && chip) {
                 const input = inputOf(row, 'spent');
                 input.value = row.spent = chip.dataset.value;
+                row.auto = false;
                 setRowError(row, 'spent', '');
                 update();
                 input.focus();
             } else if (row && title) {
                 const input = inputOf(row, 'comment');
                 input.value = row.comment = [row.comment.trim(), row.issue.summary].filter(Boolean).join('\n');
+                setRowError(row, 'comment', '');
                 input.focus();
             }
         });

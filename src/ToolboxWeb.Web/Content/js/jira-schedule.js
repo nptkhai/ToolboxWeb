@@ -150,20 +150,20 @@
     let cached = null;
     const tasks = () => cached || (cached = allTasks(state.draft));
     const taskById = (id) => tasks().find((x) => x.id === id) || null;
-    /** Open work of a past day waits in the "late" list, not on that day. */
+    /** Open work of a past day. It shows on that day while its week is on show, else in the "late" list. */
     const isLate = (task) => task.open && Boolean(task.date) && task.date < state.today;
-    const onBoard = (task) => Boolean(task.date) && !isLate(task);
+    const onBoard = (task) => Boolean(task.date) && (!isLate(task) || rules.monday(task.date) === state.week);
     const loadOf = (list) => rules.round(list.reduce((sum, task) => sum + task.load, 0));
     const onDay = (iso) => tasks().filter((task) => task.date === iso && onBoard(task)).sort(rules.inDay);
     const limitOf = (iso) => (rules.isWorkday(iso, state.prefs.settings) ? rules.hoursPerDay(state.prefs.settings) : 0);
-    const weekLoad = (monday) => loadOf(tasks().filter((task) => onBoard(task) && rules.monday(task.date) === monday));
+    const weekLoad = (monday) => loadOf(tasks().filter((task) => task.date && rules.monday(task.date) === monday));
 
     function shownDays() {
         const held = new Set(tasks().filter(onBoard).map((task) => task.date));
         return rules.columns(state.week, state.prefs.settings, held);
     }
 
-    const poolOf = (task) => (!task.open ? null : isLate(task) ? 'late' : task.date ? null : task.virtual ? 'waiting' : 'nodate');
+    const poolOf = (task) => (!task.open || onBoard(task) ? null : task.date ? 'late' : task.virtual ? 'waiting' : 'nodate');
 
     function matches(task) {
         const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -182,8 +182,9 @@
     function refusal(task, date) {
         if (!task.open) return text['Why.done'];
         if (task.locked) return text['Why.locked'];
-        if (date && date < state.today) return text['Why.past'];
-        if (date && state.prefs.settings.off.includes(date)) return text['Why.off'];
+        // Back to the day Jira has is no new plan, even when that day is over.
+        if (date && date < state.today && date !== task.jiraDate) return text['Why.past'];
+        if (date && date !== task.jiraDate && state.prefs.settings.off.includes(date)) return text['Why.off'];
         return '';
     }
 
@@ -245,7 +246,7 @@
         return true;
     }
 
-    /** Off the calendar: late work goes back to the late date Jira has, other work loses its date. */
+    /** Off the calendar: work that came from the "late" list goes back there, other work loses its date. */
     function unplan(id) {
         const task = taskById(id);
         if (!task || !onBoard(task)) return;
@@ -254,7 +255,7 @@
             notify(why, 'warning');
             return;
         }
-        change(new Map([[id, { date: task.jiraDate && task.jiraDate < state.today ? task.jiraDate : null }]]));
+        change(new Map([[id, { date: task.jiraDate && task.jiraDate < state.today && rules.monday(task.jiraDate) !== state.week ? task.jiraDate : null }]]));
         say(fmt(text['Said.unplanned'], task.key));
     }
 
@@ -349,9 +350,9 @@
 
     const tone = (load, limit) => ({ over: 'is-over', full: 'is-full', free: '', off: '' })[rules.dayState(load, limit).state];
 
-    function meter(load, limit, past) {
+    function meter(load, limit) {
         const width = limit > 0 ? Math.min(100, (load / limit) * 100) : load > 0 ? 100 : 0;
-        return `<span class="sch-meter ${past ? 'is-past' : tone(load, limit)}" aria-hidden="true"><span style="width:${width.toFixed(1)}%"></span></span>`;
+        return `<span class="sch-meter ${tone(load, limit)}" aria-hidden="true"><span style="width:${width.toFixed(1)}%"></span></span>`;
     }
 
     function weekLabel(monday) {
@@ -437,7 +438,7 @@
     }
 
     function cardHtml(task) {
-        const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : ''].filter(Boolean).join(' ');
+        const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', isLate(task) ? 'is-late' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : ''].filter(Boolean).join(' ');
         const time = !task.open ? hours(task.logged)
             : task.estimated ? hours(task.need) : null;
         const timeHint = !task.open ? text['Card.logged'] : fmt(text['Card.need'], hours(task.need), hours(task.estimate || 0));
@@ -496,8 +497,20 @@
         return how === 'over' ? fmt(text['Day.over'], hours(diff)) : how === 'full' ? text['Day.full'] : fmt(text['Day.free'], hours(-diff));
     }
 
-    const lateOn = (iso) => (iso < state.today ? tasks().filter((task) => isLate(task) && task.date === iso).length : 0);
     const hasTodayNote = (iso) => iso === state.today && limitOf(iso) > 0 && rules.hoursAfter(minuteNow(), state.prefs.settings) < limitOf(iso);
+
+    /** A past day: what was finished, then what is late. */
+    function pastMeter(list, limit) {
+        const [done, late] = [loadOf(list.filter((task) => !task.open)), loadOf(list.filter(isLate))];
+        const scale = Math.max(limit, done + late) || 1;
+        return `<span class="sch-meter is-past" aria-hidden="true"><span style="width:${((done / scale) * 100).toFixed(1)}%"></span><span class="is-late" style="width:${((late / scale) * 100).toFixed(1)}%"></span></span>`;
+    }
+
+    function pastText(list) {
+        const late = list.filter(isLate);
+        // Late work without an estimate has no hours to show.
+        return { done: fmt(text['Day.done'], hours(loadOf(list.filter((task) => !task.open)))), late: !late.length ? '' : fmt(text['Day.late'], loadOf(late) > 0 ? hours(loadOf(late)) : fmt(text['Day.lateCount'], number(late.length))), count: fmt(text['Day.lateCount'], number(late.length)) };
+    }
 
     /** noted: another day has a line under its hours, so every head keeps the room for one and the cards start level. */
     function columnHtml(iso, noted) {
@@ -509,17 +522,17 @@
         const off = state.prefs.settings.off.includes(iso);
         const left = today ? rules.hoursAfter(minuteNow(), state.prefs.settings) : null;
         const need = today ? loadOf(list.filter((task) => task.open)) : 0;
-        const late = lateOn(iso);
+        const was = past ? pastText(list) : null;
         const todayNote = hasTodayNote(iso);
         const classes = ['sch-col', today ? 'is-today' : '', past ? 'is-past' : '', limit <= 0 ? 'is-off' : '', past ? '' : tone(load, limit), iso === state.day ? 'is-shown' : ''].filter(Boolean).join(' ');
-        return `<section class="${classes}" data-sch-day="${iso}" aria-label="${esc(`${fullDay(iso)}. ${fmt(text['Day.load'], hours(load), hours(limit))}. ${past ? '' : dayText(iso, load)}`)}">`
+        return `<section class="${classes}" data-sch-day="${iso}" aria-label="${esc(`${fullDay(iso)}. ${past ? `${was.done}. ${was.late}` : `${fmt(text['Day.load'], hours(load), hours(limit))}. ${dayText(iso, load)}`}`)}">`
             + `<header class="sch-col-head"><div class="sch-col-name"><strong>${esc(shortDay(iso))}</strong><span>${esc(J.shortDate(dayDate(iso)))}</span>`
             + (today ? `<span class="sch-today">${esc(text.Today)}</span>` : '')
             + (past ? '' : `<button type="button" class="wf-icon-link sch-off" data-sch-off="${iso}" aria-pressed="${off}" aria-label="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}" title="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}">${icon('ban', 14)}</button>`)
-            + `</div>${meter(load, limit, past)}<div class="sch-col-load"><span>${limit > 0 ? esc(fmt(text['Day.load'], hours(load), hours(limit))) : ''}</span>`
-            + (past ? '' : `<span class="sch-col-state">${esc(dayText(iso, load))}</span>`) + '</div>'
-            + (todayNote ? `<p class="sch-col-note${need > left + 0.005 ? ' is-warning' : ''}">${esc(fmt(text['Day.leftToday'], hours(left)))}</p>` : '')
-            + (late ? `<button type="button" class="sch-col-note is-danger" data-sch-late>${esc(fmt(text['Day.lateHere'], number(late)))}</button>` : noted && !todayNote ? '<p class="sch-col-note" aria-hidden="true">&nbsp;</p>' : '')
+            + `</div>${past ? pastMeter(list, limit) : meter(load, limit)}<div class="sch-col-load">`
+            + (past ? `<span>${esc(was.done)}</span>${was.late ? `<span class="sch-col-late" title="${esc(was.count)}">${esc(was.late)}</span>` : ''}`
+                : `<span>${limit > 0 ? esc(fmt(text['Day.load'], hours(load), hours(limit))) : ''}</span><span class="sch-col-state">${esc(dayText(iso, load))}</span>`) + '</div>'
+            + (todayNote ? `<p class="sch-col-note${need > left + 0.005 ? ' is-warning' : ''}">${esc(fmt(text['Day.leftToday'], rules.writtenHours(left) || hours(0)))}</p>` : noted ? '<p class="sch-col-note" aria-hidden="true">&nbsp;</p>' : '')
             + `</header><div class="sch-col-body">${list.map(cardHtml).join('')}<p class="sch-drop">${esc(past ? text['Why.past'] : off ? text['Why.off'] : text['Day.drop'])}</p></div></section>`;
     }
 
@@ -533,10 +546,10 @@
         const days = shownDays();
         if (!days.includes(state.day)) state.day = days.includes(state.today) ? state.today : days[0];
         els.days.innerHTML = days.map((iso) => {
-            const load = loadOf(onDay(iso));
-            return `<button type="button" class="sch-day-pick" data-sch-pick="${iso}" aria-pressed="${iso === state.day}"><span>${esc(shortDay(iso))}</span><strong>${dayDate(iso).getDate()}</strong>${meter(load, limitOf(iso), iso < state.today)}</button>`;
+            const list = onDay(iso);
+            return `<button type="button" class="sch-day-pick" data-sch-pick="${iso}" aria-pressed="${iso === state.day}"><span>${esc(shortDay(iso))}</span><strong>${dayDate(iso).getDate()}</strong>${iso < state.today ? pastMeter(list, limitOf(iso)) : meter(loadOf(list), limitOf(iso))}</button>`;
         }).join('');
-        const noted = days.some((iso) => lateOn(iso) || hasTodayNote(iso));
+        const noted = days.some(hasTodayNote);
         els.board.innerHTML = `<div class="sch-cols" style="--sch-cols:${days.length}">${days.map((iso) => columnHtml(iso, noted)).join('')}</div>`;
         els.board.scrollTop = scrollTop;
         els.board.scrollLeft = scrollLeft;
@@ -598,7 +611,7 @@
     function show(id) {
         const task = taskById(id);
         if (!task) return;
-        if (onBoard(task)) {
+        if (onBoard(task) || (task.date && !isLate(task))) {
             goWeek(task.date, true);
             state.day = task.date;
         } else {
@@ -680,14 +693,14 @@
             extra.push({ label: text[task.estimated && !task.virtual ? 'Menu.date' : 'Menu.dateEstimate'], icon: 'calendar', run: () => edit.open(task) });
             if (onBoard(task)) extra.push({ label: text['Menu.unplan'], icon: 'undo-2', run: () => unplan(task.id) });
         }
-        const days = task.open && !task.locked ? shownDays().filter((iso) => iso !== task.date && iso >= state.today) : [];
+        const days = task.open && !task.locked ? shownDays().filter((iso) => iso !== task.date && (iso >= state.today || iso === task.jiraDate)) : [];
         mover.openMenu({
             key: task.key, x, y, origin, extra, onPick: startChoice,
             choices: task.virtual ? undefined : choicesOf([task.issue]),
             groups: days.length ? [{
                 title: text['Menu.days'],
                 items: days.map((iso) => ({
-                    label: `${shortDay(iso)} (${J.shortDate(dayDate(iso))})`, hint: refusal(task, iso) ? text['Day.off'] : fmt(text['Day.load'], hours(loadOf(onDay(iso))), hours(limitOf(iso))),
+                    label: `${shortDay(iso)} (${J.shortDate(dayDate(iso))})`, hint: refusal(task, iso) ? text['Day.off'] : iso < state.today ? text['Menu.jiraDay'] : fmt(text['Day.load'], hours(loadOf(onDay(iso))), hours(limitOf(iso))),
                     disabled: Boolean(refusal(task, iso)), run: () => moveTo(task.id, iso)
                 }))
             }] : []
@@ -937,7 +950,11 @@
             root.querySelectorAll('[data-sch-day], [data-sch-pool-zone]').forEach((zone) => {
                 const date = zoneDate(zone);
                 const here = date ? date === task.date && onBoard(task) : !onBoard(task);
-                if (!here) zone.classList.add(refusal(task, date) ? 'is-blocked' : 'is-allowed');
+                if (here) return;
+                const refused = refusal(task, date);
+                zone.classList.add(refused ? 'is-blocked' : 'is-allowed');
+                const hint = zone.querySelector('.sch-drop');
+                if (hint) hint.textContent = refused || text['Day.drop'];
             });
         }, 0);
     });
@@ -1005,7 +1022,6 @@
             return;
         }
         if (at('off')) return void toggleOff(at('off').dataset.schOff);
-        if (at('late')) return void show(poolGroups()[0].all[0]?.id);
         if (at('show')) return void show(at('show').dataset.schShow);
         if (at('summary-undo')) return void undo();
         if (at('summary-close')) {

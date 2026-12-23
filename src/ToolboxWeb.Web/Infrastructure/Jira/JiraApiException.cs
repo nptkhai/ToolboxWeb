@@ -38,6 +38,15 @@ public sealed class JiraApiException : InvalidOperationException
                 result.AddRange(list.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
             }
 
+            // Add-ons answer in their own way: { "message": "…" } or { "error": "…" }.
+            foreach (var name in new[] { "message", "error" })
+            {
+                if (root.TryGetProperty(name, out var single) && single.ValueKind == JsonValueKind.String)
+                {
+                    result.Add(single.GetString()!);
+                }
+            }
+
             if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
             {
                 result.AddRange(errors.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.String).Select(x => x.Value.GetString()!));
@@ -45,7 +54,11 @@ public sealed class JiraApiException : InvalidOperationException
         }
         catch (JsonException)
         {
-            // Not JSON (a proxy page, an HTML error): no messages of Jira's own.
+            // A short plain sentence is an add-on's message; a page (a proxy, an HTML error) is not.
+            if (body.Length <= 300 && !body.Contains('<') && !string.IsNullOrWhiteSpace(body))
+            {
+                result.Add(body);
+            }
         }
 
         return result.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().ToList();

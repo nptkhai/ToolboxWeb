@@ -322,5 +322,6 @@ public sealed partial class JiraSubtaskService : IJiraSubtaskService
         _localizer["JiraRequests.Create.Denied"].Value,
         _localizer["Jira.NotFound"].Value,
         _localizer["JiraRequests.Create.Refused"].Value,
-        withJiraMessages: true);
+        withJiraMessages: true,
+        forbidden: _localizer["JiraRequests.Create.Forbidden"].Value);
 }

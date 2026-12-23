@@ -101,7 +101,8 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
             async (key, ct) => times[key] = await session.Client.GetIssueTimeAsync(key, ct));
         var attributesTask = session.Client.GetLogAttributesAsync(keys[0], cancellationToken);
         var limitTask = DaysBackAsync(session, keys, cancellationToken);
-        await Task.WhenAll(readTimes, attributesTask, limitTask);
+        var commentTask = CommentRequiredAsync(session, cancellationToken);
+        await Task.WhenAll(readTimes, attributesTask, limitTask, commentTask);
         var rules = await _catalogs.GetRulesAsync(session.BaseUrl);
         return new JiraLogForm
         {
@@ -109,6 +110,7 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
             Overtime = OvertimeOf(attributesTask.Result)?.Name,
             DaysBack = limitTask.Result,
             HoursPerDay = rules.HoursPerDay,
+            CommentRequired = attributesTask.Result is not null && commentTask.Result,
             WaitingStatuses = rules.WaitingStatuses.ToList()
         };
     }
@@ -124,6 +126,20 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         {
             _logger.LogWarning("Could not read WorklogPRO's limits ({Error}).", ex.GetType().Name);
             return [];
+        }
+    }
+
+    // Without an answer Jira itself decides whether it takes a log without a text.
+    private async Task<bool> CommentRequiredAsync(JiraSession session, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await session.Client.IsLogCommentRequiredAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning("Could not read WorklogPRO's settings ({Error}).", ex.GetType().Name);
+            return false;
         }
     }
 
@@ -203,6 +219,11 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
             return new JiraLogResult { Outcome = JiraLogResult.Failed, Message = _localizer["JiraRequests.Log.NoOvertime"].Value };
         }
 
+        if (attributes is not null && string.IsNullOrWhiteSpace(request.Comment) && await CommentRequiredAsync(session, CancellationToken.None))
+        {
+            return new JiraLogResult { Outcome = JiraLogResult.Failed, Message = _localizer["JiraRequests.Log.CommentNeeded"].Value };
+        }
+
         if ((AppClock.Today - start.Date).Days is var back and > 0
             && (await DaysBackAsync(session, [key], CancellationToken.None)).TryGetValue(key, out var allowed) && back > allowed)
         {
@@ -240,8 +261,13 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         }
         catch (JiraApiException ex) when ((int)ex.StatusCode < 500 && ex.StatusCode != HttpStatusCode.RequestTimeout)
         {
-            // Jira answered and refused.
-            return new JiraLogResult { Outcome = JiraLogResult.Failed, Message = Message(ex) };
+            // Jira answered and refused. Its words go to the log file too: the page can be closed by then.
+            _logger.LogWarning(
+                "Jira refused a work log on {Issue} ({Api}, {Status}, {Minutes} min from {Start}, text {Text}): {Messages}",
+                key, values is null ? "Jira" : "WorklogPRO", (int)ex.StatusCode, request.Seconds / 60, request.Started,
+                string.IsNullOrWhiteSpace(request.Comment) ? "empty" : "given", ex.JiraMessages.Count > 0 ? string.Join(" ", ex.JiraMessages) : "no reason given");
+            var silent = ex.StatusCode == HttpStatusCode.Forbidden && ex.JiraMessages.Count == 0;
+            return new JiraLogResult { Outcome = JiraLogResult.Failed, Message = Message(ex) + (silent ? " " + _localizer["JiraRequests.Log.NoReason"].Value : string.Empty) };
         }
         catch (Exception ex)
         {
@@ -322,6 +348,7 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         }
         catch (JiraApiException ex) when ((int)ex.StatusCode < 500 && ex.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.NotFound))
         {
+            _logger.LogWarning("Jira refused to delete a work log on {Issue} ({Status}): {Messages}", request.Key, (int)ex.StatusCode, string.Join(" ", ex.JiraMessages));
             return new JiraLogResult { Outcome = JiraLogResult.Failed, Id = request.Id!, Message = DeleteMessage(ex), Time = time };
         }
         catch (Exception ex)
@@ -421,7 +448,8 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         _localizer["JiraRequests.Log.DeleteDenied"].Value,
         _localizer["Jira.NotFound"].Value,
         _localizer["JiraRequests.Log.DeleteFailed"].Value,
-        withJiraMessages: true);
+        withJiraMessages: true,
+        forbidden: _localizer["JiraRequests.Log.DeleteForbidden"].Value);
 
     private string Message(Exception ex) => JiraErrorHelper.ToUserMessage(
         ex,
@@ -429,5 +457,6 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         _localizer["JiraRequests.Log.Denied"].Value,
         _localizer["Jira.NotFound"].Value,
         _localizer["JiraRequests.Log.Refused"].Value,
-        withJiraMessages: true);
+        withJiraMessages: true,
+        forbidden: _localizer["JiraRequests.Log.Forbidden"].Value);
 }

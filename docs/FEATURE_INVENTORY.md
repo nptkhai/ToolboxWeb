@@ -585,6 +585,7 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-13 | Mỗi dòng tiêu đề tạo một subtask (tối đa 10). Trạng thái ban đầu mặc định `To Do`; chọn `In Progress` thì tạo xong tự chuyển, chuyển lỗi thì giữ subtask và cho thử lại riêng bước này. Tùy chọn chuyển luôn issue cha sang `In Developing`, mặc định bật khi tiếp nhận và xử lý lại | | |
 | JREQ-14 | Không tạo trùng khi mất mạng hoặc bấm hai lần: kết quả chưa rõ thì phải bấm "Kiểm tra lại trên Jira", Jira chưa có mới được tạo lại | | |
 | JREQ-15 | **Log giờ** cho một hoặc nhiều subtask (tối đa 20) từ chi tiết, thanh chọn nhiều, menu chuột phải hoặc phím L: ngày, thời gian làm (`1h 30m`, `1,5h`), giờ bắt đầu tự nối tiếp (bỏ giờ nghỉ trưa và log đã có, sửa được), nội dung, ước tính còn lại (tự giảm, giữ nguyên, về 0). Bấm một lần để điền phần ước tính còn lại hoặc phần còn thiếu của ngày | | |
+| JREQ-15A | Hộp **Log giờ** (màn Yêu cầu và Lập lịch) **điền sẵn thời gian** theo ước tính, hoặc phần còn lại nếu đã log một phần; sửa được trước khi ghi | | |
 | JREQ-16 | Ô **Làm thêm giờ (OT)** ghi vào "Over Time?" của WorklogPRO, đọc lại sau khi ghi và báo nếu Jira lưu khác. Jira không có WorklogPRO thì ẩn ô này | | |
 | JREQ-17 | Log xong tự chuyển trạng thái (tùy chọn): log trước, chuyển sau; log lỗi thì giữ nguyên trạng thái, việc khác vẫn tiếp tục. "Chỉ chuyển trạng thái, không log" khi không cần log | | |
 | JREQ-18 | Cảnh báo, không chặn: quá giờ trong ngày mà không đánh dấu OT, ngày nghỉ, trùng khung giờ, giờ chưa tới, vượt ước tính. Không ghi trùng khi mất mạng hoặc bấm hai lần, như JREQ-14 | | |
@@ -614,9 +615,9 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| JSCH-01 | Bảng tuần: mỗi ngày làm việc một cột, thanh tải kèm chữ "Còn 3h", "Đủ giờ", "Quá 1h"; hôm nay ghi số giờ làm việc còn lại. Tổng giờ tuần so với quỹ giờ, dải tải 5 tuần tới | | |
-| JSCH-02 | Cột "Chưa phân bổ": Quá hạn, Chưa có hạn, Issue chưa có subtask; tìm theo mã, tiêu đề, issue cha | | |
-| JSCH-03 | Kéo thả giữa các ngày và về cột trái. Ngày đã qua, ngày nghỉ, việc đã xong và việc đang khóa không nhận, có nói lý do | | |
+| JSCH-01 | Bảng tuần: mỗi ngày làm việc một cột, thanh tải kèm chữ "Còn 3h", "Đủ giờ", "Quá 1h"; hôm nay ghi số giờ làm việc còn lại, ngày đã qua ghi "Xong 8h", "Trễ 4h". Việc trễ của tuần đang xem nằm đúng ngày đã xếp. Tổng giờ tuần so với quỹ giờ, dải tải 5 tuần tới | | |
+| JSCH-02 | Cột "Chưa phân bổ": Quá hạn (của tuần khác), Chưa có hạn, Issue chưa có subtask; tìm theo mã, tiêu đề, issue cha | | |
+| JSCH-03 | Kéo thả giữa các ngày và về cột trái. Ngày đã qua (trừ hạn cũ của chính việc đó), ngày nghỉ, việc đã xong và việc đang khóa không nhận, có nói lý do | | |
 | JSCH-04 | Kéo issue chưa có subtask vào ngày: thẻ nét đứt "Sẽ tạo subtask" với ước tính mặc định; subtask chỉ được tạo khi ghi lên Jira | | |
 | JSCH-05 | Menu chuột phải (Shift+F10, nút "…"): chuyển trạng thái, log giờ, khóa ngày, sửa ngày và ước tính, chuyển sang ngày khác kèm giờ của ngày đó, đưa về chưa phân bổ | | |
 | JSCH-06 | Bấm thẻ mở chi tiết bên phải: subtask, issue cha, mô tả của cả hai | | |

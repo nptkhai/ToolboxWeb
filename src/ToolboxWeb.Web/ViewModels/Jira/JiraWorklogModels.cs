@@ -59,6 +59,9 @@ public sealed class JiraLogForm
     public Dictionary<string, int> DaysBack { get; init; } = [];
     public decimal HoursPerDay { get; init; }
 
+    /// <summary>WorklogPRO is set to refuse logs without a text.</summary>
+    public bool CommentRequired { get; init; }
+
     /// <summary>Statuses that wait for somebody else: time spent in them is not work.</summary>
     public List<string> WaitingStatuses { get; init; } = [];
 }

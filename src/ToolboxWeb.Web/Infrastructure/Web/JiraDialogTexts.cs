@@ -28,7 +28,7 @@ public static class JiraDialogTexts
         "Log.FactsNoEstimate", "Log.Path", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment", "Log.UseTitle",
         "Log.Fill.left", "Log.Fill.day", "Log.Fill.worked", "Log.WorkedHint", "Log.Share", "Log.Add", "Log.Remove", "Log.Kept", "Log.TooOld", "Log.TooOldRows",
         "Log.NextFinish", "Log.NextMove", "Log.NextParent", "Log.NextParentMove", "Log.Delete", "Log.DeleteAsk", "Log.DeleteStatus", "Log.DeleteNo",
-        "Log.DeleteNoAnswer", "Log.Row.deleting", "Log.Row.deleted", "Log.DateLater", "Log.SpentWrong", "Log.SpentNeeded", "Log.StartWrong", "Log.DayFull",
+        "Log.DeleteNoAnswer", "Log.Row.deleting", "Log.Row.deleted", "Log.DateLater", "Log.SpentWrong", "Log.SpentNeeded", "Log.CommentNeeded", "Log.StartWrong", "Log.DayFull",
         "Log.WarnOver", "Log.WarnOverHint", "Log.WarnDayOff", "Log.WarnOverlap", "Log.WarnLater", "Log.WarnEstimate", "Log.WarnNoTime", "Log.Submit",
         "Log.SubmitMove", "Log.Working", "Log.Summary", "Log.Again", "Log.NoAnswer", "Log.LeftUnknown", "Log.Row.running", "Log.Row.created", "Log.Row.failed",
         "Log.Row.moving", "Log.Row.moved", "Log.Row.notMoved", "Log.Row.notMovedYet"

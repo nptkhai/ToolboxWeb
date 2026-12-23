@@ -8,8 +8,8 @@ using ToolboxWeb.Web.ViewModels.Jira;
 namespace ToolboxWeb.Web.Infrastructure.Jira;
 
 // Logging time (Services/JiraWorklogService.cs). The company's Jira has the WorklogPRO add-on: only
-// its own API can fill its "Over Time?" box, so logs go through it when it is there
-// (docs/JIRA_API.md, sections 4 and 5).
+// the add-on can fill its "Over Time?" box, so logs go through its form when it is there
+// (JiraClient.WorklogForm.cs; docs/JIRA_API.md, sections 4 and 5).
 public sealed partial class JiraClient
 {
     private const string WorklogPro = "/rest/com.deniz.jira.worklog/1.0";
@@ -90,6 +90,12 @@ public sealed partial class JiraClient
         return limits;
     }
 
+    public async Task<bool> IsLogCommentRequiredAsync(CancellationToken cancellationToken = default)
+    {
+        using var doc = await GetWorklogProAsync("/configuration", cancellationToken);
+        return doc is not null && doc.RootElement.TryGetProperty("worklogDescriptionMandatory", out var value) && value.ValueKind == JsonValueKind.True;
+    }
+
     private static HashSet<long> RoleIds(JsonElement element, string name) =>
         element.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
             ? list.EnumerateArray().Select(x => ReadLong(x, "roleId") ?? 0).Where(x => x > 0).ToHashSet()
@@ -116,36 +122,19 @@ public sealed partial class JiraClient
         var zone = (offset < TimeSpan.Zero ? "-" : "+") + offset.ToString("hhmm", CultureInfo.InvariantCulture);
         var started = log.Started.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
         var adjust = log.Remaining switch { JiraLogRemaining.Zero => "new", JiraLogRemaining.Leave => "leave", _ => "auto" };
-        string path;
-        Dictionary<string, object> body;
         if (log.Attributes is { } attributes)
         {
-            path = WorklogPro + "/worklog";
-            body = new Dictionary<string, object>
-            {
-                ["issueKey"] = log.IssueKey,
-                ["workStart"] = started + zone,
-                ["timeSpent"] = log.Seconds,
-                ["comment"] = log.Comment,
-                ["adjustEstimate"] = adjust,
-                ["workLogAttributes"] = attributes.Select(x => new Dictionary<string, object> { ["attrTypeId"] = x.Key, ["attrValue"] = x.Value }).ToList()
-            };
-            if (adjust == "new")
-            {
-                body["newEstimate"] = "0h";
-            }
-        }
-        else
-        {
-            path = "/rest/api/2/issue/" + Uri.EscapeDataString(log.IssueKey) + "/worklog?adjustEstimate=" + adjust + (adjust == "new" ? "&newEstimate=0h" : string.Empty);
-            body = new Dictionary<string, object>
-            {
-                ["started"] = started + ".000" + zone,
-                ["timeSpentSeconds"] = log.Seconds,
-                ["comment"] = log.Comment
-            };
+            await AddWorklogProAsync(log, attributes, adjust, cancellationToken);
+            return;
         }
 
+        var path = "/rest/api/2/issue/" + Uri.EscapeDataString(log.IssueKey) + "/worklog?adjustEstimate=" + adjust + (adjust == "new" ? "&newEstimate=0h" : string.Empty);
+        var body = new Dictionary<string, object>
+        {
+            ["started"] = started + ".000" + zone,
+            ["timeSpentSeconds"] = log.Seconds,
+            ["comment"] = log.Comment
+        };
         var json = JsonSerializer.Serialize(body);
         await ReadSuccessAsync(await SendAsync(() =>
         {

@@ -116,10 +116,19 @@
         transition: width var(--duration) var(--ease);
     }
 
-    /* What is over cannot be planned again: no alarm for it. */
-    .sch-meter.is-past > span {
-        background: color-mix(in srgb, var(--text) 30%, transparent);
+    /* A past day: only work left undone asks for attention, not how full it was. */
+    .sch-meter.is-past {
+        display: flex;
     }
+
+        .sch-meter.is-past > span {
+            background: color-mix(in srgb, var(--text) 30%, transparent);
+            border-radius: 0;
+        }
+
+        .sch-meter.is-past > .is-late {
+            background: var(--danger);
+        }
 
     .sch-meter.is-full > span {
         background: var(--success);
@@ -437,13 +446,10 @@
         font-weight: var(--weight-medium);
     }
 
-    .sch-col-note.is-danger {
-        color: var(--danger);
-    }
-
-        .sch-col-note.is-danger:hover {
-            text-decoration: underline;
-        }
+.sch-col-late {
+    color: var(--danger);
+    font-weight: var(--weight-semibold);
+}
 
 .sch-col-body {
     display: flex;
@@ -522,6 +528,10 @@
 
     .sch-card.is-changed {
         border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+    }
+
+    .sch-card.is-late:not(.is-changed) {
+        border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
     }
 
     .sch-card.is-virtual {

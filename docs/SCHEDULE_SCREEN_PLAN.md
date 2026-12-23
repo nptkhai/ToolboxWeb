@@ -18,7 +18,7 @@ Nguồn: mô tả của chủ dự án, mockup `LapLich.html`, và số liệu J
 Ngày của một subtask **chính là hạn (Due date) trên Jira**; không có bảng dữ liệu riêng. Hệ quả:
 
 - Dời việc quá hạn sang ngày mới thì Jira không còn báo trễ. Hộp xác nhận ghi rõ điều này.
-- Việc còn mở mà hạn đã qua nằm ở nhóm "Quá hạn" bên trái, không nằm trên ngày cũ.
+- Việc còn mở mà hạn đã qua nằm **đúng ngày đã xếp** trên lưới khi đang xem tuần đó, có nhãn đỏ "Trễ N ngày", vẫn kéo sang ngày khác được. Việc trễ của tuần khác nằm ở nhóm "Quá hạn" bên trái (chủ dự án góp ý ngày 23/12/2026; bản đầu gom hết sang trái nên ngày đã qua trông như trống).
 - Khóa ngày và cài đặt chỉ nằm trong trình duyệt (`toolbox.jiraSchedule.prefs.v1:<hash>`), không theo sang máy khác.
 
 ## 3. Khác với mô tả và mockup
@@ -38,6 +38,7 @@ Ngày của một subtask **chính là hạn (Due date) trên Jira**; không có
 ## 4. Quy tắc (`Content/js/jira-schedule-rules.js`)
 
 - **Tải một ngày:** việc xong tính giờ đã log, việc mở tính ước tính trừ đã log.
+- **Ngày đã qua:** ghi riêng giờ đã xong và giờ còn trễ ("Xong 0h · Trễ 9h"). Giờ của tuần tính cả việc trễ thuộc tuần đó.
 - **Xếp tự động:** đi theo 4 nhóm (subtask chọn riêng, dự án ưu tiên, quá hạn, còn lại), đặt mỗi việc vào ngày sớm nhất còn chỗ trong giới hạn ngày và quỹ tuần. Việc dài hơn một ngày được đặt riêng một ngày.
 - **"Quá hạn":** subtask quá hạn mà chưa làm; hoặc issue cha quá hạn hay tạo quá N ngày mà chưa tới `Ready To Test`.
 - **Dồn lịch, đẩy về sau:** theo thứ tự ngày, chỉ lùi muộn, việc trước đẩy việc sau.
@@ -61,7 +62,7 @@ Thứ tự: tạo subtask (rồi chuyển issue cha sang `In Developing`) → h�
 
 Lệnh ghi hạn (`PUT /rest/api/2/issue/{key}`) đã dùng ở màn Quản lý công việc. Phần **ghi ước tính** là mới và chưa chạy trên Jira thật.
 
-1. Mở `/schedule.html`: số ở nhóm "Quá hạn" và "Chưa có hạn" khớp với Jira.
+1. Mở `/schedule.html`: việc trễ trên lưới cộng với nhóm "Quá hạn", và nhóm "Chưa có hạn", khớp với Jira.
 2. Kéo một subtask sang ngày khác, bấm **Ghi lên Jira**. Trên Jira: hạn đổi đúng; issue cha chỉ đổi hạn khi bạn để ô chọn.
 3. Kéo ngược lại và ghi lần nữa để trả hạn cũ. Hạn issue cha không tự kéo sớm lại, cần thì sửa trên Jira.
 4. Nhập ước tính cho một subtask chưa có rồi ghi. Trên Jira: Original Estimate và Remaining Estimate đều đúng.

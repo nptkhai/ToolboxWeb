@@ -91,6 +91,12 @@ public interface IJiraClient : IDisposable
     /// </summary>
     Task<Dictionary<string, int>> GetLogDaysBackAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Whether WorklogPRO refuses a log without a text. It answers such a log with 403 and no word
+    /// of why, so it has to be known before.
+    /// </summary>
+    Task<bool> IsLogCommentRequiredAsync(CancellationToken cancellationToken = default);
+
     /// <summary>WorklogPRO's fields of one log: field id → value as it stores it.</summary>
     Task<Dictionary<int, string>> GetLogAttributeValuesAsync(string worklogId, CancellationToken cancellationToken = default);
 

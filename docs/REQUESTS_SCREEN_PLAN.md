@@ -240,7 +240,7 @@ Jira chỉ bắt buộc dự án, issue cha, loại issue và tiêu đề (đã 
 
 Lệnh ghi mới, **chưa chạy thử** trên Jira này:
 
-- `POST /rest/com.deniz.jira.worklog/1.0/worklog` (WorklogPRO, kèm ô OT; mục 6.4)
+- `POST /secure/WPCreateWorklogOnIssueWithWorkLogAction.jspa` (biểu mẫu của hộp log WorklogPRO, kèm ô OT; mục 6.4). Đổi ngày 23/12/2026 vì API REST của WorklogPRO trả 403, xem `docs/JIRA_API.md` mục 5
 - `POST /rest/api/2/issue/{key}/worklog?adjustEstimate=auto|leave|new&newEstimate=0h` (dự phòng)
 - `POST /rest/api/2/issue`
 
@@ -318,7 +318,8 @@ Chạy dịch vụ và quy tắc thật của màn hình trong một console t�
 | Mục | Cách làm |
 |---|---|
 | Giới hạn ngày | Chọn ngày quá giới hạn là báo ngay dưới ô Ngày và không cho ghi; máy chủ kiểm lại trước khi gửi. Giới hạn và vai trò được miễn đọc từ WorklogPRO theo từng dự án; không đọc được thì để Jira quyết định |
-| Chia giờ còn thiếu | Nút trên dòng tổng của ngày, khi có từ 2 dòng trống. Theo ước tính còn lại (không có thì theo ước tính, không có nữa thì tính như mức trung bình), từng 15 phút, tổng luôn khớp. Chỉ điền dòng trống |
+| Điền sẵn thời gian (23/12/2026, chủ dự án yêu cầu) | Mở hộp Log giờ là Thời gian làm có sẵn ước tính; đã log một phần thì là phần còn lại; chưa ước tính, đã dùng hết hoặc trên 24h thì để trống (`rules.suggestedTime`). Người dùng sửa trước khi ghi |
+| Chia giờ còn thiếu | Nút trên dòng tổng của ngày, khi có từ 2 dòng trống hoặc còn giữ giờ điền sẵn. Theo ước tính còn lại (không có thì theo ước tính, không có nữa thì tính như mức trung bình), từng 15 phút, tổng luôn khớp. Chỉ điền dòng trống |
 | Gợi ý giờ đã làm | "Đã làm khoảng 3h": giờ làm việc trong ngày đã chọn mà subtask ở trạng thái đang xử lý (không tính trạng thái chờ), trừ giờ đã log. Chỉ điền khi bấm |
 | Nhắc bước tiếp theo | Ước tính còn lại bằng 0 thì hỏi chuyển `Done`; mọi subtask của cha đã xong thì gợi ý chuyển cha. Cả hai đi qua hộp xác nhận thường |
 | Thêm subtask khác | Ô tìm ở cuối danh sách, bỏ dòng bằng nút `x`. Dòng thêm vào giữ nguyên trạng thái cho tới khi được đánh dấu |

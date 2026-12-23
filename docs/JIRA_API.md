@@ -116,13 +116,16 @@ for issue in found["issues"]:
 | WorklogPRO: các kỳ log và kỳ đã khóa | `/rest/com.deniz.jira.worklog/1.0/periods` | |
 | WorklogPRO: quyền log của mình trên một issue, kèm vai trò trong dự án | `/rest/com.deniz.jira.worklog/1.0/issues/worklog/permission?issueKey={key}` | Yêu cầu (log giờ) |
 | WorklogPRO: có xóa được log này không | `/rest/com.deniz.jira.worklog/1.0/worklog/{worklogId}/check/delete` | |
-| WorklogPRO: mô tả mọi lệnh | `/rest/com.deniz.jira.worklog/1.0/application.wadl` | |
+| WorklogPRO: mô tả mọi lệnh, kèm schema của body (`worklog-request`) | `/rest/com.deniz.jira.worklog/1.0/application.wadl` | |
+| WorklogPRO: cấu hình chung, có `worklogDescriptionMandatory` (23/12/2026) | `/rest/com.deniz.jira.worklog/1.0/configuration` | Yêu cầu, Lập lịch (log giờ) |
+| WorklogPRO: tệp mẫu nhập log (23/12/2026) | `/rest/com.deniz.jira.worklog/1.0/importworklogs/sample` | |
 
 - Kết quả tìm kiếm có phân trang: tăng `startAt` cho đến khi đủ `total`.
 - `expand=changelog` khi tìm nhiều issue trả dữ liệu lớn (89 issue: 871 KB, 3,4 giây): chỉ hỏi cho issue thật sự cần.
 - JQL dùng được: `issuetype in subTaskIssueTypes()`, `issuetype in standardIssueTypes()`, `status was "..."`, `worklogAuthor = currentUser()`, `worklogDate >= -30d`, `parent = {key}`, `parent in ({key}, {key})`, `updated >= -30d`, `due < startOfDay()`, `due is EMPTY`, `originalEstimate is EMPTY`.
 - Đường dẫn `/rest/...` không tồn tại trả **200 kèm trang đăng nhập HTML**, không phải 404: kiểm tra `Content-Type` là JSON.
 - Với tài khoản thường, một số bước **không quay lại được**: subtask đã `Done` không còn bước nào, Story ở `Ready To Test` chỉ còn `Start testing` (22/12/2026). Đọc `/transitions` trước, và coi mọi lần chuyển trên issue thật là không hoàn tác được.
+- Log giờ được trên trang Jira không có nghĩa API REST của WorklogPRO cũng nhận: hai đường khác nhau (mục 5). `worklogDescriptionMandatory` đang bật nên nội dung log không được trống.
 - Id trường, loại issue và bước chuyển phải tra bằng API, không đoán và không ghi cứng.
 - `/rest/projectconfig/1/...` là API nội bộ của Jira, chỉ trả 200 với project mà tài khoản **quản trị**; project khác trả 404 là bình thường, không phải lỗi kết nối. Chi tiết và các project dùng được: `D:\Gitlab\Task\tools\jira-workflow\README.md` (máy chủ dự án).
 
@@ -161,7 +164,8 @@ Các mẫu dưới đây theo REST API v2, **chưa chạy thử** trên Jira nà
 | Thao tác | API | Body |
 |---|---|---|
 | Tạo subtask (Yêu cầu) | `POST /rest/api/2/issue` | `{"fields":{"project":{"key":"..."},"parent":{"key":"..."},"issuetype":{"id":"10101"},"summary":"...","customfield_10214":{"id":"..."},"priority":{"id":"..."},"timetracking":{"originalEstimate":"4h"},"duedate":"yyyy-MM-dd","description":"...","assignee":{"name":"..."}}}` |
-| Log giờ kèm OT (WorklogPRO) | `POST /rest/com.deniz.jira.worklog/1.0/worklog` | `{"issueKey":"...","workStart":"yyyy-MM-ddTHH:mm:ss+0700","timeSpent":3600,"comment":"...","adjustEstimate":"auto","workLogAttributes":[{"attrTypeId":1,"attrValue":"no"}]}`. Tên trường lấy từ `application.wadl`; dạng `workStart` và giá trị khi có OT (có thể là `yes`) **chưa xác nhận**. Có người báo lệnh này trả 200 mà không tạo log: luôn đọc lại sau khi ghi |
+| Log giờ kèm OT (WorklogPRO) | `GET /secure/WPCreateWorklogOnIssueWithWorkLogAction!default.jspa?inline=true&decorator=dialog&issueKey=...` rồi `POST /secure/WPCreateWorklogOnIssueWithWorkLogAction.jspa?atl_token=...` | Biểu mẫu (`application/x-www-form-urlencoded`) mà hộp log trên Jira gửi; `atl_token` lấy từ `action` của biểu mẫu vừa đọc. Trường: `inline=true`, `decorator=dialog`, `jql`, `navFilter`, `issueKey`, `filterByProjectKey`, `worklogAuthorUsername`, `period=none`, `timeLogged=1h 30m`, `startDateJS=23/Dec/26 10:30 AM`, `startDate=2026-12-23 10:30`, `endDateJS`, `endDate`, `adjustEstimate` (`auto`, `leave`, `new` kèm `newEstimate`), `remainingEstimateOptionsExpanded=false`, `comment`, `commentLevel`; OT là `wa_1=on`, không OT thì không gửi. Ghi được thì có tiêu đề `X-Worklogpro_workloglist: <id>` và `X-Atlassian-Dialog-Control: DONE`; mã 200 mà thiếu hai tiêu đề này là **chưa** ghi. Chủ dự án log tay thành công như vậy ngày 23/12/2026 (không OT); **Toolkit gửi qua đường này và trường OT chưa được xác nhận trên Jira thật**. Luôn đọc lại sau khi ghi |
+| Log giờ qua REST của WorklogPRO: **không dùng** | `POST /rest/com.deniz.jira.worklog/1.0/worklog` | Ngày 23/12/2026 trả 403, thân trống, dù có `authorUsername`, `authorUserKey`, nội dung và đúng dữ liệu mà biểu mẫu trên nhận. Chưa rõ vì sao |
 | Log giờ, dự phòng khi Jira không có WorklogPRO (Yêu cầu) | `POST /rest/api/2/issue/{key}/worklog?adjustEstimate=auto` (hoặc `leave`, `new&newEstimate=0h`) | `{"started":"yyyy-MM-ddTHH:mm:ss.000+0700","timeSpentSeconds":3600,"comment":"..."}` |
 | Xóa log (Yêu cầu, log vừa ghi) | `DELETE /rest/api/2/issue/{key}/worklog/{id}?adjustEstimate=auto` (hoặc `leave`, `new&newEstimate=90m`) | Không có body. Không khôi phục được |
 | Thêm comment | `POST /rest/api/2/issue/{key}/comment` | `{"body":"..."}` |

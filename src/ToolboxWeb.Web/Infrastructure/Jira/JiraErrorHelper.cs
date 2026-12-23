@@ -8,7 +8,8 @@ public static class JiraErrorHelper
         string? sessionExpired = null,
         string? notFound = null,
         string? invalidRequest = null,
-        bool withJiraMessages = false)
+        bool withJiraMessages = false,
+        string? forbidden = null)
     {
         // Jira's answer is known exactly: decide by its status code, not by digits in the text.
         if (exception is JiraApiException api)
@@ -16,12 +17,19 @@ public static class JiraErrorHelper
             var code = (int)api.StatusCode;
             var text = code switch
             {
+                403 when forbidden is not null => forbidden,
                 401 or 403 => sessionExpired ?? fallback,
                 404 => notFound ?? fallback,
                 400 => invalidRequest ?? fallback,
                 _ => fallback
             };
-            return withJiraMessages && code is 400 or 404 && api.JiraMessages.Count > 0
+            if (withJiraMessages && code is 401 or 403)
+            {
+                // The code tells an ended sign-in (401) from a missing permission (403).
+                text = text.TrimEnd('.') + " (" + code + ").";
+            }
+
+            return withJiraMessages && code is 400 or 401 or 403 or 404 && api.JiraMessages.Count > 0
                 ? text + " " + string.Join(" ", api.JiraMessages.Take(2))
                 : text;
         }
