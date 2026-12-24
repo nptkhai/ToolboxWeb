@@ -7,6 +7,7 @@ using ToolboxWeb.Web;
 using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Cli;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.Services.Ai;
 using ToolboxWeb.Web.ViewModels.Ai;
@@ -46,7 +47,7 @@ public sealed class AiServiceTests : IDisposable
     }
 
     private AiConnectionService Connections(string user = "an") =>
-        new(_db, new User(user), new AiSecretProtector(_protection), _service, new NoOpActivityLogService(), new Keys());
+        new(_db, new User(user), new AiSecretProtector(_protection), _service, new AiCliPrograms(_ => []), new NoOpActivityLogService(), new Keys());
 
     private AiTaskService Tasks(string user = "an") =>
         new(_db, new User(user), Connections(user), _service, _previews, _gate, new Keys(), NullLogger<AiTaskService>.Instance);
@@ -222,6 +223,49 @@ public sealed class AiServiceTests : IDisposable
         var state = await Connections().GetStateAsync();
         Assert.Equal(["Unauthorized", "ok"], state.Connections.Select(x => x.CheckResult));
         Assert.Equal("Ai.Error.Unauthorized", state.Connections[0].CheckMessage);
+    }
+
+    [Fact]
+    public async Task An_agent_CLI_needs_no_key_costs_nothing_per_token_and_says_what_it_adds()
+    {
+        var input = new AiConnectionInput { Name = "Codex", Kind = AiConnectionKinds.CodexCli, BaseUrl = "https://x.example.com", Model = "--oss", Secret = "made-up-key" };
+        Assert.Equal("Ai.Validation.Model", await RefusedAsync(() => Connections().SaveAsync(input)));
+        input.Model = "claude-opus-5-6";
+        var id = await Connections().SaveAsync(input);
+        var row = await _db.AiConnections.AsNoTracking().SingleAsync();
+        Assert.Null(row.ProtectedSecret);
+        Assert.Null(row.BaseUrl);
+
+        await Connections().SaveRulesAsync(new AiRules { Enabled = true });
+        var preview = await Tasks().PrepareAsync(Draft());
+        Assert.Equal("Ai.Adds.codex-cli", preview.Adds);
+        Assert.Null((await Tasks().RunAsync(preview.Id, id)).CostUsd);
+        var usage = Assert.Single((await Connections().GetStateAsync()).Usage);
+        Assert.True(usage.OnPlan);
+        Assert.Null(usage.CostUsd);
+
+        // An API connection offered after it adds nothing of its own.
+        await Connections().SaveAsync(Claude());
+        _service.Fail = AiErrorKind.CliSignedOut;
+        var failed = await Tasks().RunAsync(preview.Id, id);
+        Assert.Equal(("Ai.Error.CliSignedOut", "Claude", null), (failed.Message, failed.Next!.Name, failed.Next.Adds));
+    }
+
+    [Fact]
+    public async Task Source_folder_must_exist_and_the_switch_and_check_are_kept()
+    {
+        var trial = new AiEstimateTrial(DateTime.UtcNow, 1, "m", 20, 2, 1, 0, true);
+        await Connections().SaveRulesAsync(new AiRules { Enabled = true, EstimateTrial = trial });
+        Task Change(bool on, string? folder) => Connections().ChangeRulesAsync(new AiRules { SourceEnabled = on, SourceFolder = folder });
+        Assert.Equal("Ai.Validation.SourceNone", await RefusedAsync(() => Change(true, " ")));
+        foreach (var folder in new[] { "src", @"C:\nowhere\at-all", Path.GetPathRoot(Path.GetTempPath())! })
+        {
+            Assert.Equal("Ai.Validation.SourceFolder", await RefusedAsync(() => Change(true, folder)));
+        }
+
+        await Change(true, Path.GetTempPath());
+        var rules = await Connections().GetRulesAsync();
+        Assert.Equal((true, true, Path.GetTempPath(), trial), (rules.Enabled, rules.SourceEnabled, rules.SourceFolder, rules.EstimateTrial));
     }
 
     private sealed class Recorder : IAiConnector, IAiConnectorFactory

@@ -110,6 +110,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         {
             entity.Property(x => x.Feature).HasMaxLength(40).IsRequired();
             entity.Property(x => x.ConnectionName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.ConnectionKind).HasMaxLength(20);
             entity.Property(x => x.Model).HasMaxLength(120).IsRequired();
             entity.Property(x => x.IssueKey).HasMaxLength(60);
             entity.Property(x => x.Outcome).HasMaxLength(40).IsRequired();

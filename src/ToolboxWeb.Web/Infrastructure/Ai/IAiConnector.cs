@@ -56,7 +56,17 @@ public enum AiErrorKind
     BadReply,
     Unreachable,
     Timeout,
-    ServiceError
+    ServiceError,
+
+    /// <summary>The agent CLI is not on this computer (Infrastructure/Ai/Cli).</summary>
+    CliMissing,
+    CliSignedOut,
+
+    /// <summary>It lacks an option Toolkit needs, among them the ones that turn its tools off.</summary>
+    CliTooOld,
+
+    /// <summary>The model reached for a tool of the CLI, so Toolkit stopped it.</summary>
+    CliToolUse
 }
 
 /// <summary>

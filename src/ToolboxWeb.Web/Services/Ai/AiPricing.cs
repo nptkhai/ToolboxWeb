@@ -1,3 +1,5 @@
+using ToolboxWeb.Web.Constants;
+
 namespace ToolboxWeb.Web.Services.Ai;
 
 /// <summary>
@@ -18,9 +20,14 @@ public static class AiPricing
         ("claude-haiku-4-5", 1m, 5m)
     ];
 
-    /// <summary>Null when the model's price is not in the list.</summary>
-    public static decimal? Estimate(string model, long inputTokens, long outputTokens)
+    /// <summary>Null when the model's price is not in the list, or an agent CLI used the person's plan there.</summary>
+    public static decimal? Estimate(string? kind, string model, long inputTokens, long outputTokens)
     {
+        if (AiConnectionKinds.IsCli(kind))
+        {
+            return null;
+        }
+
         foreach (var (name, input, output) in Prices)
         {
             // The service may answer with a dated name: "claude-haiku-4-5-20251001".

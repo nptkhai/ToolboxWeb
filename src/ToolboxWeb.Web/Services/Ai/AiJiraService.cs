@@ -63,7 +63,8 @@ public sealed class AiJiraService(
         await Task.WhenAll(parentTask, detailTask, finishedTask);
         var parent = parentTask.Result ?? throw Fail("Jira.NotFound");
         var finished = finishedTask.Result.Issues.Where(x => IsAllowed(x, rules) && x.Parent != parent.Key);
-        return await tasks.PrepareAsync(EstimateDraft(AiFeatures.Estimate, title, parent, detailTask.Result, finished, parent.Key, until: null), null, cancellationToken);
+        var draft = EstimateDraft(AiFeatures.Estimate, title, parent, detailTask.Result, finished, parent.Key, until: null);
+        return await tasks.PrepareAsync(await WithSourceAsync(draft, rules, $"{title}\n{parent.Summary}", AiRedactor.PlainText(detailTask.Result.DescriptionHtml), cancellationToken), null, cancellationToken);
     }
 
     public async Task<AiPreviewView> PrepareSummaryAsync(JiraSession session, string key, CancellationToken cancellationToken = default)
@@ -189,6 +190,41 @@ public sealed class AiJiraService(
         var userId = currentUser.UserId;
         await db.AiRuns.Where(x => x.Id == runId && x.UserId == userId && x.Feature == AiFeatures.Estimate)
             .ExecuteUpdateAsync(x => x.SetProperty(r => r.UsedHours, hours), cancellationToken);
+    }
+
+    // Not part of the estimate check: today's code already holds the finished work it asks about.
+    private async Task<AiDraft> WithSourceAsync(AiDraft draft, AiRules rules, string title, string description, CancellationToken cancellationToken)
+    {
+        if (!rules.SourceEnabled || rules.SourceFolder is not { } folder)
+        {
+            return draft;
+        }
+
+        var notes = draft.Notes?.ToList() ?? [];
+        if (!Directory.Exists(folder))
+        {
+            return draft with { Notes = [.. notes, localizer["Ai.Note.SourceMissing"].Value] };
+        }
+
+        var found = await Task.Run(() => AiSourceFinder.Find(folder, title, description, cancellationToken), cancellationToken);
+        if (found.Partial)
+        {
+            notes.Add(localizer["Ai.Note.SourcePartial"].Value);
+        }
+
+        if (found.Pieces.Count == 0)
+        {
+            return draft with { Notes = [.. notes, localizer["Ai.Note.SourceNone"].Value] };
+        }
+
+        notes.Add(localizer["Ai.Note.Source", found.Pieces.Count, string.Join(", ", found.Pieces.Select(x => x.Path))].Value);
+        var text = new StringBuilder(draft.Content).Append("\n\n").Append(localizer["Ai.Label.Source"].Value).Append(":\n");
+        foreach (var piece in found.Pieces)
+        {
+            text.Append("\n== ").Append(localizer["Ai.Label.SourcePiece", piece.Path, piece.FirstLine, piece.LastLine, piece.LineCount].Value).Append(" ==\n").Append(piece.Text).Append('\n');
+        }
+
+        return draft with { Content = text.ToString(), Notes = notes, Instructions = draft.Instructions + " " + localizer["Ai.Estimate.SourceInstructions"].Value };
     }
 
     private AiDraft EstimateDraft(string feature, string? title, JiraWorkIssue parent, JiraIssueDetail detail, IEnumerable<JiraWorkIssue> finished, string issueKey, DateTime? until)

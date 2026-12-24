@@ -18,6 +18,10 @@ public sealed class AiRules
     /// <summary>Feature (Constants/AiFeatures.Selectable) → connection id; a feature that is missing takes the first enabled connection.</summary>
     public Dictionary<string, int> FeatureConnections { get; set; } = [];
 
+    /// <summary>Adds pieces of source code from <see cref="SourceFolder"/> to an estimate (Infrastructure/Ai/AiSourceFinder.cs).</summary>
+    public bool SourceEnabled { get; set; }
+    public string? SourceFolder { get; set; }
+
     /// <summary>The last check of the estimates against finished work; written by the server only.</summary>
     public AiEstimateTrial? EstimateTrial { get; set; }
 }
@@ -61,7 +65,8 @@ public sealed record AiCheckView(bool Ok, string Message, IReadOnlyList<AiModelV
 
 /// <summary>Requests of the last 30 days, per connection and model.</summary>
 /// <param name="CostUsd">Estimated from the price list in Services/Ai/AiPricing.cs; null when a price is not known.</param>
-public sealed record AiUsageRow(string Connection, string Model, int Runs, int Failed, long InputTokens, long OutputTokens, long AverageMs, decimal? CostUsd);
+/// <param name="OnPlan">Went through an agent CLI: it counts towards the person's own plan there, not per token.</param>
+public sealed record AiUsageRow(string Connection, string Model, int Runs, int Failed, long InputTokens, long OutputTokens, long AverageMs, decimal? CostUsd, bool OnPlan);
 
 /// <param name="Ready">AI is on and has a connection: the other screens show their AI buttons.</param>
 /// <param name="Bulk">Suggestions for several parents at once are open.</param>
@@ -98,6 +103,7 @@ public sealed class AiRunRequest
 }
 
 /// <summary>Exactly what will be sent and to whom. Sending names the preview, never a text.</summary>
+/// <param name="Adds">What the program in between adds by itself (agent CLIs); null for the others.</param>
 public sealed record AiPreviewView(
     string Id,
     string Instructions,
@@ -106,7 +112,8 @@ public sealed record AiPreviewView(
     int ConnectionId,
     string ConnectionName,
     string Model,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    string? Adds);
 
 /// <param name="RunId">The request's own number (Domain/AiRun).</param>
 /// <param name="Text">The answer of a feature without a form; the others answer in <paramref name="Answer"/>.</param>
@@ -154,4 +161,14 @@ public sealed class AiUsedRequest
 /// <summary>One finished subtask of the estimate check, with the preview of what is asked about it.</summary>
 public sealed record AiTrialItem(string Key, string Summary, decimal EstimateHours, decimal LoggedHours, AiPreviewView Preview);
 
-public sealed record AiNextConnection(int Id, string Name, string Model);
+/// <param name="Adds">As in <see cref="AiPreviewView"/>.</param>
+public sealed record AiNextConnection(int Id, string Name, string Model, string? Adds);
+
+/// <summary>An agent CLI as the page shows it.</summary>
+/// <param name="Command">What the person runs to sign in; null while it is missing or already signed in.</param>
+public sealed record AiCliView(string Kind, string? Path, string? Version, bool SignedIn, string? Command);
+
+public sealed class AiFolderRequest
+{
+    public string? Path { get; set; }
+}

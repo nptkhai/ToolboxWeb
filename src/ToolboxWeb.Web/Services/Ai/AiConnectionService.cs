@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Constants;
@@ -6,6 +7,8 @@ using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Enums;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Cli;
+using ToolboxWeb.Web.Infrastructure.Files;
 using ToolboxWeb.Web.Infrastructure.Time;
 using ToolboxWeb.Web.ViewModels.Ai;
 
@@ -22,6 +25,15 @@ public interface IAiConnectionService
     Task<AiRules> GetRulesAsync(CancellationToken cancellationToken = default);
 
     Task SaveRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
+
+    /// <summary>Saves what the person changed in the form; the switch and the estimate check are not in it.</summary>
+    Task ChangeRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
+
+    /// <summary>The agent CLIs on this computer, and how to sign in to them.</summary>
+    Task<IReadOnlyList<AiCliView>> GetProgramsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Windows' folder dialog; null when cancelled.</summary>
+    Task<string?> PickSourceFolderAsync(string? startFolder);
 
     /// <summary>Turns AI on or off, leaving the other rules as they are.</summary>
     Task SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default);
@@ -48,13 +60,17 @@ public interface IAiConnectionService
     AiTarget TargetOf(AiConnection connection);
 
     string MessageOf(AiErrorKind kind);
+
+    /// <summary>What an agent CLI sends besides Toolkit's text; null for the other kinds.</summary>
+    string? AddsOf(string kind);
 }
 
-public sealed class AiConnectionService(
+public sealed partial class AiConnectionService(
     ApplicationDbContext db,
     ICurrentUserService currentUser,
     IAiSecretProtector secrets,
     IAiConnectorFactory connectors,
+    IAiCliPrograms programs,
     IActivityLogService activityLog,
     IStringLocalizer<SharedResource> localizer) : IAiConnectionService
 {
@@ -131,6 +147,49 @@ public sealed class AiConnectionService(
             ON CONFLICT ("UserId") DO UPDATE SET "Data" = excluded."Data", "UpdatedAt" = excluded."UpdatedAt"
             """, cancellationToken);
     }
+
+    public async Task ChangeRulesAsync(AiRules rules, CancellationToken cancellationToken = default)
+    {
+        rules.SourceFolder = string.IsNullOrWhiteSpace(rules.SourceFolder) ? null : rules.SourceFolder.Trim().Trim('"');
+        if (rules.SourceFolder is { } folder && !IsSourceFolder(folder))
+        {
+            throw Fail("Ai.Validation.SourceFolder");
+        }
+
+        if (rules.SourceEnabled && rules.SourceFolder is null)
+        {
+            throw Fail("Ai.Validation.SourceNone");
+        }
+
+        var saved = await GetRulesAsync(cancellationToken);
+        rules.Enabled = saved.Enabled;
+        rules.EstimateTrial = saved.EstimateTrial;
+        await SaveRulesAsync(rules, cancellationToken);
+    }
+
+    // A whole drive holds far more than source code.
+    private static bool IsSourceFolder(string folder) =>
+        folder.Length <= 400 && Path.IsPathFullyQualified(folder) && Directory.Exists(folder)
+        && Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) != Path.TrimEndingDirectorySeparator(Path.GetPathRoot(Path.GetFullPath(folder)) ?? string.Empty);
+
+    public async Task<IReadOnlyList<AiCliView>> GetProgramsAsync(CancellationToken cancellationToken = default)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(CheckLimit);
+        try
+        {
+            return (await programs.GetStatusAsync(limit.Token)).Select(x => new AiCliView(x.Kind, x.Path, x.Version, x.SignedIn, x.Path is null || x.SignedIn
+                ? null
+                : $"& \"{x.Path}\" {(x.Kind == AiConnectionKinds.CodexCli ? "login" : "auth login")}")).ToList();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Fail("Ai.Cli.Timeout");
+        }
+    }
+
+    public async Task<string?> PickSourceFolderAsync(string? startFolder) =>
+        OperatingSystem.IsWindows() ? await WindowsShell.PickFolderAsync(localizer["Ai.Rules.SourcePick"].Value, startFolder) : null;
 
     public async Task SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
     {
@@ -243,6 +302,8 @@ public sealed class AiConnectionService(
 
     public string MessageOf(AiErrorKind kind) => localizer[$"Ai.Error.{kind}"].Value;
 
+    public string? AddsOf(string kind) => AiConnectionKinds.IsCli(kind) ? localizer[$"Ai.Adds.{kind}"].Value : null;
+
     /// <summary>Requests since midnight in the app's time zone, whatever became of them.</summary>
     internal static Task<int> CountTodayAsync(ApplicationDbContext db, string userId, CancellationToken cancellationToken)
     {
@@ -256,10 +317,11 @@ public sealed class AiConnectionService(
         var from = DateTime.UtcNow.AddDays(-UsageDays);
         var groups = await db.AiRuns.AsNoTracking()
             .Where(x => x.UserId == userId && x.CreatedAt >= from)
-            .GroupBy(x => new { x.ConnectionName, x.Model })
+            .GroupBy(x => new { x.ConnectionName, x.ConnectionKind, x.Model })
             .Select(g => new
             {
                 g.Key.ConnectionName,
+                g.Key.ConnectionKind,
                 g.Key.Model,
                 Runs = g.Count(),
                 Failed = g.Count(x => x.Outcome != AiTaskService.OutcomeOk),
@@ -270,7 +332,7 @@ public sealed class AiConnectionService(
             .ToListAsync(cancellationToken);
         return groups
             .OrderByDescending(x => x.Runs)
-            .Select(x => new AiUsageRow(x.ConnectionName, x.Model, x.Runs, x.Failed, x.Input, x.Output, (long)x.Time, AiPricing.Estimate(x.Model, x.Input, x.Output)))
+            .Select(x => new AiUsageRow(x.ConnectionName, x.Model, x.Runs, x.Failed, x.Input, x.Output, (long)x.Time, AiPricing.Estimate(x.ConnectionKind, x.Model, x.Input, x.Output), AiConnectionKinds.IsCli(x.ConnectionKind)))
             .ToList();
     }
 
@@ -344,6 +406,14 @@ public sealed class AiConnectionService(
             throw Fail("Ai.Validation.Effort");
         }
 
+        if (AiConnectionKinds.IsCli(input.Kind))
+        {
+            // It becomes an argument of the program: it must not read as an option.
+            return model.Length == 0 || ModelName().IsMatch(model)
+                ? (name, new AiTarget(input.Kind!, null, model, effort, null))
+                : throw Fail("Ai.Validation.Model");
+        }
+
         var secret = input.Secret?.Trim();
         if (string.IsNullOrEmpty(secret) && saved?.ProtectedSecret is { } kept && saved.Kind == input.Kind && saved.BaseUrl == baseUrl)
         {
@@ -374,8 +444,13 @@ public sealed class AiConnectionService(
         DailyLimit = Math.Clamp(rules.DailyLimit, 1, AiRules.MaxDailyLimit),
         MaxParallel = Math.Clamp(rules.MaxParallel, 1, AiRules.MaxParallelLimit),
         FeatureConnections = (rules.FeatureConnections ?? []).Where(x => AiFeatures.Selectable.Contains(x.Key) && x.Value > 0).ToDictionary(),
+        SourceEnabled = rules.SourceEnabled && !string.IsNullOrEmpty(rules.SourceFolder),
+        SourceFolder = rules.SourceFolder,
         EstimateTrial = rules.EstimateTrial
     };
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]*\z")]
+    private static partial Regex ModelName();
 
     private AiConnectionView View(AiConnection x) => new(
         x.Id, x.Name, x.Kind, x.BaseUrl, x.Model, x.Effort, x.ProtectedSecret is not null, x.IsEnabled,

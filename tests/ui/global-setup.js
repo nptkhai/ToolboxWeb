@@ -117,6 +117,12 @@ async function prepareDesktop(page, baseURL) {
   if (added) {
     throw new Error(`Desktop preparation failed: ${added}. Start the app with --desktop, Jira__UseFakeData=true and Ai__UseFakeData=true.`);
   }
+  // A new data folder knows no workflow yet, and without one the Workflow page lists nothing.
+  await page.goto(`${baseURL}/workflow.html`, { waitUntil: 'networkidle' });
+  if (await page.locator('[data-wf-sync-now]').count()) {
+    await page.click('[data-wf-sync-now]');
+    await page.waitForSelector('[data-wf-list] [data-wf-key]', { timeout: 60_000 });
+  }
 }
 
 module.exports = async (config) => {

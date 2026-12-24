@@ -73,6 +73,9 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Suggested hours | Gợi ý giờ |
 | Confidence | Độ tin cậy |
 | Preview | Xem trước |
+| Agent CLI | Chương trình AI trên máy |
+| Source code | Mã nguồn, source |
+| On your plan | Theo gói của bạn |
 
 ## Tệp & Thư mục
 

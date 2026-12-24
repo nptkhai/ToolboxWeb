@@ -286,6 +286,49 @@ html:not([data-ai-bulk]) .ai-bulk-only {
     animation: tbx-spin .8s linear infinite;
 }
 
+/* ---------------------------------------------------------------- programs on this computer */
+.ai-programs {
+    display: grid;
+    gap: var(--space-3);
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+}
+
+    .ai-programs:empty {
+        display: none;
+    }
+
+.ai-program {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: start;
+}
+
+.ai-program-head,
+.ai-command {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.ai-command {
+    flex-wrap: nowrap;
+    max-width: 100%;
+}
+
+    .ai-command code {
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        color: var(--text);
+        font-size: var(--text-sm);
+        overflow-wrap: anywhere;
+        padding: var(--space-1) var(--space-2);
+        user-select: all;
+    }
+
 /* ---------------------------------------------------------------- try it */
 .ai-actions {
     align-items: center;
@@ -401,6 +444,30 @@ html:not([data-ai-bulk]) .ai-bulk-only {
     padding-bottom: 0;
 }
 
+.ai-source {
+    align-content: start;
+    display: grid;
+    gap: var(--space-2);
+}
+
+.ai-folder {
+    display: flex;
+    gap: var(--space-2);
+}
+
+    .ai-folder .form-control {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .ai-folder .btn {
+        flex: none;
+    }
+
+        .ai-folder .btn .tbx-icon {
+            margin-right: var(--space-1);
+        }
+
 .ai-number,
 .ai-setting .k-numerictextbox {
     max-width: 160px;
@@ -433,6 +500,10 @@ html:not([data-ai-bulk]) .ai-bulk-only {
     .ai-wide {
         grid-column: 1 / -1;
     }
+}
+
+.ai-adds:not([hidden]) {
+    margin-bottom: var(--space-2);
 }
 
 .ai-wide[hidden] {

@@ -59,7 +59,7 @@
         const left = items.filter((x) => !x.answer).length;
         el('send').hidden = !left;
         el('send').textContent = target ? fmt(text['Check20.Send'], number(left), target.connectionName, target.model) : '';
-        if (target) el('instructions').replaceChildren(ai.instructions(target.instructions));
+        if (target) el('instructions').replaceChildren(...(target.adds ? [ai.make('p', 'ai-muted', target.adds)] : []), ai.instructions(target.instructions));
     }
 
     function busy(on) {

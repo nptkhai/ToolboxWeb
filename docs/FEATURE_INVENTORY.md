@@ -696,6 +696,8 @@ Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/
 | JCAT-11 | Ma trận Từ × Đến (cách xem mặc định khi mở hộp thoại Workflow, quyết định của chủ dự án 11/12/2026): hàng là trạng thái đi, cột là trạng thái đến, ô ghi tên bước; cột đầu đứng yên khi cuộn ngang; chọn một trạng thái thì tô hàng (bước đi ra) và các ô trong cột của nó (bước đi vào). Chuyển Ma trận / Sơ đồ / Bảng giữ trong lúc trang còn mở | | |
 | JCAT-12 | Tab **Kết nối AI** (chỉ bản máy tính, `docs/AI_PLAN.md`): bật/tắt AI; thêm, sửa, xóa, kiểm tra, xếp thứ tự kết nối Claude, OpenAI hoặc máy chủ tương thích bằng khóa API; gửi thử có che dữ liệu nhạy cảm và xem trước; dự án không được gửi, giới hạn lượt mỗi ngày và cùng lúc; lượt, token và chi phí ước tính 30 ngày | | |
 | JCAT-13 | Tab Kết nối AI, dùng ở các màn Jira: chọn kết nối riêng cho **gợi ý giờ** (tạo subtask, tiếp nhận nhiều issue), **tóm tắt issue** (chi tiết ở Yêu cầu, Quy trình), **soạn nội dung log** (hộp thoại log giờ); luôn xem trước nội dung đã che rồi mới gửi, chỉ điền khi bấm Dùng, có Hoàn lại. **Kiểm tra độ chính xác** trên 20 subtask đã xong; đạt thì mở gợi ý giờ cho nhiều issue cùng lúc | | |
+| JCAT-14 | Tab Kết nối AI, **chương trình AI trên máy này**: tìm Codex và Claude Code đã cài, xem phiên bản và tình trạng đăng nhập, chép lệnh đăng nhập, thêm làm kết nối không cần khóa API (tính vào gói của người dùng). Công cụ của chúng luôn bị tắt | | |
+| JCAT-15 | Tab Kết nối AI, **đọc source khi gợi ý giờ** (mặc định tắt): chọn thư mục, Toolkit tìm vài đoạn mã có vẻ liên quan và đưa vào bản xem trước; không đọc file cấu hình | | |
 
 ### Đã biết / chưa kiểm tra
 

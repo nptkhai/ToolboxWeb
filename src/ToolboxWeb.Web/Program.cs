@@ -238,6 +238,7 @@ var useFakeAiData = builder.Configuration.GetValue<bool>("Ai:UseFakeData") && bu
 if (useFakeAiData)
 {
     builder.Services.Replace(ServiceDescriptor.Singleton<IAiConnectorFactory, FakeAiConnector>());
+    builder.Services.Replace(ServiceDescriptor.Singleton<ToolboxWeb.Web.Infrastructure.Ai.Cli.IAiCliPrograms, FakeAiConnector>());
 }
 
 builder.Services.AddStaticAssetCompression();

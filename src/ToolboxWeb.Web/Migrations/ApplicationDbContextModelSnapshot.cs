@@ -251,6 +251,10 @@ namespace ToolboxWeb.Web.Data.Migrations
                     b.Property<int?>("ConnectionId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ConnectionKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ConnectionName")
                         .IsRequired()
                         .HasMaxLength(120)

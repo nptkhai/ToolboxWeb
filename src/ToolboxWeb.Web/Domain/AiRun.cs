@@ -15,6 +15,9 @@ public class AiRun
     public int? ConnectionId { get; set; }
     public string ConnectionName { get; set; } = string.Empty;
 
+    /// <summary>One of <see cref="Constants.AiConnectionKinds"/>; null for requests from before it was kept.</summary>
+    public string? ConnectionKind { get; set; }
+
     /// <summary>The model that answered, as the service names it.</summary>
     public string Model { get; set; } = string.Empty;
     public string? IssueKey { get; set; }

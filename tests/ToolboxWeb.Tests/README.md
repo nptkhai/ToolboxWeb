@@ -11,5 +11,7 @@ dotnet test tests\ToolboxWeb.Tests\ToolboxWeb.Tests.csproj
 - `AiJiraTests`: the text sent about an issue, reading the answers of the three features, similar finished work, judging estimates.
 - `AiEstimateCheckTests`: the check on finished subtasks from end to end, over made-up issues and a made-up AI.
 - `AiConnectorTests`: the Anthropic and OpenAI SDKs against a small server on this computer. No test calls a real service.
+- `AiCliTests`: Codex and Claude Code as real processes played by `tests/FakeCli`: what arrives, tools off, failures, cancelling.
+- `AiSourceFinderTests`: which pieces of source code are picked, and which files are never read.
 
 Still worth adding: user isolation and CRUD of the other services, controller redirects and validation.

@@ -30,14 +30,17 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
 
     [HttpPost("/Ai/Rules")]
     public Task<IActionResult> Rules([FromBody] AiRules? request) =>
-        ChangeAsync(request, async x =>
-        {
-            // The switch has its own request, and only the server says how the estimate check went.
-            var saved = await connections.GetRulesAsync(HttpContext.RequestAborted);
-            x.Enabled = saved.Enabled;
-            x.EstimateTrial = saved.EstimateTrial;
-            await connections.SaveRulesAsync(x, HttpContext.RequestAborted);
-        });
+        ChangeAsync(request, x => connections.ChangeRulesAsync(x, HttpContext.RequestAborted));
+
+    /// <summary>Looks for the agent CLIs again. Apart from the state: starting them takes a few seconds.</summary>
+    [HttpGet("/Ai/Programs")]
+    public Task<IActionResult> Programs() =>
+        AnswerAsync(async () => await connections.GetProgramsAsync(HttpContext.RequestAborted));
+
+    /// <summary>Opens Windows' folder dialog for the source folder.</summary>
+    [HttpPost("/Ai/PickSourceFolder")]
+    public Task<IActionResult> PickSourceFolder([FromBody] AiFolderRequest? request) =>
+        AnswerAsync(async () => new { path = await connections.PickSourceFolderAsync(request?.Path) });
 
     [HttpPost("/Ai/Connection")]
     public Task<IActionResult> Connection([FromBody] AiConnectionInput? request) =>

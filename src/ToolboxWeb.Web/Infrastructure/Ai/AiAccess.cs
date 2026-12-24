@@ -11,6 +11,9 @@ namespace ToolboxWeb.Web.Infrastructure.Ai;
 public sealed class AiAccess(AppModeInfo mode)
 {
     public bool IsAllowed => mode.IsDesktop;
+
+    /// <summary>Agent CLIs and reading source folders belong to the person at this computer: they stay desktop only after stage 5 too.</summary>
+    public bool IsCliAllowed => mode.IsDesktop;
 }
 
 /// <summary>Answers 404 when <see cref="AiAccess"/> denies.</summary>

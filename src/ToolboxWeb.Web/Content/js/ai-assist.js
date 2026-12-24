@@ -247,6 +247,7 @@
                 box.replaceChildren(
                     head(fmt(text['Preview.Title'], preview.connectionName, preview.model)),
                     maskPills(preview.masked),
+                    ...(preview.adds ? [make('p', 'ai-muted', preview.adds)] : []),
                     ...preview.notes.map((note) => make('p', 'ai-muted', note)),
                     textBox(preview.content, text['Preview.Content']),
                     instructions(preview.instructions),
@@ -267,10 +268,10 @@
                 problem.appendChild(make('span', '', error));
                 problem.dataset.aiHead = '';
                 problem.tabIndex = -1;
-                box.replaceChildren(problem, row(
+                box.replaceChildren(problem, ...(next?.adds ? [make('p', 'ai-muted', next.adds)] : []), row(
                     // Another service gets the same text only when the person says so.
                     next && button('btn-outline-secondary btn-sm', '', fmt(text['Preview.Next'], next.name, next.model), () => {
-                        preview = Object.assign({}, preview, { connectionId: next.id, connectionName: next.name, model: next.model });
+                        preview = Object.assign({}, preview, { connectionId: next.id, connectionName: next.name, model: next.model, adds: next.adds });
                         self.send();
                     }),
                     again(), closer()));

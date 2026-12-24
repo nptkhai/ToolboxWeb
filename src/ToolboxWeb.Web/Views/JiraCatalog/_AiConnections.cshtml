@@ -13,17 +13,18 @@
     string Text(string key) => T["Ai." + key].Value;
     string[] keys =
     [
-        "Summary.On", "Summary.Off", "Summary.None", "LoadFailed", "Saved", "Deleted", "Kind.anthropic", "Kind.openai",
+        "Summary.On", "Summary.Off", "Summary.None", "LoadFailed", "Saved", "Deleted", "Kind.anthropic", "Kind.openai", "Kind.codex-cli", "Kind.claude-cli",
         "Effort.default", "Effort.low", "Effort.medium", "Effort.high", "Effort.xhigh", "Effort.max",
         "Status.ok", "Status.unchecked", "Status.error", "Checked", "Row.Up", "Row.Down", "Row.Enable", "Row.Try", "Row.Check", "Row.Edit", "Row.Delete", "Row.Drag",
-        "Dialog.AddTitle", "Dialog.EditTitle", "Dialog.SecretKeep", "Dialog.SecretHint", "Dialog.SecretOptional", "Dialog.ModelHintAnthropic", "Dialog.ModelHintOpenAi", "Dialog.Checking",
-        "Delete.Title", "Delete.Text", "Delete.Ok", "Rules.Saved", "RequestFailed",
+        "Dialog.AddTitle", "Dialog.EditTitle", "Dialog.SecretKeep", "Dialog.SecretHint", "Dialog.SecretOptional", "Dialog.ModelHintAnthropic", "Dialog.ModelHintOpenAi", "Dialog.ModelHintCodex", "Dialog.ModelHintClaudeCli", "Dialog.Checking",
+        "Cli.Looking", "Cli.Ready", "Cli.SignedOut", "Cli.Missing", "Cli.Version", "Cli.MissingText.codex-cli", "Cli.MissingText.claude-cli", "Cli.SignInText", "Cli.Copy", "Cli.Copied", "Cli.Add",
+        "Delete.Title", "Delete.Text", "Delete.TextCli", "Delete.Ok", "Rules.Saved", "RequestFailed",
         "Trial.To", "Trial.NeedConnection", "Trial.Preparing", "Trial.Sending", "Trial.Send", "Trial.Cancelled", "Trial.TryNext", "Trial.Meta", "Trial.MetaCost", "Trial.NothingMasked",
         "Mask.connection", "Mask.secret", "Mask.email", "Mask.phone",
         "Rules.FeatureAuto",
         "Check20.Passed", "Check20.OtherModel", "Check20.Failed", "Check20.Numbers", "Check20.Weak", "Check20.Content", "Check20.Send", "Check20.Preparing", "Check20.Ready",
         "Check20.Sending", "Check20.Cancelled", "Check20.TooFewAnswers",
-        "Usage.Runs", "Usage.RunsFailed", "Usage.Seconds", "Usage.CostUnknown", "Usage.Today"
+        "Usage.Runs", "Usage.RunsFailed", "Usage.Seconds", "Usage.CostUnknown", "Usage.OnPlan", "Usage.Today"
     ];
     var config = new
     {
@@ -33,6 +34,8 @@
             state = Url.Action("State", "Ai"),
             enabled = Url.Action("Enabled", "Ai"),
             rules = Url.Action("Rules", "Ai"),
+            programs = Url.Action("Programs", "Ai"),
+            pickFolder = Url.Action("PickSourceFolder", "Ai"),
             connection = Url.Action("Connection", "Ai"),
             tryForm = Url.Action("Try", "Ai"),
             check = Url.Action("Check", "Ai"),
@@ -44,6 +47,7 @@
         },
         minCheck = AiJiraRules.MinTrial,
         features = AiFeatures.Selectable,
+        cli = AiConnectionKinds.Cli,
         defaults = new { model = "claude-opus-5-6", effort = "medium", maxDaily = AiRules.MaxDailyLimit, maxParallel = AiRules.MaxParallelLimit },
         text = keys.ToDictionary(k => k, Text)
     };
@@ -87,6 +91,16 @@
             </table>
         </section>
 
+        <section class="ai-section" aria-labelledby="ai-cli-title">
+            <h2 class="ai-title" id="ai-cli-title">@T["Ai.Cli.Title"]</h2>
+            <p class="tbx-field-hint">@T["Ai.Cli.Hint"]</p>
+            <ul class="ai-programs" data-ai-programs></ul>
+            <div class="ai-actions">
+                <button type="button" class="btn btn-outline-secondary" data-ai-programs-check><tbx-icon name="refresh-cw" />@T["Ai.Cli.Recheck"]</button>
+                <span class="ai-muted" role="status" data-ai-programs-state></span>
+            </div>
+        </section>
+
         <section class="ai-section" aria-labelledby="ai-trial-title">
             <h2 class="ai-title" id="ai-trial-title">@T["Ai.Trial.Title"]</h2>
             <div class="tbx-field">
@@ -101,6 +115,7 @@
             <div class="ai-preview" data-ai-preview hidden>
                 <h3 class="ai-preview-title" data-ai-preview-title tabindex="-1"></h3>
                 <p class="ai-masks" data-ai-preview-masks></p>
+                <p class="ai-muted ai-adds" data-ai-preview-adds hidden></p>
                 <pre class="ai-text" data-ai-preview-content tabindex="0" aria-label="@T["Ai.Trial.Content"]"></pre>
                 <details class="ai-details">
                     <summary>@T["Ai.Trial.InstructionsTitle"]</summary>
@@ -118,6 +133,7 @@
                 </div>
                 <div class="ai-failure" data-ai-failure hidden>
                     <div class="tbx-error-state" role="alert"><tbx-icon name="circle-alert" /><span data-ai-failure-text></span></div>
+                    <p class="ai-muted" data-ai-next-adds hidden></p>
                     <button type="button" class="btn btn-outline-secondary" data-ai-next hidden></button>
                 </div>
             </div>
@@ -136,6 +152,22 @@
                     <div class="jc-setting-control ai-feature"><input id="ai-feature-@feature" class="form-control" aria-describedby="ai-feature-@feature-hint" data-ai-feature="@feature" /></div>
                 </div>
             }
+            <div class="jc-setting ai-setting">
+                <div class="jc-setting-text">
+                    <span class="tbx-field-label" id="ai-source-title">@T["Ai.Rules.Source"]</span>
+                    <p class="tbx-field-hint" id="ai-source-hint">@T["Ai.Rules.SourceHint"]</p>
+                </div>
+                <div class="jc-setting-control ai-source" role="group" aria-labelledby="ai-source-title" aria-describedby="ai-source-hint">
+                    <div class="form-check form-switch ai-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="ai-source-on" data-ai-source-on />
+                        <label class="form-check-label" for="ai-source-on">@T["Ai.Rules.SourceOn"]</label>
+                    </div>
+                    <div class="ai-folder">
+                        <input class="form-control" id="ai-source-folder" maxlength="400" spellcheck="false" aria-label="@T["Ai.Rules.SourceFolder"]" placeholder="@T["Ai.Rules.SourceFolder"]" data-ai-source-folder />
+                        <button type="button" class="btn btn-outline-secondary" data-ai-source-pick><tbx-icon name="folder-open" />@T["Ai.Rules.SourceChoose"]</button>
+                    </div>
+                </div>
+            </div>
             <div class="jc-setting ai-setting">
                 <div class="jc-setting-text">
                     <label class="tbx-field-label" for="ai-blocked">@T["Ai.Rules.Blocked"]</label>
@@ -252,7 +284,8 @@
                         <input class="form-control" id="ai-address" type="url" inputmode="url" maxlength="300" placeholder="@T["Ai.Dialog.BaseUrlExample"]" aria-describedby="ai-address-hint" data-ai-field="baseUrl" />
                         <span class="tbx-field-hint" id="ai-address-hint">@T["Ai.Dialog.BaseUrlHint"]</span>
                     </div>
-                    <div class="tbx-field ai-wide">
+                    <p class="ai-muted ai-wide" data-ai-cli-note hidden>@T["Ai.Dialog.CliNote"]</p>
+                    <div class="tbx-field ai-wide" data-ai-key>
                         <label class="tbx-field-label" for="ai-secret">@T["Ai.Dialog.Secret"]</label>
                         <div class="tbx-password">
                             @* new-password: browsers must not offer or save a sign-in here. *@

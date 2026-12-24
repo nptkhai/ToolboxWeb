@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ToolboxWeb.Web\ToolboxWeb.Web.csproj" />
+    <!-- Its exe is copied next to the tests (AiCliTests). -->
+    <ProjectReference Include="..\FakeCli\FakeCli.csproj" />
   </ItemGroup>
 
 </Project>

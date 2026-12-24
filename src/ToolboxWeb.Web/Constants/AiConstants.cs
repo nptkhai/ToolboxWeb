@@ -8,7 +8,18 @@ public static class AiConnectionKinds
     /// <summary>OpenAI itself, or any server with the same API at another address.</summary>
     public const string OpenAi = "openai";
 
-    public static readonly IReadOnlyList<string> All = [Anthropic, OpenAi];
+    /// <summary>Codex on this computer, with the person's own sign-in (Infrastructure/Ai/Cli). Desktop only.</summary>
+    public const string CodexCli = "codex-cli";
+
+    /// <summary>Claude Code on this computer, likewise.</summary>
+    public const string ClaudeCli = "claude-cli";
+
+    public static readonly IReadOnlyList<string> Cli = [CodexCli, ClaudeCli];
+
+    public static readonly IReadOnlyList<string> All = [Anthropic, OpenAi, .. Cli];
+
+    /// <summary>A program on this computer instead of an address and a key.</summary>
+    public static bool IsCli(string? kind) => kind is not null && Cli.Contains(kind);
 
     public static bool IsKnown(string? kind) => kind is not null && All.Contains(kind);
 }

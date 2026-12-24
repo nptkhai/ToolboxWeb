@@ -1,14 +1,27 @@
 using System.Text.RegularExpressions;
+using ToolboxWeb.Web.Constants;
+using ToolboxWeb.Web.Infrastructure.Ai.Cli;
 
 namespace ToolboxWeb.Web.Infrastructure.Ai;
 
 /// <summary>
 /// Answers without any network, for checking the screens (Ai:UseFakeData, Development only, like
 /// Jira:UseFakeData). A key or model with one of these words plays the failure of that name:
-/// "bad-key", "no-credit", "limit", "offline", "refuse", "slow" (answers after 20 seconds).
+/// "bad-key", "no-credit", "limit", "offline", "refuse", "slow" (answers after 20 seconds). Of the
+/// agent CLIs, Codex is there and signed in; Claude Code is there but not signed in.
 /// </summary>
-public sealed partial class FakeAiConnector : IAiConnector, IAiConnectorFactory
+public sealed partial class FakeAiConnector : IAiConnector, IAiConnectorFactory, IAiCliPrograms
 {
+    public Task<AiCliProgram?> FindAsync(string kind, CancellationToken cancellationToken) =>
+        Task.FromResult<AiCliProgram?>(new AiCliProgram(kind == AiConnectionKinds.CodexCli ? @"C:\Fake\codex.exe" : @"C:\Fake\claude.exe", new Version(1, 2, 3)));
+
+    public async Task<IReadOnlyList<AiCliStatus>> GetStatusAsync(CancellationToken cancellationToken) =>
+        await Task.WhenAll(AiConnectionKinds.Cli.Select(async kind =>
+        {
+            var program = await FindAsync(kind, cancellationToken);
+            return new AiCliStatus(kind, program!.Path, program.Version.ToString(), kind == AiConnectionKinds.CodexCli);
+        }));
+
     public IAiConnector Get(string kind) => this;
 
     public async Task<AiReply> RunAsync(AiTarget target, AiPrompt prompt, CancellationToken cancellationToken)
@@ -56,7 +69,7 @@ public sealed partial class FakeAiConnector : IAiConnector, IAiConnectorFactory
     public Task<IReadOnlyList<AiModelInfo>> GetModelsAsync(AiTarget target, CancellationToken cancellationToken)
     {
         Fail(target);
-        IReadOnlyList<AiModelInfo> models = target.Kind == Constants.AiConnectionKinds.Anthropic
+        IReadOnlyList<AiModelInfo> models = target.Kind == AiConnectionKinds.Anthropic
             ? [new("claude-opus-5-6", "Claude Opus 5.6"), new("claude-sonnet-5-6", "Claude Sonnet 5.6"), new("claude-haiku-5-5", "Claude Haiku 5.5"), new("claude-limit", "Fake: limit"), new("claude-slow", "Fake: slow"), new("claude-refuse", "Fake: refuse")]
             : [new("fake-large", "fake-large"), new("fake-small", "fake-small"), new("fake-limit", "fake-limit")];
         return Task.FromResult(models);
@@ -64,6 +77,11 @@ public sealed partial class FakeAiConnector : IAiConnector, IAiConnectorFactory
 
     private static void Fail(AiTarget target)
     {
+        if (target.Kind == AiConnectionKinds.ClaudeCli)
+        {
+            throw new AiException(AiErrorKind.CliSignedOut);
+        }
+
         var key = target.Secret ?? string.Empty;
         if (key.Contains("bad-key", StringComparison.Ordinal))
         {

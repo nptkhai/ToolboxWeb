@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Localization;
+using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Infrastructure.Ai;
@@ -54,6 +55,9 @@ public sealed class AiTaskService(
     /// <summary>A model that thinks for long still has to answer within this.</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromMinutes(2);
 
+    /// <summary>An agent CLI starts a program first and has more of its own to read.</summary>
+    public static readonly TimeSpan CliLimit = TimeSpan.FromMinutes(5);
+
     public const int MaxContentLength = 60000;
 
     public async Task<AiPreviewView> PrepareAsync(AiDraft draft, int? connectionId = null, CancellationToken cancellationToken = default)
@@ -76,7 +80,7 @@ public sealed class AiTaskService(
 
         var prompt = new AiPrompt(draft.Instructions, redaction.Text, draft.Schema);
         var id = previews.Add(currentUser.UserId, draft.Feature, draft.IssueKey, prompt, draft.Sources ?? NoSources);
-        return new AiPreviewView(id, prompt.System, prompt.Content, redaction.Masked, connection.Id, connection.Name, connection.Model, draft.Notes ?? []);
+        return new AiPreviewView(id, prompt.System, prompt.Content, redaction.Masked, connection.Id, connection.Name, connection.Model, draft.Notes ?? [], connections.AddsOf(connection.Kind));
     }
 
     public async Task<AiRunView> RunAsync(string? previewId, int connectionId, CancellationToken cancellationToken = default)
@@ -104,6 +108,7 @@ public sealed class AiTaskService(
             Feature = prepared.Feature,
             ConnectionId = connection.Id,
             ConnectionName = connection.Name,
+            ConnectionKind = connection.Kind,
             Model = connection.Model,
             IssueKey = prepared.IssueKey,
             Outcome = OutcomeCancelled,
@@ -112,7 +117,7 @@ public sealed class AiTaskService(
         AiRunView view;
         var clock = Stopwatch.StartNew();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(Limit);
+        limit.CancelAfter(AiConnectionKinds.IsCli(target.Kind) ? CliLimit : Limit);
         try
         {
             var reply = await connectors.Get(target.Kind).RunAsync(target, prepared.Prompt, limit.Token);
@@ -123,7 +128,7 @@ public sealed class AiTaskService(
             var answer = AiAnswers.Read(prepared.Feature, reply.Text, prepared.Sources);
             run.SuggestedHours = (answer as AiEstimateAnswer)?.Hours;
             run.Outcome = OutcomeOk;
-            view = new AiRunView(true, answer is null ? reply.Text : null, answer, null, run.Model, run.InputTokens, run.OutputTokens, (int)clock.ElapsedMilliseconds, AiPricing.Estimate(run.Model, run.InputTokens, run.OutputTokens), null);
+            view = new AiRunView(true, answer is null ? reply.Text : null, answer, null, run.Model, run.InputTokens, run.OutputTokens, (int)clock.ElapsedMilliseconds, AiPricing.Estimate(target.Kind, run.Model, run.InputTokens, run.OutputTokens), null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -151,7 +156,7 @@ public sealed class AiTaskService(
             // The one after it, and from the last one back to the first.
             var next = enabled.SkipWhile(x => x.Id != connection.Id).Skip(1).Concat(enabled).FirstOrDefault(x => x.Id != connection.Id);
             return new AiRunView(false, null, null, connections.MessageOf(kind), connection.Model, 0, 0, (int)clock.ElapsedMilliseconds, null,
-                next is null ? null : new AiNextConnection(next.Id, next.Name, next.Model));
+                next is null ? null : new AiNextConnection(next.Id, next.Name, next.Model, connections.AddsOf(next.Kind)));
         }
     }
 

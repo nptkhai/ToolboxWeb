@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Cli;
 using ToolboxWeb.Web.Infrastructure.Excel;
 using ToolboxWeb.Web.Infrastructure.DacFx;
 using ToolboxWeb.Web.Infrastructure.Jira;
@@ -55,6 +56,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAiSecretProtector, AiSecretProtector>();
         services.AddSingleton<AnthropicConnector>();
         services.AddSingleton<OpenAiConnector>();
+        services.AddSingleton<IAiCliPrograms>(_ => new AiCliPrograms());
+        services.AddSingleton<CodexCliConnector>();
+        services.AddSingleton<ClaudeCliConnector>();
         services.AddSingleton<IAiConnectorFactory, AiConnectorFactory>();
         services.AddSingleton<AiPreviewStore>();
         services.AddSingleton<AiRunGate>();

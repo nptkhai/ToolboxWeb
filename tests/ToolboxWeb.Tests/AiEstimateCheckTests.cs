@@ -8,6 +8,7 @@ using ToolboxWeb.Web;
 using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Cli;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.Services.Ai;
 using ToolboxWeb.Web.ViewModels.Ai;
@@ -37,7 +38,7 @@ public sealed partial class AiEstimateCheckTests : IDisposable
         _db.Database.ExecuteSql($"""INSERT INTO "AspNetUsers" ("Id", "UserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount") VALUES ('an', 'an', 0, 0, 0, 0, 0)""");
         var user = new User();
         var texts = new Texts();
-        _connections = new AiConnectionService(_db, user, new AiSecretProtector(new EphemeralDataProtectionProvider()), _service, new NoOpActivityLogService(), texts);
+        _connections = new AiConnectionService(_db, user, new AiSecretProtector(new EphemeralDataProtectionProvider()), _service, new AiCliPrograms(_ => []), new NoOpActivityLogService(), texts);
         _tasks = new AiTaskService(_db, user, _connections, _service, new AiPreviewStore(TimeProvider.System), new AiRunGate(), texts, NullLogger<AiTaskService>.Instance);
         _ai = new AiJiraService(_db, user, _jira, null!, _tasks, _connections, texts);
     }
@@ -142,6 +143,34 @@ public sealed partial class AiEstimateCheckTests : IDisposable
         _jira.Reads = 0;
         Assert.Equal("Ai.ProjectBlocked", (await Assert.ThrowsAsync<AiUserException>(() => _ai.PrepareSummaryAsync(_session, "ABC-1"))).Message);
         Assert.Equal(0, _jira.Reads);
+    }
+
+    [Fact]
+    public async Task Source_goes_with_an_estimate_when_asked_but_never_with_the_check()
+    {
+        await ReadyAsync(12);
+        var folder = Directory.CreateTempSubdirectory("toolkit-estimate-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "LopHoc.cs"), "class LopHoc { string password = \"Abc@12345\"; }");
+            Assert.DoesNotContain("LopHoc.cs", (await _ai.PrepareEstimateAsync(_session, "NTTM-900", "Sửa lớp học")).Content);
+            await _connections.ChangeRulesAsync(new AiRules { SourceEnabled = true, SourceFolder = folder });
+
+            var preview = await _ai.PrepareEstimateAsync(_session, "NTTM-900", "Sửa lớp học");
+            Assert.Contains("class LopHoc", preview.Content);
+            Assert.DoesNotContain("Abc@12345", preview.Content);
+            Assert.DoesNotContain(folder, preview.Content);
+            Assert.Contains("Ai.Estimate.SourceInstructions", preview.Instructions);
+            Assert.Contains(preview.Notes, x => x.StartsWith("Ai.Note.Source"));
+            Assert.All(await _ai.PrepareTrialAsync(_session), x => Assert.DoesNotContain("LopHoc.cs", x.Preview.Content));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        // The folder is gone: the estimate still works and says so.
+        Assert.Contains("Ai.Note.SourceMissing", (await _ai.PrepareEstimateAsync(_session, "NTTM-900", "Sửa lớp học")).Notes);
     }
 
     [GeneratedRegex(@"\(NTTM-(\d+),")]

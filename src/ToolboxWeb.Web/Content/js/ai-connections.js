@@ -106,6 +106,10 @@
         }
     }
 
+    function isCli(kind) {
+        return config.cli.includes(kind);
+    }
+
     function enabledConnections() {
         return state ? state.connections.filter((x) => x.enabled) : [];
     }
@@ -129,6 +133,7 @@
         el('load-error').hidden = true;
         el('content').hidden = false;
         renderRows();
+        renderPrograms();
         renderRules();
         renderUsage();
         renderTrialTarget();
@@ -251,7 +256,7 @@
     }
 
     async function remove(x) {
-        const sure = await window.Toolbox.confirm({ title: text['Delete.Title'], message: fmt(text['Delete.Text'], x.name), okText: text['Delete.Ok'] });
+        const sure = await window.Toolbox.confirm({ title: text['Delete.Title'], message: fmt(text[isCli(x.kind) ? 'Delete.TextCli' : 'Delete.Text'], x.name), okText: text['Delete.Ok'] });
         if (sure && await change(config.urls.remove, { id: x.id })) notify(fmt(text.Deleted, x.name), 'success');
     }
 
@@ -318,6 +323,69 @@
     el('add').addEventListener('click', () => open(null));
     el('reload').addEventListener('click', load);
 
+    // ------------------------------------------------------------------ programs on this computer
+
+    let programs = null;
+    let looking = false;
+
+    function program(x) {
+        const item = make('li', 'ai-program');
+        item.dataset.aiProgram = x.kind;
+        const name = text['Kind.' + x.kind];
+        const head = make('div', 'ai-program-head');
+        const [tone, label] = !x.path ? ['is-neutral', 'Cli.Missing'] : x.signedIn ? ['is-success', 'Cli.Ready'] : ['is-warning', 'Cli.SignedOut'];
+        head.append(make('span', 'ai-name', name), make('span', 'tbx-pill ' + tone, text[label]));
+        item.appendChild(head);
+        if (x.path) item.appendChild(make('span', 'ai-sub', fmt(text['Cli.Version'], x.version, x.path)));
+        if (!x.path) {
+            item.appendChild(make('p', 'ai-plain', text['Cli.MissingText.' + x.kind]));
+        } else if (x.command) {
+            const line = make('div', 'ai-command');
+            const copy = button('copy', 'copy', text['Cli.Copy']);
+            const command = make('code', '', x.command);
+            copy.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(x.command);
+                    notify(text['Cli.Copied'], 'success');
+                } catch (error) {
+                    // Not allowed to: select it, and Ctrl+C does the rest.
+                    window.getSelection().selectAllChildren(command);
+                }
+            });
+            line.append(command, copy);
+            item.append(make('p', 'ai-plain', text['Cli.SignInText']), line);
+        } else if (state && !state.connections.some((c) => c.kind === x.kind)) {
+            const add = make('button', 'btn btn-outline-secondary btn-sm', fmt(text['Cli.Add'], name));
+            add.type = 'button';
+            add.addEventListener('click', () => open(null, x.kind));
+            item.appendChild(add);
+        }
+        return item;
+    }
+
+    function renderPrograms() {
+        el('programs-check').disabled = looking;
+        el('programs-state').textContent = looking ? text['Cli.Looking'] : '';
+        if (programs) el('programs').replaceChildren(...programs.map(program));
+    }
+
+    async function look() {
+        if (looking) return;
+        looking = true;
+        renderPrograms();
+        let problem = '';
+        try {
+            programs = await request(config.urls.programs);
+        } catch (error) {
+            problem = error.message;
+        }
+        looking = false;
+        renderPrograms();
+        el('programs-state').textContent = problem;
+    }
+
+    el('programs-check').addEventListener('click', look);
+
     // ------------------------------------------------------------------ dialog
 
     function setModels(models) {
@@ -359,27 +427,42 @@
 
     function dress() {
         const openai = field('kind').value === 'openai';
+        const kind = field('kind').value;
         el('address', form).hidden = !openai;
-        el('model-hint', form).textContent = text[openai ? 'Dialog.ModelHintOpenAi' : 'Dialog.ModelHintAnthropic'];
+        el('key', form).hidden = isCli(kind);
+        el('cli-note', form).hidden = !isCli(kind);
+        el('model-hint', form).textContent = text['Dialog.ModelHint' + { anthropic: 'Anthropic', openai: 'OpenAi', 'codex-cli': 'Codex', 'claude-cli': 'ClaudeCli' }[kind]];
         // The saved key is kept only for the service it belongs to (AiConnectionService.Read).
         el('secret-hint', form).textContent = (editing?.hasSecret && sameService() ? text['Dialog.SecretKeep'] + ' ' : '')
             + (openai && field('baseUrl').value.trim() ? text['Dialog.SecretOptional'] : text['Dialog.SecretHint']);
     }
 
-    function open(x) {
+    // What a new connection starts with; a model is only suggested where its name is sure to exist.
+    const suggested = {
+        anthropic: { name: 'Claude', model: config.defaults.model, effort: config.defaults.effort },
+        openai: { name: 'OpenAI', model: '', effort: '' },
+        'codex-cli': { name: 'Codex', model: '', effort: config.defaults.effort },
+        'claude-cli': { name: 'Claude Code', model: 'opus', effort: config.defaults.effort }
+    };
+    let shownKind = 'anthropic';
+
+    function open(x, kind) {
         // Every field is set here; form.reset() would empty the Kendo boxes a moment later.
         editing = x;
         setModels([]);
-        window.ToolboxSelect.set(field('kind'), x ? x.kind : 'anthropic');
-        window.ToolboxSelect.set(field('effort'), x ? x.effort || '' : config.defaults.effort);
-        field('name').value = x ? x.name : 'Claude';
+        shownKind = x ? x.kind : kind || 'anthropic';
+        window.ToolboxSelect.set(field('kind'), shownKind);
+        window.ToolboxSelect.set(field('effort'), x ? x.effort || '' : suggested[shownKind].effort);
+        field('name').value = x ? x.name : suggested[shownKind].name;
         field('baseUrl').value = x?.baseUrl || '';
         field('secret').value = '';
-        setModel(x ? x.model : config.defaults.model);
+        setModel(x ? x.model : suggested[shownKind].model);
         result('');
         dress();
         document.getElementById('ai-connection-title').textContent = x ? fmt(text['Dialog.EditTitle'], x.name) : text['Dialog.AddTitle'];
         modal.show();
+        // Codex knows its own models: fetch them, so there is a list to choose from.
+        if (!x && shownKind === 'codex-cli') tryForm();
     }
 
     function values() {
@@ -390,7 +473,7 @@
             baseUrl: field('kind').value === 'openai' ? field('baseUrl').value : '',
             model: modelValue(),
             effort: field('effort').value,
-            secret: field('secret').value
+            secret: isCli(field('kind').value) ? '' : field('secret').value
         };
     }
 
@@ -408,16 +491,15 @@
 
     field('kind').addEventListener('change', () => {
         // The suggestions of a new connection follow its service; what was typed stays.
-        const openai = field('kind').value === 'openai';
+        const before = suggested[shownKind];
+        shownKind = field('kind').value;
+        const after = suggested[shownKind];
         if (!editing) {
-            if (openai && modelValue() === config.defaults.model) {
-                setModel('');
-                window.ToolboxSelect.set(field('effort'), '');
-            } else if (!openai && !modelValue()) {
-                setModel(config.defaults.model);
-                window.ToolboxSelect.set(field('effort'), config.defaults.effort);
+            if (modelValue() === before.model) {
+                setModel(after.model);
+                window.ToolboxSelect.set(field('effort'), after.effort);
             }
-            if (field('name').value === (openai ? 'Claude' : 'OpenAI')) field('name').value = openai ? 'OpenAI' : 'Claude';
+            if (field('name').value === before.name) field('name').value = after.name;
         }
         setModels([]);
         result('');
@@ -425,12 +507,19 @@
     });
     field('baseUrl').addEventListener('input', dress);
 
-    el('try', form).addEventListener('click', () => busy(async () => {
-        result(text['Dialog.Checking']);
-        const answer = await request(config.urls.tryForm, values());
-        setModels(answer.models);
-        result(answer.message, answer.ok ? 'ok' : 'error');
-    }));
+    function tryForm() {
+        return busy(async () => {
+            const asked = field('kind').value;
+            result(text['Dialog.Checking']);
+            const answer = await request(config.urls.tryForm, values());
+            // The person may have chosen another service, or closed the dialog, meanwhile.
+            if (field('kind').value !== asked) return;
+            setModels(answer.models);
+            result(answer.message, answer.ok ? 'ok' : 'error');
+        });
+    }
+
+    el('try', form).addEventListener('click', tryForm);
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -527,11 +616,11 @@
     }
 
     function rulesNow() {
-        return { featureConnections: featuresNow(), blockedProjects: Array.from(boxes.blocked.value()), dailyLimit: Number(boxes.daily.value()) || 1, maxParallel: Number(boxes.parallel.value()) || 1 };
+        return { sourceEnabled: el('source-on').checked, sourceFolder: el('source-folder').value.trim(), featureConnections: featuresNow(), blockedProjects: Array.from(boxes.blocked.value()), dailyLimit: Number(boxes.daily.value()) || 1, maxParallel: Number(boxes.parallel.value()) || 1 };
     }
 
     function rulesKey(x) {
-        return JSON.stringify([Array.from(x.blockedProjects).sort(), x.dailyLimit, x.maxParallel, config.features.map((f) => x.featureConnections[f] || 0)]);
+        return JSON.stringify([Array.from(x.blockedProjects).sort(), x.dailyLimit, x.maxParallel, x.sourceEnabled, x.sourceFolder || '', config.features.map((f) => x.featureConnections[f] || 0)]);
     }
 
     // What the boxes were filled with; a change stays in them when another answer brings a new state.
@@ -553,6 +642,8 @@
         if (discard || !isDirty()) {
             blockedBox(state.rules.blockedProjects);
             featureBoxes(state.rules.featureConnections);
+            el('source-on').checked = state.rules.sourceEnabled;
+            el('source-folder').value = state.rules.sourceFolder || '';
             boxes.daily.value(state.rules.dailyLimit);
             boxes.parallel.value(state.rules.maxParallel);
             filled = rulesKey(rulesNow());
@@ -578,6 +669,23 @@
             save.disabled = false;
         }
     });
+    el('source-on').addEventListener('change', showDirty);
+    el('source-folder').addEventListener('input', showDirty);
+    el('source-pick').addEventListener('click', async (event) => {
+        const pick = event.currentTarget;
+        pick.disabled = true;
+        try {
+            const { path } = await request(config.urls.pickFolder, { path: el('source-folder').value.trim() });
+            if (path) {
+                el('source-folder').value = path;
+                showDirty();
+            }
+        } catch (error) {
+            notify(error.message, 'error');
+        } finally {
+            pick.disabled = false;
+        }
+    });
     el('rules-cancel').addEventListener('click', () => renderRules(true));
     // The projects may arrive after this tab was drawn.
     window.addEventListener('toolbox:jira-catalog', () => { if (state && !isDirty()) renderRules(true); });
@@ -593,7 +701,7 @@
                 cell(x.failed ? fmt(text['Usage.RunsFailed'], number(x.runs), number(x.failed)) : fmt(text['Usage.Runs'], number(x.runs)), true),
                 cell(number(x.inputTokens), true), cell(number(x.outputTokens), true),
                 cell(fmt(text['Usage.Seconds'], number(x.averageMs / 1000, 1)), true),
-                cell(x.costUsd === null ? text['Usage.CostUnknown'] : number(x.costUsd, 4) + ' USD', true));
+                cell(x.onPlan ? text['Usage.OnPlan'] : x.costUsd === null ? text['Usage.CostUnknown'] : number(x.costUsd, 4) + ' USD', true));
             return tr;
         }));
         el('usage-wrap').hidden = !state.usage.length;
@@ -624,6 +732,8 @@
         const title = fmt(text['Trial.To'], preview.connectionName, preview.model);
         el('preview-title').textContent = title;
         el('send-text').textContent = fmt(text['Trial.Send'], preview.connectionName);
+        el('preview-adds').textContent = preview.adds || '';
+        el('preview-adds').hidden = !preview.adds;
     }
 
     function clearOutcome() {
@@ -699,10 +809,12 @@
         el('failure-text').textContent = message;
         const other = el('next');
         other.hidden = !next;
+        el('next-adds').textContent = next?.adds || '';
+        el('next-adds').hidden = !next?.adds;
         if (next) {
             other.textContent = fmt(text['Trial.TryNext'], next.name, next.model);
             other.onclick = () => {
-                preview = Object.assign({}, preview, { connectionId: next.id, connectionName: next.name, model: next.model });
+                preview = Object.assign({}, preview, { connectionId: next.id, connectionName: next.name, model: next.model, adds: next.adds });
                 showTarget();
                 send();
             };
@@ -717,5 +829,8 @@
 
     // ------------------------------------------------------------------ start
 
-    tab.addEventListener('shown.bs.tab', () => { if (!state) load(); });
+    tab.addEventListener('shown.bs.tab', () => {
+        if (!state) load();
+        if (!programs) look();
+    });
 })(window, document);
