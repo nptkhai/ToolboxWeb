@@ -6,6 +6,8 @@
 // - What a day holds, what may move and where is in jira-schedule-rules.js.
 // - Status changes and work logs are the Requests screen's (jira-move.js, jira-worklog.js): each is
 //   confirmed in its own dialog and written at once.
+// - The tabs in the side panel (the subtask, its parent, workflow) with files and comments are
+//   Content/js/jira-issue-view.js.
 // - Cards ticked on any day are logged and moved together: each log goes to the day of its card.
 // Locks and settings stay in this browser. Nothing reloads on a timer.
 (function (window, document) {
@@ -16,7 +18,7 @@
     const catalog = window.ToolboxJiraCatalog;
     const rules = window.ToolboxJiraScheduleRules;
     const requestRules = window.ToolboxJiraRequestRules;
-    if (!root || !J || !catalog || !rules || !requestRules) {
+    if (!root || !J || !catalog || !rules || !requestRules || !window.ToolboxJiraIssueView) {
         return;
     }
 
@@ -58,8 +60,7 @@
         checked: new Set(),     // ids of the cards ticked to log or move together, on any week
         dragging: null,
         token: 0,
-        loadedAt: null,
-        reads: new Map()        // issue key → { status, value, error }: descriptions
+        loadedAt: null
     };
 
     // ------------------------------------------------------------------ helpers
@@ -356,7 +357,7 @@
     async function load(quiet) {
         const token = ++state.token;
         if (quiet !== true) state.status = 'loading';
-        state.reads.clear();
+        view.clear();
         mover.live.clear();
         render();
         try {
@@ -379,7 +380,6 @@
         }
         rebuild();
         render();
-        loadPane();
     }
 
     // ------------------------------------------------------------------ rendering: week and notes
@@ -819,6 +819,8 @@
         }
         // A failed one stays ticked, to try again.
         results.filter((r) => r.ok).forEach((r) => state.checked.delete(r.key));
+        results.forEach((r) => view.renew('issue', r.key));
+        view.forget('siblings');
         rebuild();
         render();
     }
@@ -934,42 +936,20 @@
     const drawer = () => (window.bootstrap?.Offcanvas ? window.bootstrap.Offcanvas.getOrCreateInstance(els.drawer) : null);
     const drawerOpen = () => els.drawer.classList.contains('show') || els.drawer.classList.contains('showing');
 
-    async function loadPane() {
-        const task = taskById(state.selected);
-        if (!task) return;
-        const keys = [task.virtual ? null : task.key, task.parent?.key].filter(Boolean);
-        await Promise.all(keys.map(async (key) => {
-            if (state.reads.has(key) && state.reads.get(key).status !== 'error') return;
-            const token = state.token;
-            state.reads.set(key, { status: 'loading' });
-            let read;
-            try {
-                read = { status: 'ready', value: await request(config.issueUrl + '?key=' + encodeURIComponent(key)) };
-            } catch (error) {
-                read = { status: 'error', error: error?.message || text.DetailFailed };
-            }
-            if (token !== state.token) return;
-            state.reads.set(key, read);
-            const now = taskById(state.selected);
-            const box = now && (now.key === key || now.parentKey === key) ? els.drawerBody.querySelector('[data-sch-texts]') : null;
-            if (box) box.innerHTML = textsHtml(now);
-        }));
-    }
-
-    function textHtml(key, heading) {
-        const read = state.reads.get(key) || { status: 'loading' };
-        const head = `<p class="wf-label">${esc(heading)} · ${keyLink(key)}</p>`;
-        if (read.status === 'loading') return `<div class="rq-block">${head}${skeleton(2)}</div>`;
-        if (read.status === 'error') return `<div class="rq-block">${head}${errorBlock(read.error, 'pane-retry')}</div>`;
-        const html = J.cleanHtml(read.value.descriptionHtml, config.browseBase);
-        return `<div class="rq-block">${head}${html.trim() ? `<div class="wf-rich">${html}</div>` : `<p class="wf-muted">${esc(text.NoDescription)}</p>`}</div>`;
-    }
-
-    const textsHtml = (task) => (task.virtual ? '' : textHtml(task.key, text['Content.Subtask'])) + (task.parent ? textHtml(task.parent.key, text['Content.Parent']) : '');
     const field = (label, value) => `<div class="wf-field"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
 
-    function renderDetail() {
+    const ownTask = (key) => tasks().find((x) => !x.virtual && x.key === key);
+
+    // The tabs under the panel's head: texts, files, comments and the workflow.
+    const view = window.ToolboxJiraIssueView.create({
+        config, mover,
+        siblings: { here: (key) => Boolean(ownTask(key)), open: (key) => select(ownTask(key).id, true) }
+    });
+
+    /** opening: the panel is about to show. A card only picked reads nothing from Jira. */
+    function renderDetail(opening) {
         const task = taskById(state.selected);
+        const back = view.hold();
         mover.unwidget(els.drawerBody);
         if (!task) {
             if (drawerOpen()) drawer()?.hide();
@@ -995,10 +975,12 @@
             + field(text['Field.Estimate'], esc(task.estimate ? hours(task.estimate) : text.NoEstimate))
             + (virtual ? '' : field(text['Detail.logged'], esc(hours(task.logged))))
             + field(text['Detail.priority'], `<span class="wf-prio ${J.priorityTone(task.priority)}">${esc(task.priority || '–')}</span>`) + '</dl>'
-            + (parent && !virtual ? `<div class="sch-parent"><p class="wf-label">${esc(text['Field.Parent'])}</p><p>${keyLink(parent.key)} ${esc(parent.summary)}</p>`
-                + `<dl class="wf-fields">${field(text['Detail.status'], pill(parent.status, parent.statusCategory))}${field(text['Field.Due'], due(parent.dueDate))}${field(text['Detail.type'], esc(parent.issueType))}${field(text['Detail.assignee'], esc(parent.assignee || text.Unassigned))}</dl></div>`
-                : virtual ? `<dl class="wf-fields">${field(text['Detail.status'], pill(issue.status, issue.statusCategory))}${field(text['Field.Due'], due(issue.dueDate))}${field(text['Detail.type'], esc(issue.issueType))}</dl>` : '')
-            + `<div data-sch-texts>${textsHtml(task)}</div></div>`;
+            + (parent && !virtual ? `<p class="sch-parent">${esc(text['Field.Parent'])}: ${keyLink(parent.key)} ${esc(parent.summary)}</p>` : virtual ? `<dl class="wf-fields">${field(text['Detail.status'], pill(issue.status, issue.statusCategory))}${field(text['Field.Due'], due(issue.dueDate))}${field(text['Detail.type'], esc(issue.issueType))}</dl>` : '')
+            + '<div data-sch-view></div></div>';
+        if (opening === true || drawerOpen()) {
+            view.show(els.drawerBody.querySelector('[data-sch-view]'), { key: task.key, parent: virtual ? '' : parent?.key || issue.parent, subtask: !virtual, issue });
+            back();
+        }
         if (!virtual) mover.bindBlock(els.drawerBody, issue, (route) => startChoice({ name: route.to.name, category: route.to.category, rows: [{ issue, route }], skipped: [] }));
     }
 
@@ -1010,9 +992,8 @@
         card?.focus({ preventScroll: true });
         card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         if (!open && !drawerOpen()) return;
-        renderDetail();
+        renderDetail(true);
         els.drawerBody.scrollTop = 0;
-        loadPane();
         if (!drawerOpen()) drawer()?.show();
     }
 
@@ -1251,9 +1232,6 @@
         else if (at('lock')) {
             toggleLock(at('lock').dataset.schLock);
             els.drawerBody.querySelector('[data-sch-lock]')?.focus();
-        } else if (at('pane-retry')) {
-            loadPane();
-            renderDetail();
         }
     });
 

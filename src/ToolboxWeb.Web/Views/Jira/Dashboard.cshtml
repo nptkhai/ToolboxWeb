@@ -1,103 +1,67 @@
-@using System.Globalization
 @using System.Text.Json
 @using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Services
 @using ToolboxWeb.Web.ViewModels.Jira
 @model ToolboxWeb.Web.ViewModels.Jira.JiraDashboardPageViewModel
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @*
-    Jira Dashboard, stage 5.1 pilot (docs/UI_UX_REVIEW.md 4.2): period picker, four cards that
-    answer "is my log complete / over the estimate", hours logged per day against 8 h, and the
-    subtasks grouped by parent issue. Cards, chart and table are drawn by jira-dashboard.js from
-    the same JSON the period picker reloads.
+    Statistics: the signed-in person's own work, from their last sync (Services/JiraStatisticsService.cs).
+    This view is the frame; Content/js/jira-dashboard.js draws every figure from the JSON below, which
+    is also what the period picker and a sync answer with. The list behind a figure is read when it is opened.
 *@
 @{
     ViewData["Title"] = T["Jira.Dashboard.Title"];
-    var dashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml) ?? "/statistics.html";
+    var filter = Model.Statistics.Filter;
     var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     var periodPicker = new JiraPeriodPickerViewModel
     {
         IdPrefix = "jira-dashboard-period",
-        PeriodType = Model.Filter.PeriodType,
-        DayValue = Model.Filter.DayValue,
-        WeekValue = Model.Filter.WeekValue,
-        MonthValue = Model.Filter.MonthValue,
-        YearValue = Model.Filter.YearValue
+        PeriodType = filter.PeriodType,
+        DayValue = filter.DayValue,
+        WeekValue = filter.WeekValue,
+        MonthValue = filter.MonthValue,
+        YearValue = filter.YearValue
     };
-    var jqlBlock = new JiraJqlBlockViewModel
-    {
-        Id = "jira-dashboard-jql",
-        Jql = Model.AppliedJql,
-        BrowseBaseUrl = Model.Session.BaseUrl
-    };
-    var dataJson = JsonSerializer.Serialize(new
-    {
-        Model.Filter,
-        Model.Summary,
-        Model.LogBarUnit,
-        Model.LogBars,
-        Model.Rows,
-        Model.HoursByType
-    }, jsonOptions);
+    string[] textKeys =
+    [
+        "AllProjects", "Issues", "ShowList", "HowCounted", "NoCompare", "Up", "Down", "Same", "UpPoints", "DownPoints",
+        "Logs", "Logs.Help", "Logs.Next", "Logs.Later", "Logs.Same", "Logs.None",
+        "Hours", "Hours.Need", "Hours.Short", "Hours.Enough", "Hours.NotStarted",
+        "OnTime", "OnTime.Help", "OnTime.ByDone", "OnTime.ByWork", "OnTime.None",
+        "Volume", "Volume.Done", "Volume.Received", "Volume.Previous",
+        "Backlog", "Backlog.Overdue", "Backlog.NoDue", "Backlog.Waiting", "Backlog.Now", "Backlog.None",
+        "Quality", "Quality.Help", "Quality.Reopened", "Quality.Returned", "Quality.Rejected",
+        "Review.Title", "Review.Help", "Review.Points", "Review.OnTime", "Review.OnTimeDetail", "Review.Control", "Review.ControlDetail", "Review.Empty",
+        "Loss.closedLate", "Loss.closedLate.Fix", "Loss.lateWork", "Loss.lateWork.Fix", "Loss.noLog", "Loss.noLog.Fix", "Loss.noDue", "Loss.noDue.Fix",
+        "Loss.open", "Loss.open.FixDue", "Loss.open.FixStep", "Loss.Title", "Loss.None", "Loss.Points",
+        "Todo.NoDue", "Todo.Overdue", "Todo.Untyped", "Todo.ShortDays", "Todo.EmptyDays", "Todo.EmptyDaysNote", "Todo.None",
+        "Chart.Day", "Chart.Month", "Chart.Target", "Chart.Summary", "Chart.Empty", "Chart.Same", "Chart.Next", "Chart.Later", "Chart.Total", "Chart.TotalNoTarget", "Chart.Hint",
+        "Types.None", "Types.Issue", "Types.Empty", "Types.Count", "Types.Average",
+        "Estimate.Equal", "Estimate.Under", "Estimate.Over", "Estimate.None", "Estimate.Empty", "Estimate.Note", "Estimate.Median", "Estimate.MedianDays",
+        "Group.all", "Group.onTime", "Group.closedLate", "Group.lateWork", "Group.noLog", "Group.noDue",
+        "Group.overdue", "Group.openNoDue", "Group.inTime", "Group.waiting", "Group.sameDay", "Group.nextDay", "Group.later",
+        "Group.reopened", "Group.returned", "Group.rejected", "Group.equal", "Group.over", "Group.under", "Group.none",
+        "List.received", "List.done", "List.bar", "List.CreatedIn", "List.Count", "List.CountDays", "List.CountLogs", "List.Empty", "List.Failed",
+        "Column.key", "Column.summary", "Column.type", "Column.status", "Column.due", "Column.lastWork", "Column.done", "Column.estimate", "Column.hours", "Column.hoursPeriod",
+        "Column.reason", "Column.workDay", "Column.writtenAt", "Column.day", "Column.weekday", "Column.missing", "DaysLate",
+        "Sync.Running", "Sync.Progress", "Sync.Done", "Sync.At", "Sync.Now", "Sync.Failed", "Sync.MissingYear", "Sync.Empty", "Load.Failed", "Export.Sheet", "Export.Failed"
+    ];
     var configJson = JsonSerializer.Serialize(new
     {
-        dashboardApiUrl = Url.Action("Dashboard", "Jira"),
-        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        dataUrl = Url.Action("Dashboard", "Jira"),
+        itemsUrl = Url.Action("DashboardItems", "Jira"),
+        syncUrl = Url.Action("SyncDashboard", "Jira"),
+        progressUrl = Url.Action("SyncProgress", "Jira"),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         browseBaseUrl = Model.Session.BaseUrl?.TrimEnd('/'),
-        initialSort = Model.Filter.Sort,
-        initialDirection = Model.Filter.Direction,
-        text = new
-        {
-            emptyState = T["Jira.Dashboard.EmptyState"].Value,
-            filterEmpty = T["Jira.Dashboard.FilterEmpty"].Value,
-            searchError = T["Jira.Dashboard.Error"].Value,
-            tableCount = T["Jira.Dashboard.TableCount"].Value,
-            noParent = T["Jira.Dashboard.Group.NoParent"].Value,
-            groupMeta = T["Jira.Dashboard.Group.Meta"].Value,
-            daysLate = T["Jira.Dashboard.DaysLate"].Value,
-            noEstimate = T["Jira.Dashboard.NoEstimate"].Value,
-            cardLogVsEstimate = T["Jira.Dashboard.Card.LogVsEstimate"].Value,
-            cardLogVsEstimateDetail = T["Jira.Dashboard.Card.LogVsEstimateDetail"].Value,
-            cardOverEstimate = T["Jira.Dashboard.Card.OverEstimate"].Value,
-            cardWithinEstimate = T["Jira.Dashboard.Card.WithinEstimate"].Value,
-            cardNoEstimate = T["Jira.Dashboard.Card.NoEstimate"].Value,
-            cardSupport = T["Jira.Dashboard.Card.Support"].Value,
-            cardLogVsEstimateInfo = T["Jira.Dashboard.Card.LogVsEstimateInfo"].Value,
-            cardLogVsEstimateHelp = T["Jira.Dashboard.Card.LogVsEstimateHelp"].Value,
-            cardProgress = T["Jira.Dashboard.Card.Progress"].Value,
-            cardProgressDetail = T["Jira.Dashboard.Card.ProgressDetail"].Value,
-            cardProgressPrevious = T["Jira.Dashboard.Card.ProgressPrevious"].Value,
-            cardLogged = T["Jira.Dashboard.Card.Logged"].Value,
-            cardLoggedNeed = T["Jira.Dashboard.Card.LoggedNeed"].Value,
-            cardLoggedShort = T["Jira.Dashboard.Card.LoggedShort"].Value,
-            cardLoggedEnough = T["Jira.Dashboard.Card.LoggedEnough"].Value,
-            cardNotStarted = T["Jira.Dashboard.Card.NotStarted"].Value,
-            deltaUp = T["Jira.Dashboard.Card.DeltaUp"].Value,
-            deltaDown = T["Jira.Dashboard.Card.DeltaDown"].Value,
-            deltaSame = T["Jira.Dashboard.Card.DeltaSame"].Value,
-            cardOverdue = T["Jira.Dashboard.Card.Overdue"].Value,
-            cardUnestimated = T["Jira.Dashboard.Card.Unestimated"].Value,
-            cardAllEstimated = T["Jira.Dashboard.Card.AllEstimated"].Value,
-            chartTitleDay = T["Jira.Dashboard.Chart.TitleDay"].Value,
-            chartTitleMonth = T["Jira.Dashboard.Chart.TitleMonth"].Value,
-            chartTarget = T["Jira.Dashboard.Chart.Target"].Value,
-            chartSummary = T["Jira.Dashboard.Chart.Summary"].Value,
-            chartTooltip = T["Jira.Dashboard.Chart.Tooltip"].Value,
-            chartTooltipNoTarget = T["Jira.Dashboard.Chart.TooltipNoTarget"].Value,
-            chartEmpty = T["Jira.Dashboard.Chart.Empty"].Value,
-            waiting = T["Jira.Waiting"].Value,
-            hoursByTypeNone = T["Jira.Dashboard.HoursByTypeNone"].Value,
-            hoursByTypeEmpty = T["Jira.Dashboard.HoursByTypeEmpty"].Value,
-            hoursByTypeCount = T["Jira.Dashboard.HoursByTypeCount"].Value
-        },
-        columns = new
-        {
-            subTaskKey = T["Jira.Table.SubtaskKey"].Value,
-            subTaskSummary = T["Jira.Table.SubtaskSummary"].Value,
-            status = T["Jira.Table.Status"].Value,
-            subTaskType = T["Jira.Table.SubTaskType"].Value,
-            dueDate = T["Jira.Table.DueDate"].Value,
-            estimate = T["Jira.Table.EstimateTime"].Value,
-            logged = T["Jira.Table.LogTime"].Value
-        }
+        sheetUrl = Url.Content("~/vendor/sheetjs/js/xlsx.full.min.js"),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        allProjects = JiraStatistics.AllProjects,
+        reviewCategory = JiraStatistics.ReviewCategory,
+        issueType = JiraStatistics.IssueType,
+        onTimePoints = JiraStatistics.OnTimePoints,
+        controlPoints = JiraStatistics.ControlPoints,
+        text = textKeys.ToDictionary(key => key, key => T["Jira.Stats." + key].Value)
     });
 }
 
@@ -105,72 +69,126 @@
     <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/tabulator/css/tabulator.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-dashboard.css" asp-append-version="true" />
 }
 
-<div class="jira-dashboard-shell">
-    <form method="get" action="@dashboardHref" class="jira-toolbar" data-jira-dashboard-form>
+<div class="jira-dashboard-shell" data-jd>
+    <form method="get" action="@(Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml) ?? "/statistics.html")" class="jira-toolbar jd-toolbar" data-jd-form>
         <partial name="_JiraPeriodPicker" model="periodPicker" />
         @* The picker box already shows the dates; screen readers hear the range when it changes. *@
-        <span class="visually-hidden" role="status" aria-live="polite" data-jira-range-label>@Model.Filter.RangeLabel</span>
+        <span class="visually-hidden" role="status" aria-live="polite" data-jd-range>@filter.RangeLabel</span>
 
-        <input type="hidden" name="periodType" value="@Model.Filter.PeriodType" data-jira-period-type />
-        <input type="hidden" name="periodValue" value="@Model.Filter.PeriodValue" data-jira-period-value />
-        <input type="hidden" name="sort" value="@Model.Filter.Sort" data-jira-sort />
-        <input type="hidden" name="dir" value="@Model.Filter.Direction" data-jira-direction />
+        <div class="jd-scope" role="group" aria-label="@T["Jira.Stats.ScopeLabel"]" title="@T["Jira.Stats.ScopeLabel"]" data-jd-scope hidden></div>
+
+        <div class="jd-sync">
+            <span class="jd-sync-text" role="status" aria-live="polite" data-jd-sync-text></span>
+            <div class="btn-group">
+                <button type="button" class="btn btn-primary" data-jd-sync>
+                    <tbx-icon name="refresh-cw" /><span>@T["JiraCatalog.Sync"]</span>
+                </button>
+                <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" data-jd-sync-more>
+                    <span class="visually-hidden">@T["Jira.Stats.Sync.More"]</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li>
+                        <button type="button" class="dropdown-item" data-jd-sync="full">
+                            @T["Jira.Stats.Sync.Full"]
+                            <span class="jd-menu-note">@T["Jira.Stats.Sync.FullNote"]</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
     </form>
 
-    <div data-jira-alert-host>
-        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
-        {
-            <div class="alert alert-danger jira-dashboard-alert" role="alert">@Model.ErrorMessage</div>
-        }
+    <div class="alert alert-warning jira-dashboard-alert" role="status" data-jd-notice hidden></div>
+
+    <section class="tbx-panel" data-jd-empty hidden>
+        <div class="tbx-empty" role="status">
+            <span class="tbx-empty-icon"><tbx-icon name="gauge" size="20" /></span>
+            <p class="tbx-empty-text" data-jd-empty-text></p>
+            <button type="button" class="btn btn-primary btn-sm" data-jd-sync><tbx-icon name="refresh-cw" /><span>@T["JiraCatalog.Sync"]</span></button>
+        </div>
+    </section>
+
+    <div class="jd-body" data-jd-body hidden>
+        <section class="jira-kpis jd-kpis" aria-label="@T["Jira.Dashboard.CardsLabel"]" data-jd-kpis></section>
+
+        <div class="jd-columns">
+            <section class="tbx-panel jd-panel" aria-labelledby="jd-review-title" data-jd-review></section>
+
+            <section class="tbx-panel jd-panel" aria-labelledby="jd-todo-title">
+                <header class="jira-panel-head">
+                    <div>
+                        <h2 id="jd-todo-title">@T["Jira.Stats.Todo.Title"]</h2>
+                        <p class="jira-panel-sub">@T["Jira.Stats.Todo.Sub"]</p>
+                    </div>
+                </header>
+                <ul class="jd-list" data-jd-todo></ul>
+                <p class="jd-links">
+                    <a href="@Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml)"><tbx-icon name="calendar" size="14" />@T["Jira.Stats.Todo.Schedule"]</a>
+                    <a href="@Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraRequestsHtml)"><tbx-icon name="clock" size="14" />@T["Jira.Stats.Todo.Requests"]</a>
+                </p>
+            </section>
+        </div>
+
+        <section class="tbx-panel jd-panel" aria-labelledby="jd-chart-title">
+            <header class="jira-panel-head">
+                <div>
+                    <h2 id="jd-chart-title" data-jd-chart-title></h2>
+                    <p class="jira-panel-sub">@T["Jira.Stats.Chart.Hint"]</p>
+                </div>
+                <p class="jira-panel-sub" data-jd-chart-summary></p>
+            </header>
+            <div class="jira-chart jd-chart" data-jd-chart></div>
+        </section>
+
+        <div class="jd-columns is-wide-first">
+            <section class="tbx-panel jd-panel" aria-labelledby="jd-types-title">
+                <header class="jira-panel-head">
+                    <div>
+                        <h2 id="jd-types-title">@T["Jira.Dashboard.HoursByType"]</h2>
+                        <p class="jira-panel-sub">@T["Jira.Stats.Types.Sub"]</p>
+                    </div>
+                </header>
+                <ul class="jd-types" data-jd-types></ul>
+            </section>
+
+            <section class="tbx-panel jd-panel" aria-labelledby="jd-estimate-title">
+                <header class="jira-panel-head">
+                    <div>
+                        <h2 id="jd-estimate-title">@T["Jira.Stats.Estimate.Title"]</h2>
+                        <p class="jira-panel-sub">@T["Jira.Stats.Estimate.Sub"]</p>
+                    </div>
+                </header>
+                <div data-jd-estimate></div>
+            </section>
+        </div>
     </div>
-
-    @* Placeholders until the script draws the cards (loading state). *@
-    <section class="jira-kpis" aria-label="@T["Jira.Dashboard.CardsLabel"]" aria-busy="true" data-jira-kpis>
-        @for (var i = 0; i < 4; i++)
-        {
-            <div class="jira-kpi"><span class="tbx-skeleton jira-kpi-skeleton"></span></div>
-        }
-    </section>
-
-    <section class="tbx-panel jira-chart-panel" aria-labelledby="jira-chart-title">
-        <header class="jira-panel-head">
-            <h2 id="jira-chart-title" data-jira-chart-title>@T["Jira.Dashboard.Chart.TitleDay"]</h2>
-            <p class="jira-panel-sub" data-jira-chart-summary></p>
-        </header>
-        <div class="jira-chart" data-jira-chart></div>
-    </section>
-
-    @* Hours logged in the period by Sub-task Type (JiraDashboardMetrics.HoursByType), drawn by jira-dashboard.js. *@
-    <section class="tbx-panel jira-bytype-panel" aria-labelledby="jira-bytype-title">
-        <header class="jira-panel-head">
-            <h2 id="jira-bytype-title">@T["Jira.Dashboard.HoursByType"]</h2>
-        </header>
-        <ul class="jira-bytype" data-jira-bytype></ul>
-    </section>
-
-    <section class="tbx-panel jira-table-panel" aria-labelledby="jira-table-title">
-        <header class="jira-panel-head">
-            <div>
-                <h2 id="jira-table-title">@T["Jira.Dashboard.SubtasksTitle"]</h2>
-                <p class="jira-panel-sub"><span data-jira-table-count></span> · @T["Jira.Dashboard.SubtasksHint"]</p>
-            </div>
-            <div class="jira-chips" role="group" aria-label="@T["Jira.Chips.Label"]" data-jira-chips>
-                <button type="button" class="tbx-chip" data-chip="all" aria-pressed="true">@T["Jira.Chips.All"] <span class="jira-chip-count" data-chip-count></span></button>
-                <button type="button" class="tbx-chip" data-chip="open" aria-pressed="false">@T["Jira.Chips.Open"] <span class="jira-chip-count" data-chip-count></span></button>
-                <button type="button" class="tbx-chip" data-chip="overdue" aria-pressed="false">@T["Jira.Chips.Overdue"] <span class="jira-chip-count" data-chip-count></span></button>
-                <button type="button" class="tbx-chip" data-chip="done" aria-pressed="false">@T["Jira.Chips.Done"] <span class="jira-chip-count" data-chip-count></span></button>
-            </div>
-        </header>
-
-        <div id="jira-dashboard-grid" class="jira-grid-host" aria-busy="false" data-jira-grid></div>
-
-        <partial name="_JiraJqlBlock" model="jqlBlock" />
-    </section>
 </div>
 
-<script id="jira-dashboard-data" type="application/json">@Html.Raw(dataJson)</script>
+<div class="modal fade" id="jd-list-modal" tabindex="-1" aria-labelledby="jd-list-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl jd-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="jd-dialog-head">
+                    <h2 class="modal-title fs-5" id="jd-list-title"></h2>
+                    <p class="jira-panel-sub" data-jd-list-sub></p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="jd-dialog-tools">
+                    <div class="jira-chips" role="group" aria-label="@T["Jira.Chips.Label"]" data-jd-list-chips></div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-jd-list-export disabled><tbx-icon name="download" />@T["Jira.Stats.Export"]</button>
+                </div>
+                <div class="jd-list-grid" aria-busy="false" data-jd-list-grid></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="jira-dashboard-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(Model.Statistics, jsonOptions))</script>
 <script id="jira-dashboard-config" type="application/json">@Html.Raw(configJson)</script>
 
 @section Scripts {
@@ -179,6 +197,5 @@
     <script src="~/vendor/echarts/js/echarts.min.js" asp-append-version="true"></script>
     <script src="~/js/charts.js" asp-append-version="true"></script>
     <script src="~/js/jira-common.js" asp-append-version="true"></script>
-    <partial name="_JiraCatalogScript" model="Model.Session.BaseUrl" />
     <script src="~/js/jira-dashboard.js" asp-append-version="true"></script>
 }

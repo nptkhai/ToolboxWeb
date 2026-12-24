@@ -81,6 +81,7 @@ Lệnh ghi hạn (`PUT /rest/api/2/issue/{key}`) đã dùng ở màn Quản lý 
 
 ## 7. Giới hạn đã biết
 
+- Ngăn chi tiết có tab Subtask, Issue cha, Workflow với tệp đính kèm và bình luận, dùng chung với các màn Jira khác (25/12/2026, `AGENTS.md`). Chỉ chọn thẻ mà chưa mở ngăn thì không đọc gì từ Jira.
 - Log nhiều ngày vẫn theo giới hạn của WorklogPRO: ngày 23/12/2026 tài khoản chủ dự án chỉ log lùi được 1 ngày, trừ dự án có vai trò `Re-logtime` (đọc bằng `GET`). Thẻ cũ hơn phải đổi ngày log.
 
 - Không chia một việc ra nhiều ngày, không kéo trực tiếp giữa hai tuần (dùng "Sửa ngày").

@@ -25,13 +25,11 @@
         "Banner.waiting", "Banner.waitingOthers", "Banner.pending", "Banner.reopened", "Banner.ahead", "Banner.guessed", "Banner.missingLog", "Banner.missingLogParent", "Banner.missingSubtask", "Banner.missingOwn",
         "Note.Guessed", "Note.missing", "OpenCatalogs", "Note.HistoryReading", "Note.HistoryFailed",
         "PickIssue", "Back", "Crumbs", "OpenInJira", "CopyKey", "Copied",
-        "Field.Parent", "Field.ParentStatus", "Field.ParentAssignee", "Field.Reporter", "Field.Due", "Field.Estimate", "Field.TypePriority", "Field.Created", "Field.Updated",
-        "DetailTabs", "DetailTab.content", "DetailTab.siblings", "DetailTab.history", "DetailLoading", "DetailFailed",
-        "Content.Subtask", "Content.Parent", "NoDescription", "Comments", "CommentsMore",
+        "Field.Parent", "Field.Reporter", "Field.Due", "Field.Estimate", "Field.TypePriority", "Field.Created", "Field.Updated",
+        "DetailTab.history", "Marks",
         "Push.Button", "Push.Reading", "Push.NoRoute", "Push.NoDirect", "Push.Counting", "Push.CountFailed", "Push.Progress",
         "Push.WarnOpen", "Push.WarnUnknown", "Push.WarnReview", "Push.WarnForeign", "Push.WarnUnassigned",
         "Bulk.Selected", "Bulk.Subtasks", "Bulk.Waiting", "Bulk.Hidden", "Bulk.Some", "Bulk.Limit", "Bulk.MenuTitle", "Skip.there", "Skip.noroute",
-        "Siblings.None", "Siblings.Done", "Siblings.Others",
         "History.Created", "History.Move", "History.Log", "History.LogTotal", "History.LogTotalOf", "History.OnParent", "History.Empty",
         "Keys.NextPrev", "Cmd.Tab", "Cmd.Refresh",
         "New.accept", "New.missing", "New.redo", "New.add", "Keys.New", "Cmd.New", "Keys.Log", "Cmd.Log",
@@ -39,6 +37,7 @@
     ];
     // Said the same way as on the Workflow screen.
     string[] shared = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.ClearSelection", "Move.ResolutionNeeded", "Move.ResolutionOptional", "Keys.Move", "Keys.Tick"];
+    string[] detail = ["New", "NewComments"];
     var config = new
     {
         browseBase = Model.TrimEnd('/'),
@@ -46,6 +45,7 @@
         dataUrl = Url.Action("Data", "JiraRequests"),
         historyUrl = Url.Action("History", "JiraRequests"),
         siblingsUrl = Url.Action("Siblings", "JiraRequests"),
+        marksUrl = Url.Action("Marks", "JiraRequests"),
         timelineUrl = Url.Action("Timeline", "JiraRequests"),
         subtaskFormUrl = Url.Action("SubtaskForm", "JiraRequests"),
         subtaskUrl = Url.Action("Subtask", "JiraRequests"),
@@ -53,7 +53,6 @@
         logDayUrl = Url.Action("LogDay", "JiraRequests"),
         logUrl = Url.Action("Worklog", "JiraRequests"),
         logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
-        issueUrl = Url.Action("Issue", "JiraWorkflow"),
         todayHoursUrl = Url.Action("TodayHours", "Jira"),
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
@@ -67,6 +66,7 @@
         maxAccept = JiraSubtaskService.MaxParents,
         maxTitleLength = JiraSubtaskService.MaxTitleLength,
         text = keys.Select(k => (Key: k, Name: "JiraRequests." + k)).Concat(shared.Select(k => (Key: k, Name: "JiraWorkflow." + k)))
+            .Concat(detail.Select(k => (Key: k, Name: "JiraIssue." + k)))
             .ToDictionary(x => x.Key, x => T[x.Name].Value)
     };
 }
@@ -75,6 +75,7 @@
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
     @if (AiAccess.IsAllowed)
     {
         <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
@@ -157,6 +158,7 @@
     <script src="~/js/jira-common.js" asp-append-version="true"></script>
     <partial name="_JiraCatalogScript" model="Model" />
     <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <partial name="_JiraIssueView" />
     <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
     <partial name="_AiAssist" />
     <script src="~/js/jira-move.js" asp-append-version="true"></script>

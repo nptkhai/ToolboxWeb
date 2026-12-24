@@ -14,7 +14,8 @@ public interface IJiraWorkService
     Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default);
 
     /// <summary>The same for the first issues of a query only.</summary>
-    Task<JiraWorkSearchResult> SearchFirstAsync(JiraSession session, string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default);
+    /// <param name="strict">See <see cref="IJiraClient.SearchWorkAsync"/>.</param>
+    Task<JiraWorkSearchResult> SearchFirstAsync(JiraSession session, string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, bool strict = false, CancellationToken cancellationToken = default);
 
     /// <summary>One issue as the lists show it, read by its key; null when Jira has none.</summary>
     Task<JiraWorkIssue?> GetRowAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default);
@@ -54,12 +55,12 @@ public sealed class JiraWorkService : IJiraWorkService
         !string.IsNullOrWhiteSpace(key) && key.Length <= 64 && key.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
 
     public Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default) =>
-        SearchFirstAsync(session, jql, MaxIssuesPerTab, extraFields, cancellationToken);
+        SearchFirstAsync(session, jql, MaxIssuesPerTab, extraFields, strict: false, cancellationToken);
 
-    public async Task<JiraWorkSearchResult> SearchFirstAsync(JiraSession session, string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default)
+    public async Task<JiraWorkSearchResult> SearchFirstAsync(JiraSession session, string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, bool strict = false, CancellationToken cancellationToken = default)
     {
         var rules = await _catalogs.GetRulesAsync(session.BaseUrl, cancellationToken);
-        var result = await session.Client.SearchWorkAsync(jql, maxIssues, extraFields, cancellationToken);
+        var result = await session.Client.SearchWorkAsync(jql, maxIssues, extraFields, strict, cancellationToken);
         foreach (var issue in result.Issues)
         {
             Complete(issue, rules);
@@ -133,6 +134,15 @@ public sealed class JiraWorkService : IJiraWorkService
         return totals.ToList();
     }
 
-    public Task<JiraIssueDetail> GetIssueAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default) =>
-        session.Client.GetIssueDetailAsync(issueKey, cancellationToken);
+    public async Task<JiraIssueDetail> GetIssueAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default)
+    {
+        var rules = await _catalogs.GetRulesAsync(session.BaseUrl, cancellationToken);
+        var detail = await session.Client.GetIssueDetailAsync(issueKey, cancellationToken);
+        if (detail.Issue is not null)
+        {
+            Complete(detail.Issue, rules);
+        }
+
+        return detail;
+    }
 }

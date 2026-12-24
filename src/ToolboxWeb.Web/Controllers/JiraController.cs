@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
@@ -26,6 +25,8 @@ public class JiraController : Controller
     private readonly AppModeInfo _mode;
     private readonly IDesktopJiraService _desktopJira;
     private readonly IJiraCatalogService _catalogs;
+    private readonly IJiraStatisticsService _statistics;
+    private readonly JiraStatSyncRuns _syncRuns;
 
     public JiraController(
         IJiraAuthService jiraAuth,
@@ -34,8 +35,12 @@ public class JiraController : Controller
         IStringLocalizer<SharedResource> localizer,
         AppModeInfo mode,
         IDesktopJiraService desktopJira,
-        IJiraCatalogService catalogs)
+        IJiraCatalogService catalogs,
+        IJiraStatisticsService statistics,
+        JiraStatSyncRuns syncRuns)
     {
+        _statistics = statistics;
+        _syncRuns = syncRuns;
         _catalogs = catalogs;
         _jiraAuth = jiraAuth;
         _dueDates = dueDates;
@@ -60,7 +65,7 @@ public class JiraController : Controller
 
     [HttpGet("/" + ToolboxRouteSlugs.Pages.JiraDashboard)]
     [HttpGet("/" + ToolboxRouteSlugs.HtmlPages.JiraDashboard, Name = ToolboxRouteSlugs.RouteNames.JiraDashboardHtml)]
-    public async Task<IActionResult> DashboardPage([FromQuery] JiraDashboardQueryViewModel query)
+    public async Task<IActionResult> DashboardPage([FromQuery] JiraStatisticsQuery query)
     {
         var session = await GetSessionOrRedirectAsync();
         if (session is null)
@@ -68,7 +73,11 @@ public class JiraController : Controller
             return RedirectToLogin();
         }
 
-        return View("Dashboard", await BuildDashboardPageModelAsync(session, query));
+        return View("Dashboard", new JiraDashboardPageViewModel
+        {
+            Session = BuildSessionSummary(session),
+            Statistics = await ReadStatisticsAsync(session, query)
+        });
     }
 
     [HttpGet("/" + ToolboxRouteSlugs.Pages.JiraWorklist)]
@@ -110,8 +119,19 @@ public class JiraController : Controller
         return Json(JiraApiResponse<object>.Ok(new { }));
     }
 
+    /// <summary>The figures of Statistics for a period, from the last sync; never asks Jira.</summary>
     [HttpGet]
-    public async Task<IActionResult> Dashboard([FromQuery] JiraDashboardQueryViewModel query)
+    public async Task<IActionResult> Dashboard([FromQuery] JiraStatisticsQuery query)
+    {
+        var session = await GetSessionOrSignOutAsync();
+        return session is null
+            ? Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value))
+            : Json(JiraApiResponse<object>.Ok(await ReadStatisticsAsync(session, query)));
+    }
+
+    /// <summary>The list behind one figure, read when the person opens it.</summary>
+    [HttpGet]
+    public async Task<IActionResult> DashboardItems([FromQuery] JiraStatisticsQuery query, string? metric, string? value)
     {
         var session = await GetSessionOrSignOutAsync();
         if (session is null)
@@ -119,18 +139,56 @@ public class JiraController : Controller
             return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
         }
 
-        var model = await BuildDashboardPageModelAsync(session, query);
-        return Json(JiraApiResponse<object>.Ok(new
+        var period = JiraPeriod.Resolve(query.PeriodType, query.PeriodValue, AppClock.Today);
+        var items = await _statistics.GetItemsAsync(session.BaseUrl, period, query.Scope, metric, value, HttpContext.RequestAborted);
+        return Json(items is null
+            ? JiraApiResponse<object>.Fail(_localizer["Jira.Stats.ItemsFailed"].Value)
+            : JiraApiResponse<object>.Ok(items));
+    }
+
+    /// <summary>Reads the person's work of the period's year from Jira, keeps it and answers with the new figures.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SyncDashboard([FromBody] JiraStatSyncRequest? request)
+    {
+        var session = await GetSessionOrSignOutAsync();
+        if (session is null)
         {
-            model.Filter,
-            model.Summary,
-            model.LogBarUnit,
-            model.LogBars,
-            model.Rows,
-            model.HoursByType,
-            model.AppliedJql,
-            model.ErrorMessage
-        }));
+            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
+        }
+
+        if (request is null)
+        {
+            return Json(JiraApiResponse<object>.Fail(_localizer["Jira.InvalidRequest"].Value));
+        }
+
+        try
+        {
+            var period = JiraPeriod.Resolve(request.PeriodType, request.PeriodValue, AppClock.Today);
+            if (!await _statistics.SyncAsync(session, period, request.Full, HttpContext.RequestAborted))
+            {
+                return Json(JiraApiResponse<object>.Fail(_localizer["Jira.Stats.SyncRunning"].Value));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return Json(JiraApiResponse<object>.Fail(JiraErrorHelper.ToUserMessage(
+                ex,
+                _localizer["Jira.Stats.Sync.Failed"].Value,
+                _localizer["Jira.SessionExpired"].Value,
+                _localizer["Jira.NotFound"].Value,
+                _localizer["Jira.InvalidRequest"].Value)));
+        }
+
+        return Json(JiraApiResponse<object>.Ok(await ReadStatisticsAsync(session, request)));
+    }
+
+    /// <summary>How far the running sync of Statistics is, in issues, or null when none runs.</summary>
+    [HttpGet]
+    public IActionResult SyncProgress()
+    {
+        var progress = _syncRuns.Get(_currentUser.UserId);
+        return Json(JiraApiResponse<object?>.Ok(progress is { } p ? new { done = p.Done, total = p.Total } : null));
     }
 
     [HttpPost]
@@ -245,7 +303,7 @@ public class JiraController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> TaskBoard([FromQuery] JiraDashboardQueryViewModel query)
+    public async Task<IActionResult> TaskBoard([FromQuery] JiraStatisticsQuery query)
     {
         var session = await GetSessionOrSignOutAsync();
         if (session is null)
@@ -253,11 +311,10 @@ public class JiraController : Controller
             return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
         }
 
-        var periodType = NormalizePeriodType(query.PeriodType);
-        var (rangeStart, rangeEnd, periodValue) = ResolveRange(periodType, query.PeriodValue);
+        var period = JiraPeriod.Resolve(query.PeriodType, query.PeriodValue, AppClock.Today);
         var jql = string.Create(
             System.Globalization.CultureInfo.InvariantCulture,
-            $"{MySubtasksBaseJql} AND duedate >= \"{rangeStart:yyyy-MM-dd}\" AND duedate <= \"{rangeEnd:yyyy-MM-dd}\" ORDER BY duedate ASC");
+            $"{MySubtasksBaseJql} AND duedate >= \"{period.Start:yyyy-MM-dd}\" AND duedate <= \"{period.End:yyyy-MM-dd}\" ORDER BY duedate ASC");
 
         string? errorMessage = null;
         IReadOnlyList<JiraDashboardRowViewModel> rows = [];
@@ -278,7 +335,7 @@ public class JiraController : Controller
                 _localizer["Jira.InvalidRequest"].Value);
         }
 
-        var filter = BuildDashboardFilter(periodType, periodValue, "dueDate", "asc", rangeStart, rangeEnd);
+        var filter = BuildFilter(period);
 
         return Json(JiraApiResponse<object>.Ok(new
         {
@@ -361,69 +418,6 @@ public class JiraController : Controller
         }).ToArray();
     }
 
-    private async Task<JiraDashboardPageViewModel> BuildDashboardPageModelAsync(JiraSession session, JiraDashboardQueryViewModel? query)
-    {
-        var periodType = NormalizePeriodType(query?.PeriodType);
-        var sort = NormalizeSort(query?.Sort);
-        var direction = NormalizeDirection(query?.Dir);
-        var (rangeStart, rangeEnd, periodValue) = ResolveRange(periodType, query?.PeriodValue);
-
-        string? errorMessage = null;
-        IReadOnlyList<JiraIssue> issues = [];
-        IReadOnlyList<JiraDashboardRowViewModel>? previousRows = null;
-        var today = AppClock.Today;
-        var rules = await _catalogs.GetRulesAsync(session.BaseUrl);
-
-        var appliedJql = BuildDashboardJql(rangeStart, rangeEnd);
-        var (previousStart, previousEnd) = JiraDashboardMetrics.PreviousRange(periodType, rangeStart);
-
-        // The previous period only feeds the "compared with last period" lines; if it fails the
-        // cards simply leave the comparison out.
-        var currentTask = session.Client.SearchIssuesAsync(appliedJql, includeWorklogs: true);
-        var previousTask = session.Client.SearchIssuesAsync(BuildDashboardJql(previousStart, previousEnd), includeWorklogs: true);
-
-        try
-        {
-            issues = await currentTask;
-        }
-        catch (Exception ex)
-        {
-            errorMessage = JiraErrorHelper.ToUserMessage(
-                ex,
-                _localizer["Jira.Dashboard.Error"].Value,
-                _localizer["Jira.SessionExpired"].Value,
-                _localizer["Jira.NotFound"].Value,
-                _localizer["Jira.InvalidRequest"].Value);
-        }
-
-        try
-        {
-            previousRows = MapDashboardRows(await previousTask, previousStart, previousEnd, session.Username, rules);
-        }
-        catch (Exception)
-        {
-            previousRows = null;
-        }
-
-        var mappedRows = MapDashboardRows(issues, rangeStart, rangeEnd, session.Username, rules);
-        var sortedRows = SortDashboardRows(mappedRows, sort, direction)
-            .Select((row, index) => CopyRowWithIndex(row, index + 1))
-            .ToArray();
-
-        return new JiraDashboardPageViewModel
-        {
-            Session = BuildSessionSummary(session),
-            Filter = BuildDashboardFilter(periodType, periodValue, sort, direction, rangeStart, rangeEnd),
-            Summary = JiraDashboardMetrics.BuildSummary(mappedRows, rangeStart, rangeEnd, today, errorMessage is null ? previousRows : null, rules.HoursPerDay),
-            LogBarUnit = periodType == "year" ? "month" : "day",
-            LogBars = JiraDashboardMetrics.BuildLogBars(issues, periodType, rangeStart, rangeEnd, today, session.Username, rules),
-            Rows = sortedRows,
-            HoursByType = JiraDashboardMetrics.HoursByType(mappedRows),
-            AppliedJql = appliedJql,
-            ErrorMessage = errorMessage
-        };
-    }
-
     // The Search tab runs its searches through POST /Jira/Search; the page only brings the saved
     // filters and users for the form.
     private async Task<JiraWorklistPageViewModel> BuildWorklistPageModelAsync(JiraSession session, JiraSearchRequest search)
@@ -449,239 +443,28 @@ public class JiraController : Controller
         };
     }
 
-    private JiraDashboardFilterViewModel BuildDashboardFilter(
-        string periodType,
-        string periodValue,
-        string sort,
-        string direction,
-        DateTime rangeStart,
-        DateTime rangeEnd)
+    private async Task<JiraStatisticsViewModel> ReadStatisticsAsync(JiraSession session, JiraStatisticsQuery query)
+    {
+        var period = JiraPeriod.Resolve(query.PeriodType, query.PeriodValue, AppClock.Today);
+        var statistics = await _statistics.GetAsync(session.BaseUrl, period, query.Scope, HttpContext.RequestAborted);
+        statistics.Filter = BuildFilter(period);
+        return statistics;
+    }
+
+    private JiraDashboardFilterViewModel BuildFilter(JiraPeriod period)
     {
         return new JiraDashboardFilterViewModel
         {
-            PeriodType = periodType,
-            PeriodValue = periodValue,
-            DayValue = rangeStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            WeekValue = $"{ISOWeek.GetYear(rangeStart)}-W{ISOWeek.GetWeekOfYear(rangeStart):00}",
-            MonthValue = rangeStart.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-            YearValue = rangeStart.Year.ToString(CultureInfo.InvariantCulture),
-            RangeLabel = BuildRangeLabel(periodType, rangeStart, rangeEnd),
-            Sort = sort,
-            Direction = direction
+            PeriodType = period.Type,
+            PeriodValue = period.Value,
+            DayValue = period.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            WeekValue = $"{ISOWeek.GetYear(period.Start)}-W{ISOWeek.GetWeekOfYear(period.Start):00}",
+            MonthValue = period.Start.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            YearValue = period.Start.Year.ToString(CultureInfo.InvariantCulture),
+            RangeLabel = period.Type == "day"
+                ? _localizer["Jira.Dashboard.RangeDay", period.Start.ToDisplayDate()].Value
+                : _localizer["Jira.Dashboard.RangePeriod", period.Start.ToDisplayDate(), period.End.ToDisplayDate()].Value
         };
-    }
-
-    private string BuildRangeLabel(string periodType, DateTime rangeStart, DateTime rangeEnd)
-    {
-        return periodType == "day"
-            ? _localizer["Jira.Dashboard.RangeDay", rangeStart.ToDisplayDate()].Value
-            : _localizer["Jira.Dashboard.RangePeriod",
-                rangeStart.ToDisplayDate(),
-                rangeEnd.ToDisplayDate()].Value;
-    }
-
-    private static IReadOnlyList<JiraDashboardRowViewModel> MapDashboardRows(
-        IReadOnlyList<JiraIssue> issues,
-        DateTime rangeStart,
-        DateTime rangeEnd,
-        string currentUsername,
-        JiraRules rules)
-    {
-        return issues.Select(issue =>
-        {
-            var subTaskKey = issue.IssueKey ?? string.Empty;
-            var status = issue.Status ?? string.Empty;
-            var project = DeriveProject(subTaskKey);
-            var estimateHours = rules.EstimateHours(issue);
-            var loggedHours = JiraDashboardMetrics.OwnWorklogs(issue.Worklogs, rangeStart, rangeEnd, currentUsername)
-                .Sum(rules.Hours);
-            var totalLoggedHours = issue.Worklogs.Sum(rules.Hours);
-            var daysOverdue = rules.DaysOverdue(issue, AppClock.Today);
-
-            return new JiraDashboardRowViewModel
-            {
-                Project = project,
-                SubTaskKey = subTaskKey,
-                SubTaskSummary = issue.Summary ?? string.Empty,
-                IssueKey = issue.Parent ?? string.Empty,
-                IssueSummary = issue.ParentSummary ?? string.Empty,
-                Status = status,
-                StatusTone = rules.Tone(issue),
-                IsWaiting = rules.IsWaiting(status),
-                SubTaskType = issue.SubTaskType ?? string.Empty,
-                DueDate = issue.DueDate,
-                CreateDate = issue.CreateDate,
-                DueDateText = issue.DueDate.ToDisplayDate(),
-                EstimateTimeText = FormatHours(estimateHours),
-                LoggedTimeText = FormatHours(loggedHours),
-                EstimateHours = estimateHours,
-                LoggedHours = loggedHours,
-                TotalLoggedHours = totalLoggedHours,
-                IsOverdue = daysOverdue > 0,
-                DaysOverdue = daysOverdue
-            };
-        }).ToArray();
-    }
-
-    private static IReadOnlyList<JiraDashboardRowViewModel> SortDashboardRows(
-        IReadOnlyList<JiraDashboardRowViewModel> rows,
-        string sort,
-        string direction)
-    {
-        var comparer = StringComparer.OrdinalIgnoreCase;
-        var ascending = string.Equals(direction, "asc", StringComparison.OrdinalIgnoreCase);
-
-        Func<JiraDashboardRowViewModel, object?> keySelector = sort switch
-        {
-            "project" => row => row.Project,
-            "subTaskKey" => row => row.SubTaskKey,
-            "subTaskSummary" => row => row.SubTaskSummary,
-            "issueKey" => row => row.IssueKey,
-            "issueSummary" => row => row.IssueSummary,
-            "status" => row => row.Status,
-            "estimate" => row => row.EstimateHours,
-            "logged" => row => row.LoggedHours,
-            _ => row => row.DueDate ?? DateTime.MaxValue
-        };
-
-        IEnumerable<JiraDashboardRowViewModel> ordered;
-
-        if (sort is "estimate" or "logged" or "dueDate")
-        {
-            ordered = ascending
-                ? rows.OrderBy(keySelector).ThenBy(row => row.SubTaskKey, comparer)
-                : rows.OrderByDescending(keySelector).ThenBy(row => row.SubTaskKey, comparer);
-        }
-        else
-        {
-            ordered = ascending
-                ? rows.OrderBy(row => keySelector(row)?.ToString(), comparer).ThenBy(row => row.SubTaskKey, comparer)
-                : rows.OrderByDescending(row => keySelector(row)?.ToString(), comparer).ThenBy(row => row.SubTaskKey, comparer);
-        }
-
-        return ordered.ToArray();
-    }
-
-    private static JiraDashboardRowViewModel CopyRowWithIndex(JiraDashboardRowViewModel row, int index)
-    {
-        return new JiraDashboardRowViewModel
-        {
-            Index = index,
-            Project = row.Project,
-            SubTaskKey = row.SubTaskKey,
-            SubTaskSummary = row.SubTaskSummary,
-            IssueKey = row.IssueKey,
-            IssueSummary = row.IssueSummary,
-            Status = row.Status,
-            StatusTone = row.StatusTone,
-            IsWaiting = row.IsWaiting,
-            SubTaskType = row.SubTaskType,
-            DueDate = row.DueDate,
-            CreateDate = row.CreateDate,
-            DueDateText = row.DueDateText,
-            EstimateTimeText = row.EstimateTimeText,
-            LoggedTimeText = row.LoggedTimeText,
-            EstimateHours = row.EstimateHours,
-            LoggedHours = row.LoggedHours,
-            TotalLoggedHours = row.TotalLoggedHours,
-            IsOverdue = row.IsOverdue,
-            DaysOverdue = row.DaysOverdue
-        };
-    }
-
-    private static string BuildDashboardJql(DateTime rangeStart, DateTime rangeEnd)
-    {
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"assignee = currentUser() AND issuetype in subTaskIssueTypes() AND ((duedate >= \"{rangeStart:yyyy-MM-dd}\" AND duedate <= \"{rangeEnd:yyyy-MM-dd}\") OR (worklogDate >= \"{rangeStart:yyyy-MM-dd}\" AND worklogDate <= \"{rangeEnd:yyyy-MM-dd}\"))");
-    }
-
-    private static (DateTime Start, DateTime End, string PeriodValue) ResolveRange(string periodType, string? requestedValue)
-    {
-        var today = AppClock.Today;
-
-        if (periodType == "day")
-        {
-            if (DateTime.TryParseExact(requestedValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
-            {
-                return (day.Date, day.Date, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-            }
-
-            return (today, today, today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        }
-
-        if (periodType == "month")
-        {
-            if (DateTime.TryParseExact(requestedValue, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month))
-            {
-                var start = new DateTime(month.Year, month.Month, 1);
-                return (start, start.AddMonths(1).AddDays(-1), start.ToString("yyyy-MM", CultureInfo.InvariantCulture));
-            }
-
-            var currentMonth = new DateTime(today.Year, today.Month, 1);
-            return (currentMonth, currentMonth.AddMonths(1).AddDays(-1), currentMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture));
-        }
-
-        if (periodType == "year")
-        {
-            if (int.TryParse(requestedValue, NumberStyles.None, CultureInfo.InvariantCulture, out var year)
-                && year is >= 2000 and <= 2100)
-            {
-                return (new DateTime(year, 1, 1), new DateTime(year, 12, 31), year.ToString(CultureInfo.InvariantCulture));
-            }
-
-            return (new DateTime(today.Year, 1, 1), new DateTime(today.Year, 12, 31), today.Year.ToString(CultureInfo.InvariantCulture));
-        }
-
-        var normalizedWeek = requestedValue;
-        if (!string.IsNullOrWhiteSpace(normalizedWeek))
-        {
-            var match = Regex.Match(normalizedWeek, @"^(?<year>\d{4})-W(?<week>\d{2})$");
-            if (match.Success
-                && int.TryParse(match.Groups["year"].Value, out var weekYear)
-                && int.TryParse(match.Groups["week"].Value, out var weekNumber))
-            {
-                var start = ISOWeek.ToDateTime(weekYear, weekNumber, DayOfWeek.Monday);
-                return (start.Date, start.Date.AddDays(6), $"{weekYear}-W{weekNumber:00}");
-            }
-        }
-
-        var currentWeekYear = ISOWeek.GetYear(today);
-        var currentWeekNumber = ISOWeek.GetWeekOfYear(today);
-        var currentWeekStart = ISOWeek.ToDateTime(currentWeekYear, currentWeekNumber, DayOfWeek.Monday);
-        return (currentWeekStart.Date, currentWeekStart.Date.AddDays(6), $"{currentWeekYear}-W{currentWeekNumber:00}");
-    }
-
-    private static string NormalizePeriodType(string? periodType)
-    {
-        return periodType?.Trim().ToLowerInvariant() switch
-        {
-            "day" => "day",
-            "month" => "month",
-            "year" => "year",
-            _ => "week"
-        };
-    }
-
-    private static string NormalizeSort(string? sort)
-    {
-        return sort?.Trim() switch
-        {
-            "project" => "project",
-            "subTaskKey" => "subTaskKey",
-            "subTaskSummary" => "subTaskSummary",
-            "issueKey" => "issueKey",
-            "issueSummary" => "issueSummary",
-            "status" => "status",
-            "estimate" => "estimate",
-            "logged" => "logged",
-            _ => "dueDate"
-        };
-    }
-
-    private static string NormalizeDirection(string? direction)
-    {
-        return string.Equals(direction, "desc", StringComparison.OrdinalIgnoreCase) ? "desc" : "asc";
     }
 
     private static string DeriveProject(string subTaskKey)

@@ -265,6 +265,32 @@
     padding-top: var(--space-2);
 }
 
+.rq-marks,
+.rq-mark,
+.rq-mark > span {
+    align-items: center;
+    display: inline-flex;
+}
+
+/* How many comments and files a row has, with its parent. */
+.rq-marks {
+    color: var(--muted);
+    flex: none;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    gap: var(--space-2);
+}
+
+/* Holds its words for screen readers, which would lengthen the page otherwise. */
+.rq-mark {
+    gap: var(--space-2);
+    position: relative;
+}
+
+    .rq-mark > span {
+        gap: 3px;
+    }
+
 .rq-siblings,
 .rq-timeline {
     list-style: none;

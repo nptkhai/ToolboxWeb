@@ -48,7 +48,8 @@ public sealed partial class AiAssistantService(
     /// <summary>How often the model is asked for one question, the answer included.</summary>
     public const int MaxCalls = 6;
 
-    private const int MaxResult = 20000;
+    // More than one issue with a long description and all its comments (JiraReadTools); lists are shorter.
+    private const int MaxResult = 32000;
     private const int MaxResults = 42000;
     private const int MaxEarlier = 5;
     private const int MaxEarlierAnswer = 1500;
@@ -213,7 +214,7 @@ public sealed partial class AiAssistantService(
         for (var i = turn.Reads.Count - 1; i >= 0; i--)
         {
             var result = turn.Reads[i].Result;
-            kept[i] = result.Length <= room ? result : room > 1000 ? Cut(result, room) : localizer["Ai.Assistant.Label.Dropped"].Value;
+            kept[i] = result.Length <= room ? result : room > 1000 ? Cut(result, room) + "\n" + localizer["Ai.Assistant.Label.Dropped"].Value : localizer["Ai.Assistant.Label.Dropped"].Value;
             room = Math.Max(0, room - result.Length);
         }
 

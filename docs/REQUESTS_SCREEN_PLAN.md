@@ -123,6 +123,8 @@ Theo `docs/GLOSSARY.md`, không trộn hai thứ tiếng trong một nhãn: "Sub
 
 ### 5.5 Khung chi tiết
 
+**Đổi ngày 25/12/2026 (chủ dự án yêu cầu):** các tab là Subtask, Issue cha, Lịch sử, Workflow (luôn ở cuối); issue chưa có subtask thì chỉ có Issue, Lịch sử, Workflow. "Subtask cùng cha" là một phần của tab Issue cha. Tệp đính kèm và bình luận nằm dưới mô tả của từng issue, bình luận ở dưới cùng. Phần này dùng chung cho các màn Jira (`Content/js/jira-issue-view.js`). Các dòng dưới đây là thiết kế ban đầu.
+
 - **Nội dung:** mô tả subtask và issue cha (HTML của Jira, luôn làm sạch bằng DOMPurify), bình luận gần nhất.
 - **Subtask cùng cha:** subtask của tôi, tiến độ, trạng thái, nút thêm (giai đoạn C). Subtask của người khác chỉ có một dòng đếm (Q5).
 - **Lịch sử:** gộp chuyển trạng thái và log theo thời gian, lọc được từng loại, có tổng giờ.
@@ -378,6 +380,13 @@ Khảo sát Jira thật, chỉ đọc: 873 issue cha của 1.008 subtask chủ d
 - Tab **Cần bổ sung** (`missing`, trùng với các tab khác như "Ngày hôm nay"): issue cha đã xong, hoặc chưa xong nhưng đã qua "Ready To Test", mà không có subtask của mình; subtask không bị từ chối mà chưa có giờ log nào khi chính nó hoặc issue cha đã xong. Số liệu Jira thật 30 ngày (`GET`): 5/95 issue cha đã xong không có subtask của chủ dự án, 1/93 subtask đã xong chưa log. Dòng issue cha chỉ nằm ở tab này.
 - Khi subtask sang `Done`, hộp log và hộp chuyển trạng thái cho chọn trạng thái mới của issue cha (`parentsPanel` trong `jira-move.js`, `POST /JiraWorkflow/Parents` đếm subtask của mọi người). Không chọn sẵn; ghi sau cùng, chỉ khi các subtask của nó trong hộp đều xong.
 - Hộp log có "Mỗi subtask một ngày". Mã issue ở mọi nơi mở Jira.
+
+### Chi tiết issue, tệp đính kèm, bình luận (25/12/2026, chủ dự án yêu cầu)
+
+- Trước đó Toolkit không đọc danh sách tệp: trong 124 tệp của 100 issue gần nhất, 67 tệp không được nhắc trong mô tả nên không hiện ra. 304/349 tệp là ảnh; PDF bị Jira bắt tải về.
+- Tệp đi qua `GET /JiraIssue/File?id=` bằng phiên Jira của chính người dùng, không lưu ở máy chủ. Chỉ ảnh, PDF, video, âm thanh được trình duyệt hiện trực tiếp (`JiraFileTypes`).
+- Số bình luận và số tệp ở danh sách đọc sau (`POST /JiraRequests/Marks`), vì gộp vào lần đọc danh sách làm Jira chậm nhiều lần.
+- Viết bình luận và đính kèm (`JiraIssueService`): hỏi xác nhận, gửi một lần, mất trả lời thì đọc lại Jira. **Chưa ghi thử trên Jira thật**; khi thử cần một bình luận, một ảnh dán và một tệp tên tiếng Việt có dấu trên issue test.
 
 ## 10. Kiểm thử và nghiệm thu
 

@@ -15,7 +15,7 @@ namespace ToolboxWeb.Web.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.6");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
@@ -613,6 +613,42 @@ namespace ToolboxWeb.Web.Data.Migrations
                     b.ToTable("JiraCatalogs");
                 });
 
+            modelBuilder.Entity("ToolboxWeb.Web.Domain.JiraStatSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("IssueCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("SyncedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "BaseUrl", "Year")
+                        .IsUnique();
+
+                    b.ToTable("JiraStatSnapshots");
+                });
+
             modelBuilder.Entity("ToolboxWeb.Web.Domain.Note", b =>
                 {
                     b.Property<int>("Id")
@@ -963,6 +999,17 @@ namespace ToolboxWeb.Web.Data.Migrations
                 });
 
             modelBuilder.Entity("ToolboxWeb.Web.Domain.JiraCatalog", b =>
+                {
+                    b.HasOne("ToolboxWeb.Web.Domain.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ToolboxWeb.Web.Domain.JiraStatSnapshot", b =>
                 {
                     b.HasOne("ToolboxWeb.Web.Domain.ApplicationUser", "User")
                         .WithMany()

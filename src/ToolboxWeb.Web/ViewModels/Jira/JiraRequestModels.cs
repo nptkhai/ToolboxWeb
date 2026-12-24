@@ -61,7 +61,7 @@ public sealed class JiraRequestSiblings
     public int OthersDone { get; init; }
 }
 
-/// <summary>Body of POST /JiraRequests/History.</summary>
+/// <summary>Body of POST /JiraRequests/History and /JiraRequests/Marks.</summary>
 public sealed class JiraRequestHistoryRequest
 {
     public List<string> Keys { get; set; } = [];

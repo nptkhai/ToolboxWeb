@@ -79,6 +79,16 @@ public class JiraRequestsController : Controller
             "JiraRequests.HistoryFailed",
             async (session, ct) => await _requests.GetHistoryAsync(session, request!.Keys, ct));
 
+    /// <summary>How many comments and files up to 100 issues have. Read after the list is shown: Jira is slow at it. A POST that changes nothing.</summary>
+    [HttpPost("/JiraRequests/Marks")]
+    [ValidateAntiForgeryToken]
+    [AllowWhenUnlicensed]
+    public Task<IActionResult> Marks([FromBody] JiraRequestHistoryRequest? request) =>
+        ReadAsync(
+            request?.Keys is { Count: > 0 and <= JiraRequestService.MaxKeys } keys && keys.All(JiraWorkService.IsValidKey),
+            "JiraRequests.LoadFailed",
+            async (session, ct) => await _requests.GetMarksAsync(session, request!.Keys, ct));
+
     [HttpGet("/JiraRequests/Siblings")]
     public Task<IActionResult> Siblings([FromQuery] string? key) =>
         ReadAsync(

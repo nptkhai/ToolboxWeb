@@ -6,8 +6,8 @@ using ToolboxWeb.Web.ViewModels.Jira;
 namespace ToolboxWeb.Web.Services;
 
 /// <summary>
-/// Figures for the Jira Dashboard (stage 5.1): the summary cards and the hours-logged chart.
-/// Pure functions over the rows and worklogs the controller already loaded.
+/// Hours, work logs and working days as every Jira screen counts them. Pure functions; the figures
+/// of Statistics are in <see cref="JiraStatistics"/>.
 /// </summary>
 public static partial class JiraDashboardMetrics
 {
@@ -93,152 +93,7 @@ public static partial class JiraDashboardMetrics
             : 0;
     }
 
-    /// <summary>
-    /// Working hours expected so far in the period: Monday to Friday, 8 h a day, from the start of
-    /// the period to today (or the end, if the period is over). Public holidays are not known.
-    /// </summary>
-    public static decimal ExpectedHours(DateTime rangeStart, DateTime rangeEnd, DateTime today, decimal hoursPerDay = HoursPerWorkingDay)
-    {
-        var last = rangeEnd.Date < today ? rangeEnd.Date : today;
-        var days = 0;
-        for (var day = rangeStart.Date; day <= last; day = day.AddDays(1))
-        {
-            if (IsWorkingDay(day))
-            {
-                days++;
-            }
-        }
-
-        return days * hoursPerDay;
-    }
-
-    public static JiraDashboardSummaryViewModel BuildSummary(
-        IReadOnlyList<JiraDashboardRowViewModel> rows,
-        DateTime rangeStart,
-        DateTime rangeEnd,
-        DateTime today,
-        IReadOnlyList<JiraDashboardRowViewModel>? previousRows,
-        decimal hoursPerDay = HoursPerWorkingDay)
-    {
-        static bool IsDone(JiraDashboardRowViewModel row) => row.StatusTone == JiraStatus.Done;
-        var done = rows.Count(IsDone);
-        var estimate = rows.Sum(x => x.EstimateHours);
-        var logged = rows.Sum(x => x.LoggedHours);
-
-        // The estimate is for the whole subtask, so it is compared with every hour logged on it,
-        // and only once the subtask is finished. Subtasks without an estimate are support work.
-        var estimatedDone = rows.Where(x => x.EstimateHours > 0 && IsDone(x)).ToArray();
-        var doneEstimate = estimatedDone.Sum(x => x.EstimateHours);
-        var doneLogged = estimatedDone.Sum(x => x.TotalLoggedHours);
-        var support = rows.Where(x => x.EstimateHours <= 0 && x.LoggedHours > 0).ToArray();
-
-        return new JiraDashboardSummaryViewModel
-        {
-            SubtaskCount = rows.Count,
-            IssueCount = rows
-                .Select(x => string.IsNullOrWhiteSpace(x.IssueKey) ? x.SubTaskKey : x.IssueKey)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Count(),
-            DoneCount = done,
-            OpenCount = rows.Count - done,
-            OverdueCount = rows.Count(x => x.IsOverdue),
-            UnestimatedCount = rows.Count(x => x.EstimateHours <= 0 && !IsDone(x)),
-            EstimateHours = estimate,
-            LoggedHours = logged,
-            ExpectedHours = ExpectedHours(rangeStart, rangeEnd, today, hoursPerDay),
-            LogPercent = doneEstimate > 0 ? (int)Math.Round(doneLogged / doneEstimate * 100m, MidpointRounding.AwayFromZero) : null,
-            EstimatedDoneCount = estimatedDone.Length,
-            EstimatedDoneLoggedHours = doneLogged,
-            EstimatedDoneEstimateHours = doneEstimate,
-            SupportHours = support.Sum(x => x.LoggedHours),
-            SupportCount = support.Length,
-            ProgressPercent = rows.Count > 0 ? (int)Math.Round(done * 100m / rows.Count, MidpointRounding.AwayFromZero) : 0,
-            PreviousLoggedHours = previousRows?.Sum(x => x.LoggedHours),
-            PreviousDoneCount = previousRows?.Count(IsDone),
-            PreviousSubtaskCount = previousRows?.Count
-        };
-    }
-
-    /// <summary>
-    /// Hours the user logged per day of the period (per month in the Year view), across every
-    /// loaded issue, with the 8 h target of each working day.
-    /// </summary>
-    public static IReadOnlyList<JiraDashboardLogBarViewModel> BuildLogBars(
-        IReadOnlyList<JiraIssue> issues,
-        string periodType,
-        DateTime rangeStart,
-        DateTime rangeEnd,
-        DateTime today,
-        string currentUsername,
-        JiraRules? rules = null)
-    {
-        var r = rules ?? JiraRules.Default;
-        var hoursByDay = issues
-            .SelectMany(issue => OwnWorklogs(issue.Worklogs, rangeStart, rangeEnd, currentUsername))
-            .GroupBy(WorklogDay)
-            .ToDictionary(g => g.Key, g => g.Sum(r.Hours));
-
-        if (periodType == "year")
-        {
-            return Enumerable.Range(0, 12).Select(offset =>
-            {
-                var month = new DateTime(rangeStart.Year, 1, 1).AddMonths(offset);
-                var monthEnd = month.AddMonths(1).AddDays(-1);
-                return new JiraDashboardLogBarViewModel
-                {
-                    Key = month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-                    Hours = hoursByDay.Where(x => x.Key >= month && x.Key <= monthEnd).Sum(x => x.Value),
-                    TargetHours = Enumerable.Range(0, monthEnd.Day).Count(d => IsWorkingDay(month.AddDays(d))) * r.HoursPerDay,
-                    IsToday = today >= month && today <= monthEnd,
-                    IsFuture = month > today
-                };
-            }).ToArray();
-        }
-
-        var bars = new List<JiraDashboardLogBarViewModel>();
-        for (var day = rangeStart.Date; day <= rangeEnd.Date; day = day.AddDays(1))
-        {
-            bars.Add(new JiraDashboardLogBarViewModel
-            {
-                Key = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                Hours = hoursByDay.GetValueOrDefault(day),
-                TargetHours = IsWorkingDay(day) ? r.HoursPerDay : 0,
-                IsToday = day == today,
-                IsFuture = day > today
-            });
-        }
-
-        return bars;
-    }
-
-    /// <summary>
-    /// Hours the user logged in the period per Sub-task Type (Developing, Meeting, Annual Leave…),
-    /// most first; subtasks without a type come last.
-    /// </summary>
-    public static IReadOnlyList<JiraHoursByTypeViewModel> HoursByType(IReadOnlyList<JiraDashboardRowViewModel> rows)
-    {
-        return rows
-            .Where(x => x.LoggedHours > 0)
-            .GroupBy(x => x.SubTaskType?.Trim() ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new JiraHoursByTypeViewModel(g.Key, g.Sum(x => x.LoggedHours), g.Count()))
-            .OrderBy(x => x.Type.Length == 0)
-            .ThenByDescending(x => x.Hours)
-            .ToArray();
-    }
-
     public static bool IsWorkingDay(DateTime day) => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
-
-    /// <summary>The period of the same length just before this one: last week, last month, last year.</summary>
-    public static (DateTime Start, DateTime End) PreviousRange(string periodType, DateTime rangeStart)
-    {
-        return periodType switch
-        {
-            "day" => (rangeStart.AddDays(-1), rangeStart.AddDays(-1)),
-            "month" => (rangeStart.AddMonths(-1), rangeStart.AddDays(-1)),
-            "year" => (rangeStart.AddYears(-1), rangeStart.AddDays(-1)),
-            _ => (rangeStart.AddDays(-7), rangeStart.AddDays(-1))
-        };
-    }
 
     [GeneratedRegex(@"(?<amount>\d+(?:[.,]\d+)?)\s*(?<unit>[wdhm])", RegexOptions.IgnoreCase)]
     private static partial Regex JiraDuration();

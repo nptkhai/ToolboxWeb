@@ -172,6 +172,51 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
+    public async Task Jira_checks_the_names_in_a_query_that_was_written_by_a_model()
+    {
+        // Without this Jira 9.14 answers "nothing found" to a status that does not exist (JIRA_API.md).
+        await OpenAsync();
+        object? strict = null;
+        Seen.Answer = (name, args) =>
+        {
+            strict = name == "SearchWorkAsync" ? args![3] : strict;
+            return null;
+        };
+        await AskAsync(McpTools.Search, new { jql = "assignee = currentUser()" });
+        Assert.Equal(true, strict);
+        await AskAsync(McpTools.MyWork);
+        Assert.Equal(false, strict);
+    }
+
+    [Fact]
+    public async Task Lately_finished_work_comes_first_and_a_long_list_says_that_there_is_more()
+    {
+        await OpenAsync();
+        var start = new DateTime(2026, 12, 1);
+        var issues = Enumerable.Range(1, 60).Select(i => new JiraWorkIssue { Key = $"A-{i}", Summary = "Việc", StatusCategory = "done", Updated = start.AddHours(i), DueDate = start.AddDays(-i).ToString("yyyy-MM-dd") }).ToList();
+        Seen.Answer = (name, args) => name == "SearchWorkAsync" ? Task.FromResult(new JiraWorkSearchResult { Issues = ((string)args![0]!).Contains("subTaskIssueTypes", StringComparison.Ordinal) ? issues : [], Total = 60 }) : null;
+        var finished = (await AskAsync(McpTools.MyWork, new { finished_days = 30 }))["finishedSubtasks"]!;
+        Assert.Equal((60, true, "A-60"), ((int)finished["count"]!, (bool)finished["more"]!, (string)finished["issues"]![0]!["key"]!));
+    }
+
+    [Fact]
+    public void Lists_that_are_too_long_lose_their_ends_but_none_goes_missing()
+    {
+        static object List(string name, int count) => new { count, issues = Enumerable.Range(1, count).Select(i => new { key = $"{name}-{i}", title = new string('x', 100) }).ToList() };
+        var answer = new { open = List("O", 10), finished = List("F", 50), waiting = List("W", 20) };
+        var text = JiraReadTools.FinishList(answer, 6000);
+        Assert.InRange(text.Length, 5700, 6000);
+        var cut = JsonNode.Parse(text)!;
+        Assert.Equal((10, 10, null), ((int)cut["open"]!["count"]!, cut["open"]!["issues"]!.AsArray().Count, cut["open"]!["more"]));
+        Assert.Equal((50, true, "F-1"), ((int)cut["finished"]!["count"]!, (bool)cut["finished"]!["more"]!, (string)cut["finished"]!["issues"]![0]!["key"]!));
+        Assert.Equal("W-1", (string)cut["waiting"]!["issues"]![0]!["key"]!);
+        Assert.Equal(JiraReadTools.Finish(answer), JiraReadTools.FinishList(answer, 100000));
+        // One long flat list, as a search gives it.
+        var search = JsonNode.Parse(JiraReadTools.FinishList(new { more = false, issues = Enumerable.Range(1, 90).Select(i => new { key = $"A-{i}" }).ToList() }, 500))!;
+        Assert.True((bool)search["more"]! && search["issues"]!.AsArray().Count is > 10 and < 90);
+    }
+
+    [Fact]
     public async Task Blocked_projects_are_not_read_and_not_listed()
     {
         await OpenAsync();

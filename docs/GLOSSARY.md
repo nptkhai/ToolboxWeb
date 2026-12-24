@@ -29,6 +29,7 @@ Tên trạng thái lấy từ Jira ("To Do", "In Progress", "Done"…) giữ ngu
 | Due date | Hạn |
 | Estimate | Ước tính |
 | Logged / Log time | Đã log |
+| Late work log | Log giờ trễ (ghi sau ngày làm) |
 | Summary | Tiêu đề |
 | Assignee | Người thực hiện |
 | Reporter | Người báo cáo |

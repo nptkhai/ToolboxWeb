@@ -25,7 +25,7 @@
         "Menu.log", "Menu.lock", "Menu.unlock", "Menu.date", "Menu.dateEstimate", "Menu.unplan", "Menu.days", "Menu.jiraDay",
         "Said.moved", "Said.unplanned", "Said.undone", "Said.locked", "Said.unlocked", "Said.lockedMany", "Said.unlockedMany", "Said.otherWeek", "Said.nothing",
         "Edit.DateWrong", "Edit.DateNeeded", "Edit.EstimateWrong",
-        "Detail.virtual", "Detail.day", "Detail.noDay", "Detail.jiraDay", "Detail.logged", "Detail.priority", "Detail.status", "Detail.type", "Detail.assignee",
+        "Detail.virtual", "Detail.day", "Detail.noDay", "Detail.jiraDay", "Detail.logged", "Detail.priority", "Detail.status", "Detail.type",
         "Bar.Text", "Discard.Title", "Discard.Message", "Discard.Ok", "UnlockAll.Title", "UnlockAll.Message", "UnlockAll.Ok", "Summary.Undo", "Summary.Close", "Summary.Left", "Left.full", "Left.noestimate", "Left.nosubtask", "Left.waiting",
         "Plan.Done", "Plan.Nothing", "Plan.OtherWeeks", "Plan.Big", "Plan.PastParent",
         "Auto.Group.codes", "Auto.Group.projects", "Auto.Group.late", "Auto.Group.rest", "Auto.Last", "Auto.Up", "Auto.Down", "Auto.Remove", "Auto.Add.codes", "Auto.Add.projects",
@@ -42,8 +42,8 @@
     // Said the same way as on the Requests and Workflow screens, whose dialogs this page uses.
     string[] requests =
     [
-        "Loading", "LoadFailed", "DetailFailed", "Retry", "Truncated", "Today", "NoDue", "NoEstimate", "Unassigned", "OpenInJira", "OpenCatalogs", "NoDescription",
-        "Content.Subtask", "Content.Parent", "Field.Parent", "Field.Due", "Field.Estimate", "New.accept", "Keys.NextPrev", "Keys.Log", "Skip.there", "Skip.noroute", "Bulk.Some", "Bulk.Limit", "Bulk.Hidden", "Bulk.MenuTitle",
+        "Loading", "LoadFailed", "Retry", "Truncated", "Today", "NoDue", "NoEstimate", "Unassigned", "OpenInJira", "OpenCatalogs",
+        "Field.Parent", "Field.Due", "Field.Estimate", "New.accept", "Keys.NextPrev", "Keys.Log", "Skip.there", "Skip.noroute", "Bulk.Some", "Bulk.Limit", "Bulk.Hidden", "Bulk.MenuTitle",
         .. JiraDialogTexts.Create, .. JiraDialogTexts.Accept, .. JiraDialogTexts.Log
     ];
     string[] workflow = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.ClearSelection", "Keys.Tick", "Move.ResolutionNeeded", "Move.ResolutionOptional"];
@@ -60,7 +60,6 @@
         logDayUrl = Url.Action("LogDay", "JiraRequests"),
         logUrl = Url.Action("Worklog", "JiraRequests"),
         logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
-        issueUrl = Url.Action("Issue", "JiraWorkflow"),
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
@@ -80,6 +79,7 @@
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-schedule.css" asp-append-version="true" />
     @if (AiAccess.IsAllowed)
     {
@@ -163,6 +163,7 @@
     <script src="~/js/jira-common.js" asp-append-version="true"></script>
     <partial name="_JiraCatalogScript" model="Model" />
     <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <partial name="_JiraIssueView" />
     <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
     <script src="~/js/jira-schedule-rules.js" asp-append-version="true"></script>
     <partial name="_AiAssist" />

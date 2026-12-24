@@ -183,9 +183,9 @@ public sealed partial class AiEstimateCheckTests : IDisposable
         public int Reads { get; set; }
 
         public Task<JiraWorkSearchResult> SearchAsync(JiraSession session, string jql, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default) =>
-            SearchFirstAsync(session, jql, 1000, extraFields, cancellationToken);
+            SearchFirstAsync(session, jql, 1000, extraFields, strict: false, cancellationToken);
 
-        public Task<JiraWorkSearchResult> SearchFirstAsync(JiraSession session, string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default)
+        public Task<JiraWorkSearchResult> SearchFirstAsync(JiraSession session, string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, bool strict = false, CancellationToken cancellationToken = default)
         {
             Reads++;
             var keys = jql.StartsWith("key in (", StringComparison.Ordinal) ? jql[8..^1].Split(", ") : null;

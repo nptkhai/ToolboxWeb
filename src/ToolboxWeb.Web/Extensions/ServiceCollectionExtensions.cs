@@ -42,7 +42,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJiraDueDateService, JiraDueDateService>();
         services.AddScoped<IJiraCatalogService, JiraCatalogService>();
         services.AddSingleton<JiraCatalogProgress>();
+        services.AddScoped<IJiraStatisticsService, JiraStatisticsService>();
+        services.AddSingleton<JiraStatSyncRuns>();
         services.AddScoped<IJiraWorkService, JiraWorkService>();
+        services.AddScoped<IJiraIssueService, JiraIssueService>();
         services.AddScoped<IJiraRequestService, JiraRequestService>();
         services.AddScoped<IJiraTransitionService, JiraTransitionService>();
         services.AddScoped<IJiraSubtaskService, JiraSubtaskService>();

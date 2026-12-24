@@ -809,16 +809,19 @@
 
     // ------------------------------------------------------------ requests, times, people, Jira's HTML
     /**
-     * GET, or POST when there is a body, answering JiraApiResponse.data; throws with the server's
-     * message. settings: { token, loginUrl }; an ended Jira session goes to loginUrl.
+     * GET, or POST when there is a body (an object, or a FormData with a file), answering
+     * JiraApiResponse.data; throws with the server's message. settings: { token, loginUrl }; an
+     * ended Jira session goes to loginUrl.
      */
     async function request(url, body, settings) {
+        const form = body instanceof FormData;
         const response = await fetch(url, {
             method: body ? 'POST' : 'GET',
             headers: Object.assign(
                 { 'X-Requested-With': 'XMLHttpRequest' },
-                body ? { 'Content-Type': 'application/json', 'RequestVerificationToken': settings.token || '' } : {}),
-            body: body ? JSON.stringify(body) : undefined
+                body ? { 'RequestVerificationToken': settings.token || '' } : {},
+                body && !form ? { 'Content-Type': 'application/json' } : {}),
+            body: form ? body : body ? JSON.stringify(body) : undefined
         });
         const result = await response.json().catch(() => null);
         if (result?.requiresLogin) {
@@ -873,29 +876,46 @@
         return 'is-neutral';
     }
 
-    /** Jira's rendered HTML, cleaned (needs DOMPurify): no scripts or handlers, links and images pointed at Jira. */
-    function cleanHtml(html, browseBase) {
+    /**
+     * Jira's rendered HTML, cleaned (needs DOMPurify): no scripts or handlers, links and images
+     * pointed at Jira. files: { file, thumbnail }, the addresses Toolkit serves Jira's files at:
+     * pictures then show without a sign-in to Jira in this browser, and what stands for a file
+     * carries its id (data-iv-file) for the viewer (Content/js/jira-issue-view.js).
+     */
+    function cleanHtml(html, browseBase, files) {
         if (!window.DOMPurify) {
             const div = document.createElement('div');
             div.textContent = String(html || '').replace(/<[^>]*>/g, ' ');
             return escapeHtml(div.textContent);
         }
         const clean = window.DOMPurify.sanitize(String(html || ''), { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'] });
-        const holder = document.createElement('div');
-        holder.innerHTML = clean;
+        // A template is not part of the page yet: no picture is asked for before its address is right.
+        const template = document.createElement('template');
+        template.innerHTML = clean;
+        const holder = template.content;
         const base = browseBase || '';
         // Addresses Jira wrote relative to itself point at Jira, not at Toolkit.
         const onJira = (url) => (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('#') ? url : base + (url.startsWith('/') ? '' : '/') + url);
+        const fileAt = (url) => (files ? window.ToolboxJiraIssueRules.fileAt(url, base) : null);
+        // The small signs Jira puts beside a link to a file or an address say nothing here.
+        holder.querySelectorAll('img.rendericon').forEach((img) => {
+            const sup = img.closest('sup');
+            (sup && !sup.textContent.trim() ? sup : img).remove();
+        });
         holder.querySelectorAll('a[href]').forEach((a) => {
-            a.setAttribute('href', onJira(a.getAttribute('href') || ''));
+            const file = fileAt(a.getAttribute('href'));
+            if (file) a.dataset.ivFile = file.id;
+            a.setAttribute('href', file ? files.file + '?id=' + file.id : onJira(a.getAttribute('href') || ''));
             a.setAttribute('target', '_blank');
             a.setAttribute('rel', 'noopener noreferrer');
         });
         holder.querySelectorAll('img[src]').forEach((img) => {
-            img.setAttribute('src', onJira(img.getAttribute('src') || ''));
+            const file = fileAt(img.getAttribute('src'));
+            if (file && !img.closest('a')) img.dataset.ivFile = file.id;
+            img.setAttribute('src', file ? files[file.thumbnail ? 'thumbnail' : 'file'] + '?id=' + file.id : onJira(img.getAttribute('src') || ''));
             img.setAttribute('loading', 'lazy');
         });
-        return holder.innerHTML;
+        return template.innerHTML;
     }
 
     // Plain http has no clipboard API: a hidden text box and the copy command do the same.

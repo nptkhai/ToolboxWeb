@@ -645,7 +645,7 @@ public sealed partial class JiraClient : IJiraClient
 
     private const string WorkFields = "summary,status,issuetype,priority,assignee,reporter,duedate,timetracking,updated,project,parent";
 
-    public async Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default)
+    public async Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, bool strict = false, CancellationToken cancellationToken = default)
     {
         var fields = extraFields is { Count: > 0 } ? WorkFields + "," + string.Join(',', extraFields) : WorkFields;
         var issues = new List<JiraWorkIssue>();
@@ -653,7 +653,7 @@ public sealed partial class JiraClient : IJiraClient
         var total = 0;
         while (issues.Count < maxIssues)
         {
-            using var doc = JsonDocument.Parse(await PostSearchAsync(jql, issues.Count, Math.Min(PageSize, maxIssues - issues.Count), fields, cancellationToken));
+            using var doc = JsonDocument.Parse(await PostSearchAsync(jql, issues.Count, Math.Min(PageSize, maxIssues - issues.Count), fields, strict, cancellationToken));
             var root = doc.RootElement;
             total = root.TryGetProperty("total", out var totalValue) && totalValue.TryGetInt32(out var t) ? t : total;
             ReadWarnings(root, warnings);
@@ -674,15 +674,16 @@ public sealed partial class JiraClient : IJiraClient
 
     public async Task<int> CountIssuesAsync(string jql, CancellationToken cancellationToken = default)
     {
-        using var doc = JsonDocument.Parse(await PostSearchAsync(jql, 0, 0, "status", cancellationToken));
+        using var doc = JsonDocument.Parse(await PostSearchAsync(jql, 0, 0, "status", strict: false, cancellationToken));
         return doc.RootElement.TryGetProperty("total", out var total) && total.TryGetInt32(out var n) ? n : 0;
     }
 
     public async Task<JiraIssueDetail> GetIssueDetailAsync(string issueKey, CancellationToken cancellationToken = default)
     {
         using var doc = JsonDocument.Parse(await GetStringAsync(
-            "/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "?fields=description,comment,created&expand=renderedFields",
+            "/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "?fields=" + WorkFields + ",description,comment,created,subtasks,attachment&expand=renderedFields",
             cancellationToken));
+        var me = await GetMyNameAsync(cancellationToken);
         var root = doc.RootElement;
         var fields = root.TryGetProperty("fields", out var f) ? f : default;
         var rendered = root.TryGetProperty("renderedFields", out var r) && r.ValueKind == JsonValueKind.Object ? r : default;
@@ -704,6 +705,8 @@ public sealed partial class JiraClient : IJiraClient
                 var html = index < renderedList.Count ? ReadString(renderedList[index], "body") : null;
                 comments.Add(new JiraIssueComment
                 {
+                    Id = ReadString(item, "id") ?? string.Empty,
+                    Mine = IsBy(item, me),
                     Author = author ?? string.Empty,
                     Created = ParseJiraDate(ReadString(item, "created")),
                     BodyHtml = html ?? System.Net.WebUtility.HtmlEncode(ReadString(item, "body") ?? string.Empty)
@@ -716,6 +719,8 @@ public sealed partial class JiraClient : IJiraClient
         return new JiraIssueDetail
         {
             Key = ReadString(root, "key") ?? issueKey,
+            Issue = MapWorkIssue(root),
+            Attachments = ReadAttachments(fields),
             DescriptionHtml = description
                 ?? System.Net.WebUtility.HtmlEncode(fields.ValueKind == JsonValueKind.Object ? ReadString(fields, "description") ?? string.Empty : string.Empty),
             Created = fields.ValueKind == JsonValueKind.Object ? ParseJiraDate(ReadString(fields, "created")) : null,
@@ -873,20 +878,23 @@ public sealed partial class JiraClient : IJiraClient
 
     // POST /rest/api/2/search: the query in the body, so a long query does not hit a URL limit.
     // validateQuery is a boolean: Jira Server and Data Center read it as true/false and answer
-    // 400 to anything else ("warn" is understood by Jira Cloud only); false turns a value this
-    // account cannot see into a warning instead of an error, on every Jira.
+    // 400 to anything else ("warn" is understood by Jira Cloud only). false is for the screens,
+    // whose queries hold names a person picked earlier: one that is gone does not stop the list.
+    // It is not a check: Jira 9.14 warns about an unknown person only; an unknown project, status,
+    // type, field or function finds nothing, or is left out of the query, without a word. So a query
+    // that a person or a model wrote by hand is sent strict.
     // A Jira or proxy that does not take POST here gets the same search as GET, as the Task
     // management screen sends it, while the address stays short enough.
     private const int MaxGetSearchLength = 6000;
 
-    private async Task<string> PostSearchAsync(string jql, int startAt, int maxResults, string fields, CancellationToken cancellationToken)
+    private async Task<string> PostSearchAsync(string jql, int startAt, int maxResults, string fields, bool strict, CancellationToken cancellationToken)
     {
         var body = JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["jql"] = jql,
             ["startAt"] = startAt,
             ["maxResults"] = maxResults,
-            ["validateQuery"] = false,
+            ["validateQuery"] = strict,
             ["fields"] = fields.Split(',')
         });
         var response = await SendAsync(() =>
@@ -901,7 +909,7 @@ public sealed partial class JiraClient : IJiraClient
 
         var path = "/rest/api/2/search?startAt=" + startAt.ToString(CultureInfo.InvariantCulture)
             + "&maxResults=" + maxResults.ToString(CultureInfo.InvariantCulture)
-            + "&validateQuery=false&fields=" + Uri.EscapeDataString(fields)
+            + "&validateQuery=" + (strict ? "true" : "false") + "&fields=" + Uri.EscapeDataString(fields)
             + "&jql=" + Uri.EscapeDataString(jql);
         if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.UnsupportedMediaType
             && Url(path).Length <= MaxGetSearchLength)
@@ -1120,6 +1128,7 @@ public sealed partial class JiraClient : IJiraClient
     public void Dispose()
     {
         _http.Dispose();
+        _files?.Dispose();
         _fieldLock.Dispose();
     }
 }

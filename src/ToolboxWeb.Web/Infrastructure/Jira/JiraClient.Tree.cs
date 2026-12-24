@@ -62,7 +62,7 @@ public sealed partial class JiraClient
         var jql = $"project = \"{project}\" AND issuetype in {(subtasks ? "subTaskIssueTypes()" : "standardIssueTypes()")} ORDER BY "
             + (subtasks || !hasRank ? "key ASC" : "Rank ASC");
         var fields = "summary,status,issuetype," + (subtasks ? "parent" : epicField);
-        using var doc = JsonDocument.Parse(await PostSearchAsync(jql, startAt, maxResults, fields.TrimEnd(','), cancellationToken));
+        using var doc = JsonDocument.Parse(await PostSearchAsync(jql, startAt, maxResults, fields.TrimEnd(','), strict: false, cancellationToken));
         return new JiraTreePage(
             Items(doc.RootElement, "issues").Select(x => MapTreeIssue(x, epicField)).ToList(),
             doc.RootElement.TryGetProperty("total", out var total) && total.TryGetInt32(out var n) ? n : 0);
@@ -98,7 +98,7 @@ public sealed partial class JiraClient
         }
 
         using var doc = JsonDocument.Parse(await PostSearchAsync(
-            $"project = \"{project}\" AND issueLinkType = \"{ParentOf}\" ORDER BY key ASC", 0, MaxParentLinks, "issuelinks", cancellationToken));
+            $"project = \"{project}\" AND issueLinkType = \"{ParentOf}\" ORDER BY key ASC", 0, MaxParentLinks, "issuelinks", strict: false, cancellationToken));
         return Items(doc.RootElement, "issues")
             .SelectMany(issue => Items(issue.TryGetProperty("fields", out var fields) ? fields : default, "issuelinks")
                 .Where(link => link.TryGetProperty("type", out var t) && ReadString(t, "id") == type && link.TryGetProperty("outwardIssue", out _))
@@ -141,7 +141,7 @@ public sealed partial class JiraClient
     public async Task<List<JiraTreeRow>> GetTreeRowsAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default)
     {
         using var doc = JsonDocument.Parse(await PostSearchAsync(
-            "key in (" + string.Join(", ", issueKeys) + ")", 0, issueKeys.Count, RowFields, cancellationToken));
+            "key in (" + string.Join(", ", issueKeys) + ")", 0, issueKeys.Count, RowFields, strict: false, cancellationToken));
         return Items(doc.RootElement, "issues").Select(MapTreeRow).ToList();
     }
 
@@ -229,7 +229,7 @@ public sealed partial class JiraClient
 
     public async Task<int> GetLastNumberAsync(string project, CancellationToken cancellationToken = default)
     {
-        using var doc = JsonDocument.Parse(await PostSearchAsync($"project = \"{project}\" ORDER BY key DESC", 0, 1, "status", cancellationToken));
+        using var doc = JsonDocument.Parse(await PostSearchAsync($"project = \"{project}\" ORDER BY key DESC", 0, 1, "status", strict: false, cancellationToken));
         var key = Items(doc.RootElement, "issues").Select(x => ReadString(x, "key")).FirstOrDefault() ?? string.Empty;
         return int.TryParse(key[(key.LastIndexOf('-') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0;
     }

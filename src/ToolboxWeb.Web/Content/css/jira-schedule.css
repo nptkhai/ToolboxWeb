@@ -786,9 +786,10 @@
         margin-right: var(--space-1);
     }
 
-.sch-parent > p {
+.sch-parent {
     font-size: var(--text-sm);
-    margin: 0 0 var(--space-1);
+    margin: 0;
+    overflow-wrap: anywhere;
 }
 
 /* ------------------------------------------------------------------ buttons in a row, one or more pressed */

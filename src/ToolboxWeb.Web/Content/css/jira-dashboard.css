@@ -1,0 +1,507 @@
+/* Statistics (Views/Jira/Dashboard.cshtml, Content/js/jira-dashboard.js), on top of the .jira-kpi,
+   .jira-panel-head and .jira-chart rules in site.css. Tokens only. */
+
+/* ------------------------------------------------------------------ toolbar */
+
+.jd-toolbar {
+    justify-content: flex-start;
+}
+
+.jd-scope,
+.jd-sync {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.jd-scope[hidden] {
+    display: none;
+}
+
+/* Two short lines, so the bar stays one row beside the wide week picker. */
+.jd-sync-text {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    line-height: 1.3;
+    max-width: 96px;
+    text-align: right;
+}
+
+.jd-sync {
+    flex-wrap: nowrap;
+    margin-left: auto;
+}
+
+.jd-sync-text {
+    font-variant-numeric: tabular-nums;
+}
+
+.jd-menu-note {
+    color: var(--muted);
+    display: block;
+    font-size: var(--text-xs);
+    max-width: 32ch;
+    white-space: normal;
+}
+
+.is-syncing [data-jd-sync] .tbx-icon {
+    animation: jd-turn 1s linear infinite;
+}
+
+@keyframes jd-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .is-syncing [data-jd-sync] .tbx-icon {
+        animation: none;
+    }
+}
+
+/* ------------------------------------------------------------------ frame */
+
+.jd-body {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+    transition: opacity var(--duration) var(--ease);
+}
+
+.jd-body[hidden] {
+    display: none;
+}
+
+.is-loading .jd-body {
+    opacity: .6;
+}
+
+.jd-columns {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.jd-columns.is-wide-first {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.jd-panel {
+    min-width: 0;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.jd-panel > .jira-panel-head {
+    align-items: start;
+}
+
+.jd-none {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0;
+    padding: var(--space-2) 0;
+}
+
+/* ------------------------------------------------------------------ cards */
+
+.jd-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.jd-tag {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    margin-left: var(--space-1);
+    padding: 0 var(--space-1);
+    white-space: nowrap;
+}
+
+/* A figure with a list behind it: looks like the text around it until it is pointed at. */
+.jd-figure {
+    background: none;
+    border: 0;
+    border-radius: var(--radius-pill);
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    justify-self: start;
+    padding: 0;
+    text-align: left;
+    text-decoration: underline dotted var(--line-strong);
+    text-underline-offset: 4px;
+}
+
+    .jd-figure.jira-kpi-value {
+        font-size: var(--text-2xl);
+        font-weight: var(--weight-semibold);
+        line-height: 1.1;
+    }
+
+    .jd-figure:hover {
+        color: var(--accent);
+        text-decoration-color: currentColor;
+    }
+
+    .jd-figure:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .jd-figure.is-danger {
+        color: var(--danger);
+    }
+
+.jd-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+}
+
+/* ------------------------------------------------------------------ the yearly review */
+
+.jd-panel > .jd-review-head {
+    flex-wrap: nowrap;
+}
+
+.jd-score {
+    color: var(--muted);
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+}
+
+    .jd-score strong {
+        color: var(--text);
+        font-size: var(--text-2xl);
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--weight-semibold);
+    }
+
+.jd-parts {
+    display: grid;
+    gap: var(--space-3) var(--space-5);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.jd-part {
+    align-content: start;
+    display: grid;
+    gap: var(--space-1) var(--space-2);
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+    .jd-part .jira-meter,
+    .jd-part-detail {
+        grid-column: 1 / -1;
+    }
+
+.jd-part-name,
+.jd-part-score {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.jd-part-score {
+    font-variant-numeric: tabular-nums;
+}
+
+.jd-part-detail {
+    color: var(--muted);
+    font-size: var(--text-sm);
+}
+
+.jd-subhead {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: var(--space-4) 0 var(--space-1);
+}
+
+/* ------------------------------------------------------------------ rows that open a list */
+
+.jd-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .jd-list > li + li {
+        border-top: 1px solid var(--line);
+    }
+
+.jd-row {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--text);
+    display: flex;
+    font: inherit;
+    font-size: var(--text-sm);
+    gap: var(--space-3);
+    min-height: var(--row-height-comfortable);
+    padding: var(--space-1) var(--space-2);
+    text-align: left;
+    width: 100%;
+}
+
+button.jd-row {
+    cursor: pointer;
+}
+
+    button.jd-row:hover,
+    .jd-type:hover {
+        background: var(--hover);
+    }
+
+    button.jd-row:focus-visible,
+    .jd-type:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .jd-row > .tbx-icon {
+        color: var(--muted);
+        flex: none;
+    }
+
+.jd-row-lead {
+    flex: none;
+    font-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-semibold);
+    min-width: 44px;
+    text-align: right;
+}
+
+    .jd-row-lead.is-loss,
+    .jd-row-lead.is-danger {
+        color: var(--danger);
+    }
+
+.jd-row-main {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+}
+
+.jd-row-title {
+    font-weight: var(--weight-medium);
+}
+
+.jd-row-note {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.jd-row-count {
+    color: var(--muted);
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.jd-links {
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-2) var(--space-4);
+    margin: var(--space-3) 0 0;
+    padding: 0 var(--space-2);
+}
+
+    .jd-links a {
+        align-items: center;
+        display: inline-flex;
+        gap: var(--space-1);
+    }
+
+/* ------------------------------------------------------------------ chart */
+
+.jd-chart {
+    height: 260px;
+    /* ECharts moves its tooltip inside the box only after drawing it once: until then it would
+       widen a phone's page. */
+    overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ hours by kind of work */
+
+.jd-types {
+    display: grid;
+    list-style: none;
+    margin: 0 calc(-1 * var(--space-2));
+    padding: 0;
+}
+
+.jd-type {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--text);
+    cursor: pointer;
+    display: grid;
+    font: inherit;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    gap: var(--space-1) var(--space-3);
+    grid-template-columns: minmax(110px, 170px) minmax(60px, 1fr) 68px 44px 72px 176px;
+    min-height: var(--row-height);
+    padding: var(--space-1) var(--space-2);
+    text-align: right;
+    width: 100%;
+}
+
+.jd-type-name {
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jd-type.is-none .jd-type-name {
+    color: var(--muted);
+}
+
+.jd-type-bar {
+    background: var(--surface-2);
+    border-radius: var(--radius-pill);
+    height: 8px;
+    overflow: hidden;
+}
+
+    .jd-type-bar > span {
+        background: var(--accent-brand);
+        border-radius: inherit;
+        display: block;
+        height: 100%;
+        min-width: 2px;
+    }
+
+.jd-type-hours {
+    font-weight: var(--weight-semibold);
+}
+
+.jd-type-change,
+.jd-type-count,
+.jd-type-share {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ estimates */
+
+.jd-remark {
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    display: flex;
+    font-size: var(--text-xs);
+    gap: var(--space-2);
+    line-height: 1.5;
+    margin: var(--space-3) 0 0;
+    padding: var(--space-2);
+}
+
+    .jd-remark > .tbx-icon {
+        color: var(--muted);
+        flex: none;
+        margin-top: 2px;
+    }
+
+.jd-median {
+    align-items: baseline;
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-3);
+    justify-content: space-between;
+    margin: var(--space-3) 0 0;
+    padding: 0 var(--space-2);
+}
+
+/* ------------------------------------------------------------------ the list dialog */
+
+.jd-dialog {
+    max-width: min(1480px, calc(100vw - 32px));
+}
+
+.jd-dialog-head {
+    min-width: 0;
+}
+
+.jd-dialog-tools {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    justify-content: space-between;
+    margin-bottom: var(--space-3);
+}
+
+    .jd-dialog-tools > .btn {
+        margin-left: auto;
+    }
+
+.jd-list-grid {
+    min-height: 200px;
+}
+
+.jd-list-skeleton {
+    display: block;
+    height: 28px;
+    margin-bottom: var(--space-2);
+}
+
+/* ------------------------------------------------------------------ smaller windows */
+
+@media (max-width: 1200px) {
+    .jd-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .jd-columns,
+    .jd-columns.is-wide-first {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 700px) {
+    .jd-kpis,
+    .jd-parts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jd-sync {
+        flex-direction: row-reverse;
+        margin-left: 0;
+    }
+
+    .jd-sync-text {
+        max-width: none;
+        text-align: left;
+    }
+
+    .jd-type {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        padding-bottom: var(--space-2);
+    }
+
+    .jd-type-bar {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+
+    .jd-type-change {
+        display: none;
+    }
+
+    .jd-type-count {
+        grid-column: 1 / -1;
+        text-align: left;
+    }
+}

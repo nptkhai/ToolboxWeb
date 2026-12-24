@@ -3,7 +3,9 @@
 //   on their own (GET /JiraTree/Subtasks). Content/js/jira-tree-rules.js puts them together.
 // - The tree draws only the rows in sight, so a project with 12,000 issues opens in full at once.
 // - The picked branch is read when it is picked (GET /JiraTree/Branch), the people and hours of its
-//   table after it (POST /JiraTree/Rows), each once until Reload.
+//   table after it (POST /JiraTree/Rows), each once until Reload. Its files and comments are the
+//   blocks shared by the Jira screens (Content/js/jira-issue-view.js); it has no tabs, because the
+//   parent is one click away.
 // - Issue keys here open their branch, not Jira; the small icon beside them opens Jira. The address
 //   follows the branch (?project=…&key=…), so Back and a sent link work.
 // - New issues go through Content/js/jira-issue-create.js, new subtasks, status changes and logs
@@ -17,7 +19,7 @@
     const catalog = window.ToolboxJiraCatalog;
     const rules = window.ToolboxJiraTreeRules;
     const requestRules = window.ToolboxJiraRequestRules;
-    if (!root || !J || !catalog || !rules || !requestRules) {
+    if (!root || !J || !catalog || !rules || !requestRules || !window.ToolboxJiraIssueView) {
         return;
     }
 
@@ -133,6 +135,9 @@
         }
     });
 
+    // The files and comments of the picked branch.
+    const view = window.ToolboxJiraIssueView.create({ config, mover });
+
     const newSubtask = window.ToolboxJiraSubtask.create({
         config, mover,
         onCreated(issues, parentKey) {
@@ -182,6 +187,7 @@
             tree: rules.build(project, [], []), expanded: new Set([ROOT]), selected: ROOT, cursor: ROOT, wanted: null
         });
         state.branches.clear();
+        view.clear();
         state.info.clear();
         mover.live.clear();
         if (!before) state.query = els.filter.value = '';
@@ -546,6 +552,7 @@
     }
 
     function renderDetail() {
+        const back = view.hold();
         renderToolbar();
         renderBar();
         mover.unwidget(els.body);
@@ -559,6 +566,8 @@
         if (branch?.status === 'ready') {
             mover.bindBlock(els.body, branch.value.row.issue, (route) => startMove(branch.value.row.issue, { name: route.to.name, category: route.to.category, rows: [{ issue: branch.value.row.issue, route }], skipped: [] }));
             clipDescription();
+            view.showParts(els.body, { files: els.body.querySelector('[data-jt-files]'), comments: els.body.querySelector('[data-jt-comments]') }, node.key);
+            back();
         }
         renderHours();
         renderChildren();
@@ -618,7 +627,7 @@
         if (!branch) return head + skeleton(3) + '<section data-jt-children></section>';
         const full = branch.row.issue;
         const due = full.dueDate ? `${esc(J.displayDate(full.dueDate))}${full.daysLate > 0 ? ` <span class="wf-late">(${esc(fmt(text.Late, number(full.daysLate)))})</span>` : ''}` : esc(text.NoDue);
-        const description = J.cleanHtml(branch.descriptionHtml, config.browseBase);
+        const description = window.ToolboxJiraIssueView.clean(branch.descriptionHtml, config.browseBase);
         return head + mover.block(full)
             + `<div class="jt-cards"><section class="jt-card"><h3>${esc(text.Details)}</h3><dl class="jt-fields">`
             + field(text['Field.Type'], esc(full.issueType)) + field(text['Field.Status'], pill(full.status, full.statusCategory))
@@ -627,11 +636,11 @@
             + field(text['Field.Assignee'], esc(full.assignee || text.Unassigned)) + field(text['Field.Creator'], esc(branch.creator || '–'))
             + (full.reporter && full.reporter !== branch.creator ? field(text['Field.Reporter'], esc(full.reporter)) : '') + field(text['Field.Updated'], esc(J.wallDateTime(full.updated)))
             + `</dl><div data-jt-hours></div>${node.isEpic ? progressLine(node) : ''}</section></div>`
-            + `<section class="jt-block"><h3>${esc(text.Description)}</h3>`
+            + `<section class="jt-block" data-iv-of="${esc(node.key)}"><h3>${esc(text.Description)}</h3>`
             + (description.trim() ? `<div class="wf-rich jt-description${state.descOpen ? '' : ' is-clipped'}" id="jt-description">${description}</div>`
                 + `<button type="button" class="btn btn-link btn-sm jt-more" data-jt-more aria-controls="jt-description" aria-expanded="${state.descOpen}" hidden>${esc(text[state.descOpen ? 'Less' : 'More'])}</button>`
                 : `<p class="wf-muted">${esc(text.NoDescription)}</p>`)
-            + `</section><section data-jt-children></section>${linksHtml(branch.links)}`;
+            + `</section><div class="jt-block" data-jt-files></div><section data-jt-children></section>${linksHtml(branch.links)}<div class="jt-block" data-jt-comments></div>`;
     }
 
     /** "More" shows only when the text is really cut. */

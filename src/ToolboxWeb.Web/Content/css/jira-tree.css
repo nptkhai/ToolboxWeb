@@ -474,6 +474,14 @@
         margin: 0;
     }
 
+    /* The files and comments (jira-issue-view.js) take the headings of this screen. */
+    .jt-block .iv-part > .wf-label {
+        color: var(--text);
+        letter-spacing: normal;
+        margin-bottom: var(--space-2);
+        text-transform: none;
+    }
+
     .jt-block > .wf-note {
         display: flex;
         gap: var(--space-2);

@@ -70,7 +70,11 @@
         const entry = { instance, build };
         const draw = function () {
             const t = tokens();
-            instance.setOption(Object.assign(base(t), entry.build(t)), true);
+            const defaults = base(t);
+            const option = entry.build(t);
+            // A chart that sets its own tooltip words keeps the token colors of the box.
+            const tooltip = option.tooltip ? { tooltip: Object.assign({}, defaults.tooltip, option.tooltip) } : {};
+            instance.setOption(Object.assign(defaults, option, tooltip), true);
         };
 
         const resizer = typeof ResizeObserver === 'function'

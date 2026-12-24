@@ -19,6 +19,9 @@ public interface IJiraRequestService
     Task<JiraRequestSiblings> GetSiblingsAsync(JiraSession session, string parentKey, CancellationToken cancellationToken = default);
 
     Task<JiraIssueTimeline> GetTimelineAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>How many comments and files the issues have, and when somebody else last wrote.</summary>
+    Task<List<JiraIssueMark>> GetMarksAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken = default);
 }
 
 public sealed class JiraRequestService : IJiraRequestService
@@ -108,6 +111,9 @@ public sealed class JiraRequestService : IJiraRequestService
 
     public Task<JiraIssueTimeline> GetTimelineAsync(JiraSession session, string issueKey, CancellationToken cancellationToken = default) =>
         session.Client.GetTimelineAsync(issueKey, cancellationToken);
+
+    public Task<List<JiraIssueMark>> GetMarksAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken = default) =>
+        session.Client.GetMarksAsync(keys, cancellationToken);
 
     private async Task<JiraWorkSearchResult[]> SearchChunksAsync(JiraSession session, string jql, IEnumerable<string> keys, IReadOnlyList<string>? fields, CancellationToken cancellationToken) =>
         await Task.WhenAll(keys.Where(JiraWorkService.IsValidKey).Chunk(MaxKeys)

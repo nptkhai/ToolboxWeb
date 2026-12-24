@@ -167,6 +167,30 @@ public class AiJiraTests
     }
 
     [Fact]
+    public void Someone_mentioned_is_named_by_their_part_and_a_picture_leaves_a_mark()
+    {
+        static string Person(string name) => $"<a href=\"https://jira.test/secure/ViewProfile.jspa?name=x\" class=\"user-hover\" rel=\"x\">{name}</a>";
+        var text = Text(new JiraIssueDetail
+        {
+            DescriptionHtml = "<p><span class=\"image-wrap\"><img src=\"a.png\" width=\"900\"></span></p>",
+            Comments =
+            [
+                Comment("Chi L&ecirc;", 2, $"<p>{Person("B&igrave;nh Trần")} hỏi {Person("Chi Lê")} và {Person("An Nguyễn")} <img class=\"emoticon\" src=\"s.png\"></p>"),
+                Comment("Chi Lê", 3, "<p><img src=\"b.png\"/></p>"),
+                Comment("Chi Lê", 4, "<p><a href=\"https://jira.test/browse/A-1\" class=\"issue-link\">A-1</a> <img class=\"rendericon\" src=\"i.png\"></p>")
+            ]
+        }).ToString();
+        Assert.Contains("Ai.Label.Description:\nAi.Label.Picture\n", text);
+        Assert.Contains("other: @Ai.Label.Role.reporter hỏi @Ai.Label.Role.other và @Ai.Label.Role.assignee\n", text);
+        Assert.Contains("[C2] 03/12/2026, Ai.Label.Role.other: Ai.Label.Picture", text);
+        Assert.EndsWith("other: A-1", text);
+        foreach (var name in new[] { "Nguyễn", "Trần", "Lê" })
+        {
+            Assert.DoesNotContain(name, text);
+        }
+    }
+
+    [Fact]
     public void Later_comments_stay_out_of_the_check()
     {
         var text = Text(new JiraIssueDetail { Comments = [Comment("x", 2, "trước"), Comment("x", 9, "sau khi làm mất 7h")] }, until: new DateTime(2026, 12, 5)).ToString();

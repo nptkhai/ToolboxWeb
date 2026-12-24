@@ -157,8 +157,13 @@ dotnet run --project src\ToolboxWeb.Web\ToolboxWeb.Web.csproj -- --desktop --env
 - GĐ 5a, đã kiểm trên Jira giả: **Codex 0.180 thật** (gpt-6-luna) trả lời 12/12 lượt đúng khuôn với câu hướng dẫn hiện tại, mỗi câu khoảng 10 đến 17 giây; hỏi tiếp theo ngữ cảnh và từ chối đổi trạng thái đều đúng. Bản Server và Web trả 404. Câu hỏi, dữ liệu đọc và câu trả lời không có trong DB hay log.
 - GĐ 5b, đã kiểm với bản Server thật trên máy này, Jira giả và AI giả: tài khoản trong danh sách, ngoài danh sách, cấu hình mặc định, bản Web, trang mở qua HTTP từ địa chỉ khác (giả lập). Khóa không có trong DB dạng đọc được hay trong log.
 - **Chưa kiểm ở GĐ 5b:** chạy trên IIS thật, gọi dịch vụ thật bằng khóa thật từ máy chủ, nhiều người dùng cùng lúc.
-- **Chưa kiểm ở GĐ 5a:** Jira thật (JQL do AI viết có thể sai tên trạng thái hay dự án của công ty), Claude Code và khóa API thật.
-- **Chưa kiểm ở GĐ 4:** Claude Desktop thật, Jira thật, và cập nhật Toolkit bằng bộ cài trong lúc cầu nối đang chạy.
+- **Phần đọc của MCP và trợ lý, đã kiểm trên Jira thật ngày 25/12/2026** (chỉ đọc, không gọi AI nào, câu trả lời của AI là kịch bản viết sẵn): cả sáu công cụ; 37 issue có tiêu đề, trạng thái, hạn, ước lượng và giờ đã log khớp với Jira; giờ đã log của 6 ngày khớp với cách cộng tay. Đọc một issue khoảng 0,1 giây, tìm 0,1 đến 2,2 giây, việc của tôi 1 đến 4 giây. Đã sửa:
+  - Tên sai trong JQL từng cho kết quả rỗng hoặc bỏ mất điều kiện mà không báo. Câu tìm của AI nay gửi chế độ kiểm chặt (`strict`), Jira nói rõ tên nào sai để AI sửa.
+  - Kết quả dài từng bị cắt ngang ở trợ lý nên mất cả danh sách cuối. Nay danh sách dài nhất bớt dòng và ghi `more` (`JiraReadTools.FinishList`); việc đã xong xếp mới nhất trước.
+  - Người được nhắc bằng @ trong mô tả và bình luận từng hiện tên thật; nay ghi theo vai. Tên gõ tay như chữ thường thì vẫn còn.
+  - Ảnh nay để lại dấu "[ảnh]", nên yêu cầu chỉ có ảnh không còn bị coi là trống.
+- **Chưa kiểm ở GĐ 5a:** AI thật trên Jira thật (câu JQL AI tự viết, chất lượng câu trả lời), Claude Code và khóa API thật.
+- **Chưa kiểm ở GĐ 4:** Claude Desktop thật, ứng dụng AI thật hỏi Jira thật, và cập nhật Toolkit bằng bộ cài trong lúc cầu nối đang chạy.
 - **Chưa kiểm ở GĐ 3:** Claude Code trả lời thật (mới thử tới bước báo chưa đăng nhập); soạn log work bằng Codex thật.
 - **Chưa kiểm: gọi thật tới Claude hoặc OpenAI bằng khóa API** (cần khóa của chủ dự án), chất lượng câu trả lời trên issue thật, tốc độ đọc Jira thật, và danh sách model của máy chủ tương thích thật.
 - Che dữ liệu dựa trên dạng chữ quen thuộc, nên cách viết lạ có thể lọt. Vì vậy luôn có bước xem trước.

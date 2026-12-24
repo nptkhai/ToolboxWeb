@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Constants;
@@ -59,7 +61,7 @@ public sealed class AiJiraService(
         var rules = await tasks.EnsureAllowedAsync(parentKey, cancellationToken);
         var parentTask = work.GetRowAsync(session, parentKey, cancellationToken);
         var detailTask = work.GetIssueAsync(session, parentKey, cancellationToken);
-        var finishedTask = work.SearchFirstAsync(session, FinishedQuery, MaxFinished, null, cancellationToken);
+        var finishedTask = work.SearchFirstAsync(session, FinishedQuery, MaxFinished, null, strict: false, cancellationToken);
         await Task.WhenAll(parentTask, detailTask, finishedTask);
         var parent = parentTask.Result ?? throw Fail("Jira.NotFound");
         var finished = finishedTask.Result.Issues.Where(x => IsAllowed(x, rules) && x.Parent != parent.Key);
@@ -119,7 +121,7 @@ public sealed class AiJiraService(
     public async Task<IReadOnlyList<AiTrialItem>> PrepareTrialAsync(JiraSession session, CancellationToken cancellationToken = default)
     {
         var rules = await tasks.EnsureAllowedAsync(null, cancellationToken);
-        var finished = (await work.SearchFirstAsync(session, FinishedQuery, MaxFinished, ["created"], cancellationToken)).Issues.Where(x => IsAllowed(x, rules)).ToList();
+        var finished = (await work.SearchFirstAsync(session, FinishedQuery, MaxFinished, ["created"], strict: false, cancellationToken)).Issues.Where(x => IsAllowed(x, rules)).ToList();
         var chosen = finished.Where(x => x is { EstimateSeconds: > 0, SpentSeconds: > 0, Created: not null } && x.Parent.Length > 0).Take(AiJiraRules.TrialSize).ToList();
         if (chosen.Count < AiJiraRules.MinTrial)
         {
@@ -258,7 +260,7 @@ public sealed class AiJiraService(
 }
 
 /// <summary>Writes an issue as plain labelled text, and remembers what the labels of its comments stand for.</summary>
-internal sealed class AiIssueText(IStringLocalizer localizer)
+internal sealed partial class AiIssueText(IStringLocalizer localizer)
 {
     private readonly StringBuilder _text = new();
     private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
@@ -297,7 +299,7 @@ internal sealed class AiIssueText(IStringLocalizer localizer)
     /// <param name="until">Leaves out comments written later.</param>
     public void Body(JiraIssueDetail detail, JiraWorkIssue issue, int maxDescription, int maxComments, int maxCommentText, DateTime? until)
     {
-        var description = AiRedactor.PlainText(detail.DescriptionHtml);
+        var description = Read(detail.DescriptionHtml, issue);
         if (description.Length > maxDescription)
         {
             description = description[..maxDescription] + "…";
@@ -312,7 +314,7 @@ internal sealed class AiIssueText(IStringLocalizer localizer)
         var room = maxCommentText;
         foreach (var comment in all.AsEnumerable().Reverse())
         {
-            var body = AiRedactor.PlainText(comment.BodyHtml);
+            var body = Read(comment.BodyHtml, issue);
             if (body.Length == 0)
             {
                 continue;
@@ -332,7 +334,7 @@ internal sealed class AiIssueText(IStringLocalizer localizer)
             return;
         }
 
-        var written = all.Count(x => AiRedactor.PlainText(x.BodyHtml).Length > 0);
+        var written = all.Count(x => Read(x.BodyHtml, issue).Length > 0);
         if (written > kept.Count)
         {
             _notes.Add(localizer["Ai.Note.CommentsCut", issue.Key, kept.Count, written].Value);
@@ -349,11 +351,32 @@ internal sealed class AiIssueText(IStringLocalizer localizer)
         }
     }
 
-    private static string Role(JiraIssueComment comment, JiraWorkIssue issue) =>
-        comment.Author.Length == 0 ? "other"
-        : comment.Author == issue.Assignee ? "assignee"
-        : comment.Author == issue.Reporter ? "reporter"
+    // A person mentioned with @ is named by their part too. A picture leaves a mark: many requests
+    // are a screenshot only, and without it they would look empty.
+    private string Read(string html, JiraWorkIssue issue)
+    {
+        var text = Mention().Replace(html, m => "@" + localizer["Ai.Label.Role." + Role(WebUtility.HtmlDecode(m.Groups[1].Value).Trim(), issue)].Value);
+        text = Picture().Replace(text, m => SmallPicture().IsMatch(m.Value) ? string.Empty : " " + localizer["Ai.Label.Picture"].Value + " ");
+        return AiRedactor.PlainText(text);
+    }
+
+    private static string Role(JiraIssueComment comment, JiraWorkIssue issue) => Role(comment.Author, issue);
+
+    private static string Role(string person, JiraWorkIssue issue) =>
+        person.Length == 0 ? "other"
+        : person == issue.Assignee ? "assignee"
+        : person == issue.Reporter ? "reporter"
         : "other";
+
+    [GeneratedRegex(@"<a\b[^>]*\bclass=""[^""]*\buser-hover\b[^>]*>(.*?)</a\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 2000)]
+    private static partial Regex Mention();
+
+    [GeneratedRegex(@"<img\b[^>]*>", RegexOptions.IgnoreCase, 2000)]
+    private static partial Regex Picture();
+
+    // The smiley and the little icon next to a link.
+    [GeneratedRegex(@"\bclass=""[^""]*\b(?:emoticon|rendericon)\b", RegexOptions.IgnoreCase, 2000)]
+    private static partial Regex SmallPicture();
 
     public override string ToString() => _text.ToString().ReplaceLineEndings("\n").Trim();
 }

@@ -7,8 +7,9 @@
 //   (by their project's scheme) are left out in the browser. Only the open tab reads its issues
 //   (POST /JiraWorkflow/Search); the other tabs are only counted (POST /JiraWorkflow/Count).
 //   A tab read once stays in memory until Refresh, a sync or a change of its status filter.
-// - Master–detail: the list on the left, the picked issue on the right (fields, description and
-//   comments read when opened, cleaned with DOMPurify, and its place in the workflow).
+// - Master–detail: the list on the left, the picked issue on the right: its fields, then the
+//   tabs shared by the Jira screens (Content/js/jira-issue-view.js): the issue, its parent, its
+//   workflow, with files and comments read when opened.
 // - Time is logged on subtasks through Content/js/jira-worklog.js, on its own or before they are
 //   finished, and every status change goes through Content/js/jira-move.js, as on the Requests screen.
 // Preferences (status filter per tab, pinned tab, view, Kanban pins and limits) stay in
@@ -20,7 +21,7 @@
     const catalog = window.ToolboxJiraCatalog;
     const J = window.ToolboxJira;
     const requestRules = window.ToolboxJiraRequestRules;
-    if (!root || !catalog || !J || !requestRules) {
+    if (!root || !catalog || !J || !requestRules || !window.ToolboxJiraIssueView) {
         return;
     }
 
@@ -75,8 +76,6 @@
         query: '',
         chips: new Set(),       // overdue | waiting | noestimate | status:<id>
         selected: null,         // issue key
-        details: new Map(),     // issue key → { status, detail, error }
-        detailTab: 'content',
         countToken: 0,
         boardStart: new Map(),  // tab id → first column shown on the board
         drawerCollapsed: false, // Kanban: detail slid away but the card stays picked
@@ -127,6 +126,12 @@
     });
     const today = () => J.dates.formatIsoDate(J.dates.today());
 
+    // The tabs under the detail's head: texts, files, comments and the workflow (Content/js/jira-issue-view.js).
+    const view = window.ToolboxJiraIssueView.create({
+        config, mover,
+        siblings: { here: (key) => issuesOf(state.active).some((x) => x.key === key), open: (key) => select(key, true) }
+    });
+
     function startLog(issues) {
         const own = issues.filter(canLog);
         if (own.length > config.maxLogIssues) notify(fmt(text['Log.TooMany'], number(config.maxLogIssues)), 'info');
@@ -134,7 +139,6 @@
     }
 
     const { statusOf, workflowOf, wfStatus, routesFor, loadLive, shortName, unwidget } = mover;
-    const cleanHtml = (html) => J.cleanHtml(html, config.browseBase);
     const icon = (name, size) => (window.Toolbox?.icon ? window.Toolbox.icon(name, size || 16) : '');
     const keyLink = (key, inRow) => J.keyLink(key, config.browseBase, text.OpenInJira, inRow);
     const number = (value) => (window.Toolbox?.format ? window.Toolbox.format.number(value, 0) : String(value));
@@ -288,8 +292,6 @@
         if (state.active === tab) {
             if (!issuesOf(tab).some((x) => x.key === state.selected)) state.selected = null;
             render();
-            // A picked issue kept through a sync reads its description and comments again.
-            if (state.selected) loadDetail(state.selected);
         }
     }
 
@@ -314,7 +316,7 @@
         mover.live.clear();
         state.data.clear();
         state.counts.clear();
-        state.details.clear();
+        view.clear();
         state.selected = null;
         state.countToken++;
     }
@@ -539,52 +541,6 @@
         return `<div class="wf-field"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
     }
 
-    function flowHtml(issue) {
-        const match = workflowOf(issue);
-        if (!match.workflow) {
-            return `<p class="wf-muted">${esc(text['Flow.Unknown'])}</p>`;
-        }
-        const statuses = catalog.statusesOf(match.workflow);
-        const tone = (s) => ({ new: 'is-neutral', indeterminate: 'is-accent', done: 'is-success' }[s.category] || 'is-neutral');
-        const current = wfStatus(issue);
-        const next = catalog.stepsFrom(match.workflow, current);
-        const from = match.workflow.transitions
-            .filter((t) => t.to === current)
-            .map((t) => ({ name: t.name, from: statuses.find((s) => s.id === t.from) || { id: t.from, name: t.from, category: 'undefined' } }));
-        const source = { default: text['Flow.ByDefault'], inferred: text['Flow.Inferred'] }[match.source] || text['Flow.Mapped'];
-        return `<p class="wf-muted">${esc(match.workflow.displayName || match.workflow.name)} · ${esc(source)}</p>`
-            + `<p class="wf-label">${esc(text['Flow.Statuses'])}</p><div class="wf-flow-statuses">`
-            + statuses.map((s) => `<span class="tbx-pill ${tone(s)}${s.id === current ? ' is-current' : ''}"${s.id === current ? ` aria-current="step" title="${esc(text.Current)}"` : ''}>${esc(s.name)}</span>`).join('')
-            + '</div>'
-            + `<div class="wf-flow-cols"><div><p class="wf-label">${esc(text['Flow.Next'])}</p>`
-            + (next.length ? '<ul class="wf-steps">' + next.map((s) => `<li><span class="wf-step-name">${esc(s.name)}</span>${icon('chevron-right', 14)}<span class="tbx-pill ${tone(s.to)}">${esc(s.to.name)}</span></li>`).join('') + '</ul>'
-                : `<p class="wf-muted">${esc(text['Flow.NoNext'])}</p>`)
-            + `</div><div><p class="wf-label">${esc(text['Flow.From'])}</p>`
-            + (from.length ? '<ul class="wf-steps">' + from.map((s) => `<li><span class="tbx-pill ${tone(s.from)}">${esc(s.from.name)}</span>${icon('chevron-right', 14)}<span class="wf-step-name">${esc(s.name)}</span></li>`).join('') + '</ul>'
-                : `<p class="wf-muted">${esc(text['Flow.NoFrom'])}</p>`)
-            + '</div></div>';
-    }
-
-    function contentHtml(issue) {
-        const entry = state.details.get(issue.key);
-        if (!entry || entry.status === 'loading') return `<div class="wf-loading" role="status" aria-label="${esc(text.DetailLoading)}"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>`;
-        if (entry.status === 'error') return stateBlock('error', entry.error || text.DetailFailed);
-        const html = cleanHtml(entry.detail.descriptionHtml);
-        return html.trim() ? `<div class="wf-rich">${html}</div>` : `<p class="wf-muted">${esc(text.NoDescription)}</p>`;
-    }
-
-    function commentsHtml(issue) {
-        const entry = state.details.get(issue.key);
-        if (!entry || entry.status === 'loading') return `<div class="wf-loading" role="status" aria-label="${esc(text.DetailLoading)}"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>`;
-        if (entry.status === 'error') return stateBlock('error', entry.error || text.DetailFailed);
-        const comments = entry.detail.comments || [];
-        return (comments.length
-            ? '<ul class="wf-comments">' + comments.map((c) => `<li><div class="wf-comment-head"><strong>${esc(c.author)}</strong><span class="wf-muted">${esc(c.created ? wallDateTime(c.created) : '')}</span></div><div class="wf-rich">${cleanHtml(c.bodyHtml)}</div></li>`).join('') + '</ul>'
-            : `<p class="wf-muted">${esc(text.NoComments)}</p>`)
-            // Read only here: the link opens the issue in Jira to see every comment and reply.
-            + `<p class="wf-muted"><a href="${esc(J.browseUrl(config.browseBase, issue.key))}" target="_blank" rel="noopener noreferrer">${esc(fmt(text.CommentsMore, number(entry.detail.commentTotal || comments.length)))}</a></p>`;
-    }
-
     // The detail goes into the right column of the list, or into the sliding panel of the board.
     function detailBox() {
         return kanbanOn() ? els.drawerBody : els.detail;
@@ -593,6 +549,7 @@
     function renderDetail() {
         const issue = selectedIssue();
         const kanban = kanbanOn();
+        const back = view.hold();
         root.classList.toggle('is-detail-open', Boolean(issue) && !kanban);
         unwidget(els.detail);
         unwidget(els.drawerBody);
@@ -604,13 +561,6 @@
         }
         const match = workflowOf(issue);
         const steps = match.workflow ? catalog.statusesOf(match.workflow).length : 0;
-        const comments = state.details.get(issue.key)?.detail ? state.details.get(issue.key).detail.commentTotal || 0 : null;
-        const tabs = [
-            ['content', text['Tab.Content'], null],
-            ['flow', text['Tab.Flow'], steps || null],
-            ['comments', text['Tab.Comments'], comments]
-        ];
-        const body = state.detailTab === 'flow' ? flowHtml(issue) : state.detailTab === 'comments' ? commentsHtml(issue) : contentHtml(issue);
         const updated = wallDateTime(issue.updated);
         const projectKey = issue.project || catalog.projectOf(issue.key);
         const project = catalog.items(catalog.state, 'projects').find((p) => p.key === projectKey);
@@ -637,26 +587,11 @@
             + (issue.parent ? field(text['Field.Parent'], `${keyLink(issue.parent)} ${esc(issue.parentSummary)}`) : '')
             + field(text['Field.Assignee'], esc(issue.assignee || text.Unassigned))
             + field(text['Field.Updated'], esc(updated))
-            + '</dl><div class="ai-slot wf-ai" data-ai-summary-slot></div>'
-            + `<div class="wf-detail-tabs" role="tablist" aria-label="${esc(text.DetailTabs)}">`
-            + tabs.map(([id, label, n]) => `<button type="button" role="tab" class="wf-detail-tab" aria-selected="${state.detailTab === id}" data-wf-detail-tab="${id}">${esc(label)}${n !== null ? ` <span class="wf-detail-tab-count">(${number(n)})</span>` : ''}</button>`).join('')
-            + '</div>'
-            + `<div class="wf-detail-body" role="tabpanel">${body}</div>`
-            + '</div>';
+            + '</dl><div class="ai-slot wf-ai" data-ai-summary-slot></div><div data-wf-view></div></div>';
+        view.show(box.querySelector('[data-wf-view]'), { key: issue.key, parent: issue.parent, subtask: issue.subtask, issue });
+        back();
         window.ToolboxAi?.mountSummary(box.querySelector('[data-ai-summary-slot]'), issue.key);
         mover.bindBlock(box, issue, (route) => startMove([issue], route));
-    }
-
-    async function loadDetail(key) {
-        if (state.details.has(key) && state.details.get(key).status !== 'error') return;
-        state.details.set(key, { status: 'loading' });
-        try {
-            const detail = await request(config.issueUrl + '?key=' + encodeURIComponent(key));
-            state.details.set(key, { status: 'ready', detail });
-        } catch (error) {
-            state.details.set(key, { status: 'error', error: error?.message || text.DetailFailed });
-        }
-        if (state.selected === key) renderDetail();
     }
 
     function select(key, focus) {
@@ -665,7 +600,6 @@
         renderList();
         renderBoard();
         renderDetail();
-        if (key) loadDetail(key);
         if (focus) (kanbanOn() ? els.board : els.list).querySelector(`[data-wf-key="${CSS.escape(key)}"], [data-wf-card="${CSS.escape(key)}"]`)?.focus();
     }
 
@@ -776,6 +710,9 @@
             entry.issues = entry.issues.map((issue) => fresh.get(issue.key) || issue);
         });
         state.checked.clear();
+        // The parent's tab shows a status too.
+        fresh.forEach((issue, key) => view.renew('issue', key));
+        view.forget('siblings');
         const active = state.active && state.data.get(state.active.id);
         state.counts.clear();
         state.countToken++;
@@ -1280,7 +1217,7 @@
 
     els.refresh.addEventListener('click', () => {
         if (!state.active) return;
-        state.details.clear();
+        view.clear();
         state.counts.clear();
         state.countToken++;
         loadTab(state.active, true).then(countOthers);
@@ -1403,12 +1340,6 @@
     });
 
     [els.detail, els.drawerBody].forEach((box) => box.addEventListener('click', async (event) => {
-        const tab = event.target.closest('[data-wf-detail-tab]');
-        if (tab) {
-            state.detailTab = tab.dataset.wfDetailTab;
-            renderDetail();
-            return;
-        }
         if (event.target.closest('[data-wf-log]')) {
             startLog([selectedIssue()]);
             return;
@@ -1419,12 +1350,6 @@
             renderList();
             renderDetail();
             els.list.querySelector(`[data-wf-key="${CSS.escape(key || '')}"]`)?.focus();
-            return;
-        }
-        if (event.target.closest('[data-wf-retry]') && state.selected) {
-            state.details.delete(state.selected);
-            loadDetail(state.selected);
-            renderDetail();
             return;
         }
         const copy = event.target.closest('[data-wf-copy]');

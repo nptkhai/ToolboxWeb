@@ -68,13 +68,21 @@ const DESKTOP_EXTRA_PAGES = [
 ];
 
 const JIRA_PAGES = [
-  { name: 'jira-dashboard', path: '/statistics.html' },
+  // Statistics has figures only after a sync, so the first entry presses the button.
+  { name: 'jira-dashboard', path: '/statistics.html', click: '[data-jd-sync]' },
+  { name: 'jira-dashboard-year', path: '/statistics.html?periodType=year' },
+  { name: 'jira-dashboard-list', path: '/statistics.html?periodType=year', click: '[data-jd-kpis] [data-metric="open"]' },
   { name: 'jira-worklist-search', path: '/tasks.html' },
   { name: 'jira-worklist-board', path: '/tasks.html', click: '#jira-tab-board' },
   { name: 'jira-catalogs', path: '/catalogs.html' },
   { name: 'jira-catalogs-settings', path: '/catalogs.html', click: '#jc-tab-settings' },
   { name: 'jira-requests', path: '/requests.html' },
+  // The detail of an issue, shared by these screens: a subtask with its parent's files and comments.
+  { name: 'jira-requests-detail', path: '/requests.html', click: ['.rq-row.is-pending', '[data-iv-tab="parent"]'] },
+  { name: 'jira-requests-picture', path: '/requests.html', click: ['.rq-row.is-pending', '[data-iv-tab="parent"]', '.iv-thumb'] },
+  { name: 'jira-requests-sheet', path: '/requests.html', click: ['.rq-row.is-doing:has-text("HUFI-271")', '[data-iv-tab="parent"]', '.iv-file:has-text(".xlsx")'] },
   { name: 'jira-schedule', path: '/schedule.html' },
+  { name: 'jira-schedule-detail', path: '/schedule.html', click: ['[data-sch-card]:not([data-sch-card^="parent:"]):visible', '[data-iv-tab="parent"]'] },
   { name: 'jira-tree', path: '/project-tree.html?project=NTTM' },
   { name: 'jira-tree-branch', path: '/project-tree.html?project=NTTM', click: '.jt-table tbody tr [data-jt-open]' },
   { name: 'jira-workflow', path: '/workflow.html' }

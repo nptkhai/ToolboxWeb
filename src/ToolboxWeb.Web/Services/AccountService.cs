@@ -50,6 +50,7 @@ public class AccountService : IAccountService
         await _db.ActivityLogs.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.TabulatorTasks.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.JiraCatalogs.Where(x => x.UserId == userId).ExecuteDeleteAsync();
+        await _db.JiraStatSnapshots.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.FileRoots.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AiConnections.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AiSettings.Where(x => x.UserId == userId).ExecuteDeleteAsync();

@@ -38,6 +38,7 @@ eye
 eye-off
 file
 file-archive
+file-audio
 file-code
 file-diff
 file-image
@@ -46,6 +47,7 @@ file-plus
 file-spreadsheet
 file-text
 file-up
+file-video
 file-warning
 folder
 folder-open
@@ -91,6 +93,7 @@ monitor
 moon
 package
 panel-left
+paperclip
 pause
 pencil
 pin
@@ -105,6 +108,7 @@ refresh-cw
 rows-2
 save
 search
+send
 settings
 share-2
 shield-check

@@ -75,17 +75,27 @@ public sealed class JiraWorkSearchResult
 
 public sealed class JiraIssueComment
 {
+    public string Id { get; init; } = string.Empty;
     public string Author { get; init; } = string.Empty;
+
+    /// <summary>Written by the signed-in account; never marked as new.</summary>
+    public bool Mine { get; init; }
     public DateTime? Created { get; init; }
 
     /// <summary>The comment as Jira renders it (HTML); the page always cleans it with DOMPurify.</summary>
     public string BodyHtml { get; init; } = string.Empty;
 }
 
-/// <summary>What the detail of an issue adds to its list row: the description and the comments.</summary>
+/// <summary>What the detail of an issue adds to its list row: the description, the files and the comments.</summary>
 public sealed class JiraIssueDetail
 {
     public string Key { get; init; } = string.Empty;
+
+    /// <summary>The issue as the lists show it, read just now: the parent of a subtask has no row of its own on every screen.</summary>
+    public JiraWorkIssue? Issue { get; init; }
+
+    /// <summary>Every file attached to it, oldest first, also those no text mentions.</summary>
+    public List<JiraAttachment> Attachments { get; init; } = [];
 
     /// <summary>The description as Jira renders it (HTML); the page always cleans it with DOMPurify.</summary>
     public string DescriptionHtml { get; init; } = string.Empty;

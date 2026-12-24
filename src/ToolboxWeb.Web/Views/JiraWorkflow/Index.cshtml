@@ -20,10 +20,8 @@
         "Counter", "Syncing", "SyncDone", "SyncFailed", "TabAll", "TabOther", "TabMeta", "TabMetaAll", "Pin", "Unpin",
         "Chip.Overdue", "Chip.Waiting", "Chip.NoEstimate", "NoCatalog", "NoCatalogSync", "OpenCatalogs", "Loading", "LoadFailed",
         "Retry", "EmptyTab", "EmptySearch", "Truncated", "PickIssue", "Back", "OpenInJira", "CopyKey", "Copied", "Field.Reporter",
-        "Field.TypePriority", "Field.Due", "Field.Estimate", "Field.Assignee", "Field.Updated", "Field.Workflow", "Field.Logged", "DetailTabs",
-        "Tab.Content", "Tab.Flow", "Tab.Comments", "NoDescription", "NoComments", "CommentsMore", "DetailLoading", "DetailFailed",
-        "Flow.Statuses", "Flow.Next", "Flow.From", "Flow.NoNext", "Flow.NoFrom", "Flow.Unknown", "Flow.ByDefault", "Flow.Mapped", "Flow.Inferred", "Late",
-        "Waiting", "Unassigned", "NoDue", "NoEstimate", "ListLabel", "Current", "Count.Unknown",
+        "Field.TypePriority", "Field.Due", "Field.Estimate", "Field.Assignee", "Field.Updated", "Field.Workflow", "Field.Logged",
+        "Flow.Unknown", "Late", "Waiting", "Unassigned", "NoDue", "NoEstimate", "ListLabel", "Count.Unknown",
         "Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.Selected", "Move.ClearSelection", "Move.OtherStatus",
         "Kanban.OnlyWorkflow", "Kanban.Columns", "Kanban.Prev", "Kanban.Next", "Kanban.Pin", "Kanban.Unpin", "Kanban.Empty",
         "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen", "Kanban.ListOnly",
@@ -43,7 +41,6 @@
         storageKey = BrowserStorageKey.ForUser("toolbox.jiraWorkflow.prefs.v1", CurrentUser.UserId),
         searchUrl = Url.Action("Search", "JiraWorkflow"),
         countUrl = Url.Action("Count", "JiraWorkflow"),
-        issueUrl = Url.Action("Issue", "JiraWorkflow"),
         historyUrl = Url.Action("History", "JiraRequests"),
         logFormUrl = Url.Action("LogForm", "JiraRequests"),
         logDayUrl = Url.Action("LogDay", "JiraRequests"),
@@ -65,6 +62,7 @@
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
     @if (AiAccess.IsAllowed)
     {
         <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
@@ -183,6 +181,7 @@
     <script src="~/js/jira-common.js" asp-append-version="true"></script>
     <partial name="_JiraCatalogScript" model="Model" />
     <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <partial name="_JiraIssueView" />
     <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
     <partial name="_AiAssist" />
     <script src="~/js/jira-move.js" asp-append-version="true"></script>

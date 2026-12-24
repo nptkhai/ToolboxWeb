@@ -51,6 +51,8 @@ Epic tạo được cả subtask là **khác mô tả ban đầu**; đổi ở h
 - Tạo issue: máy chủ kiểm lại dự án, Epic và màn tạo ngay trước khi ghi. Mất câu trả lời thì tìm issue của mình cùng tiêu đề có số lớn hơn số cuối lúc mở hộp, theo chỉ mục tìm kiếm **và** đọc thẳng 20 mã kế tiếp. Không thấy thì phải đánh dấu đã xem trên Jira mới tạo lại được.
 - Nhánh ghim, dự án mở lần cuối, độ rộng cây nằm trong trình duyệt (`toolbox.jiraTree.prefs.v1:<hash>`), không theo sang máy khác.
 
+- Chi tiết nhánh có thêm tệp đính kèm (dưới mô tả) và bình luận kèm ô viết (cuối trang), dùng chung với các màn Jira khác (25/12/2026, `AGENTS.md`). Không chia tab Subtask / Issue cha, vì mỗi lần chỉ xem một issue và nhánh cha ở ngay một lần bấm.
+
 ## 6. Cách thử trên Jira thật
 
 1. Mở Cây dự án, chọn một dự án test, so vài nhánh với BigPicture.

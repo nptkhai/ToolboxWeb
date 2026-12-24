@@ -15,6 +15,10 @@ dotnet test tests\ToolboxWeb.Tests\ToolboxWeb.Tests.csproj
 - `McpTests`: Toolkit's MCP server over the sample Jira: who passes the gate, tokens, what each tool answers, blocked projects, masking, and that no tool calls a method that writes.
 - `AiAccessTests`: AI on the IIS site: nobody by default, listed Jira accounts, API keys only, listed addresses, no key over http, nothing of the server's own computer.
 - `AiAssistantTests`: the Jira assistant from question to answer with a scripted AI: what is shown is what is sent, steps, limits, blocked projects, unknown issue keys.
+- `JiraStatisticsTests`: Statistics: the review's points against its own report, late logs, reasons for late work, every figure against its list; the sync on the real migrations: only what changed, failures, other people's rows.
+- `JiraClientTests`: what the Jira client sends, against a small server on this computer.
+- `JiraIssueTests`: files and comments of an issue: which files may be shown, clean names, refused, lost and unknown answers, over the sample Jira.
+- `JiraFileTransferTests`: files to and from Jira against a small server on this computer: its sign-in page is no file, one new sign-in for many pictures, parts of a video, Vietnamese names.
 - `McpBridgeTests`: the `--mcp` bridge against a small server on this computer: closed Toolkit, refusals, cancelling.
 - `AiSourceFinderTests`: which pieces of source code are picked, and which files are never read.
 

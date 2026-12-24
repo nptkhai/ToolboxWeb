@@ -54,7 +54,7 @@ public static class McpTools
             "Lists the time the user logged on one day, per issue, with the total in hours.",
             Schema([], ("date", Text("The day as yyyy-MM-dd; today when left out.")))),
         new(Catalog,
-            "Lists the names Jira uses (projects, statuses, issue types, priorities, resolutions), for writing JQL. Read from Toolkit's own copy, not from Jira.",
+            "Lists the names Jira uses (projects, statuses, issue types, priorities, resolutions), for writing JQL: copy a name exactly, spaces included. Read from Toolkit's own copy, not from Jira.",
             Schema(["kind"],
                 ("kind", new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. CatalogKinds.Select(x => JsonValue.Create(x))]) }),
                 ("contains", Text("Only names or keys that contain this text."))))

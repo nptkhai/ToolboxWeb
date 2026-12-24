@@ -34,18 +34,32 @@ public interface IJiraClient : IDisposable
     /// <summary>A workflow's statuses and steps (/rest/projectconfig/1/workflow), read through a project that uses it; null when Jira does not show it.</summary>
     Task<JiraWorkflowInfo?> GetWorkflowAsync(string workflowName, string projectKey, CancellationToken cancellationToken = default);
 
+    // The sync of Statistics (Services/JiraStatisticsService.cs).
+
+    /// <summary>The key and "updated" of every issue a query finds, and how many subtasks it has when asked for.</summary>
+    Task<List<JiraStatRef>> GetStatRefsAsync(string jql, bool withSubtaskCount, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Issues by key with their status history and the work logs of one person, at most 100 at a
+    /// time; one this account cannot see is left out.
+    /// </summary>
+    /// <param name="me">The person whose issues and logs these are, by their Jira name.</param>
+    /// <param name="doneStatusIds">The statuses of Jira's "done" category.</param>
+    Task<List<JiraStatIssue>> GetStatIssuesAsync(IReadOnlyList<string> issueKeys, string me, IReadOnlySet<string> doneStatusIds, CancellationToken cancellationToken = default);
+
     // The Workflow screen (Services/JiraWorkService.cs).
 
     /// <summary>
     /// Issues of a query with the Workflow screen's fields, at most <paramref name="maxIssues"/>; the query goes in the
-    /// body (POST), with Jira's checks set to warn. <paramref name="extraFields"/>: "created" and "subtasks" when a screen needs them.
+    /// body (POST), checked by Jira only when <paramref name="strict"/>. <paramref name="extraFields"/>: "created" and "subtasks" when a screen needs them.
     /// </summary>
-    Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default);
+    /// <param name="strict">Has Jira refuse a query with a name it does not know (400). Without it Jira Server 9.14 finds nothing, or drops that condition, and says nothing.</param>
+    Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, bool strict = false, CancellationToken cancellationToken = default);
 
     /// <summary>How many issues a query finds, without reading them.</summary>
     Task<int> CountIssuesAsync(string jql, CancellationToken cancellationToken = default);
 
-    /// <summary>One issue's description and comments, as Jira renders them (HTML).</summary>
+    /// <summary>One issue in full: its row, its files, and its description and comments as Jira renders them (HTML).</summary>
     Task<JiraIssueDetail> GetIssueDetailAsync(string issueKey, CancellationToken cancellationToken = default);
 
     /// <summary>Status changes of several issues, oldest first; an issue this account cannot see is left out.</summary>
@@ -131,6 +145,32 @@ public interface IJiraClient : IDisposable
     /// estimate), "leave", or the new remaining estimate as Jira writes it ("90m").
     /// </summary>
     Task DeleteWorklogAsync(string issueKey, string worklogId, string remaining, CancellationToken cancellationToken = default);
+
+    // Files and comments of an issue (JiraClient.Files.cs, Services/JiraIssueService.cs).
+
+    /// <summary>
+    /// Opens a file by its id, or the small picture of it. range: the browser's Range header, for
+    /// video. Throws <c>JiraApiException</c> 404 when Jira does not show it to this account.
+    /// </summary>
+    Task<JiraFileContent> OpenAttachmentAsync(string id, bool thumbnail, string? range, CancellationToken cancellationToken = default);
+
+    /// <summary>How many comments and files several issues have; an issue this account cannot see is left out.</summary>
+    Task<List<JiraIssueMark>> GetMarksAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether this account may comment on an issue and attach files to it, and Jira's size limit.</summary>
+    Task<JiraWriteRights> GetWriteRightsAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>This account's own comments on an issue, to tell whether an unanswered one was written.</summary>
+    Task<List<JiraOwnComment>> GetOwnCommentsAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>The files this account attached to an issue, for the same reason.</summary>
+    Task<List<JiraAttachment>> GetOwnAttachmentsAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Writes one comment (Jira wiki text) and returns its id.</summary>
+    Task<string> AddCommentAsync(string issueKey, string body, CancellationToken cancellationToken = default);
+
+    /// <summary>Attaches one file. open: a new stream over it each time, because a request can be sent again after signing in.</summary>
+    Task<JiraAttachment> AddAttachmentAsync(string issueKey, string name, string mimeType, Func<Stream> open, CancellationToken cancellationToken = default);
 
     /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
     Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);

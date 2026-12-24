@@ -393,31 +393,34 @@ Lưu ý:
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
 | JDASH-01 | Chọn kỳ Ngày / Tuần / Tháng / Năm, nút trước/sau, "Hôm nay"; ô tuần ghi khoảng ngày | | |
-| JDASH-02 | Ô **Đã log so với ước tính**: chỉ subtask đã xong có ước tính (toàn bộ giờ log của subtask); dòng "Hỗ trợ" cho subtask không ước tính; nút (i) giải thích cách tính | | |
-| JDASH-03 | Ô **Tiến độ subtask**: đã xong / tổng, so với kỳ trước | | |
-| JDASH-04 | Ô **Giờ log trong kỳ**: so với giờ cần log tới hôm nay (ngày làm việc × 8h), "Thiếu Xh" / "Đủ giờ", tăng/giảm so với kỳ trước | | |
-| JDASH-05 | Ô **Subtask quá hạn** (đỏ khi > 0), kèm số subtask đang mở chưa ước tính | | |
-| JDASH-06 | Biểu đồ giờ log theo ngày (Năm: theo tháng), đường 8h, ngày thiếu tô cam, câu tóm tắt "N/M ngày đủ 8h" | | |
-| JDASH-07 | Bảng subtask nhóm theo issue cha, chip Tất cả / Chưa xong / Quá hạn / Đã xong, sắp xếp, "Trễ N ngày", "Chưa ước tính" | | |
-| JDASH-08 | Khối JQL đang dùng (xem, sao chép) | | |
-| JDASH-09 | Trên điện thoại bấm "+" xem các cột bị ẩn | | |
+| JDASH-10 | Nút **Đồng bộ**: chỉ lúc này mới đọc Jira, lần sau chỉ đọc việc đã đổi, có tiến độ; "Đọc lại từ đầu" trong menu cạnh nút. Mở trang, đổi kỳ, xem danh sách đều dùng số liệu đã lưu | | |
+| JDASH-11 | Chọn nhóm dự án tính tiến độ: EMS.MAINT (như bảng đánh giá của Quản lý) hoặc mọi dự án | | |
+| JDASH-12 | Ô **Log giờ trễ**: tỉ lệ log ghi sau ngày làm, tách trễ 1 ngày làm việc và từ 2 ngày | | |
+| JDASH-04 | Ô **Giờ log trong kỳ**: so với giờ cần log tới hôm nay, "Thiếu Xh" / "Đủ giờ", tăng/giảm so với cùng đoạn kỳ trước | | |
+| JDASH-13 | Ô **Đúng hạn**: theo ngày chuyển Done, và theo ngày làm (log cuối không quá hạn) | | |
+| JDASH-14 | Ô **Khối lượng** (xong, nhận mới), **Việc đang mở** (quá hạn, thiếu hạn, đang chờ), **Mở lại** (bị trả lại, bị từ chối) | | |
+| JDASH-15 | **Tiến độ theo công thức đánh giá** của năm (15 điểm) và **Mất điểm ở đâu**: từng nguyên nhân, số điểm, số việc, điểm nếu sửa | | |
+| JDASH-16 | **Việc nên xử lý ngay**: quá hạn, thiếu hạn, chưa chọn loại công việc, ngày thiếu giờ, ngày chưa log | | |
+| JDASH-06 | Biểu đồ giờ log theo ngày (Năm: theo tháng), màu theo lúc ghi log, đường 8h, câu tóm tắt "N/M ngày đủ giờ"; bấm một cột để xem các log | | |
+| JDASH-17 | **Giờ đã log theo loại công việc**: đúng tỉ lệ, % tổng giờ, tăng/giảm so với kỳ trước, trung bình mỗi subtask | | |
+| JDASH-18 | **Ước tính so với thực tế**: bằng, ít hơn, vượt, không có ước tính; trung vị số ngày từ lúc tạo đến lúc Done | | |
+| JDASH-19 | Bấm một con số để mở **danh sách** đúng những việc của số đó: chip lọc theo nguyên nhân, xuất Excel, trên điện thoại bấm "+" xem cột bị ẩn | | |
+
+Đã bỏ ngày 25/12/2026: lưới subtask cuối trang và khối JQL (JDASH-07, JDASH-08); các ô JDASH-02, 03, 05 được thay bằng các ô ở trên.
 
 ### Đã biết / chưa kiểm tra
 
-- Mới kiểm tra với dữ liệu Jira giả; chủ dự án kiểm tra cuối trên Jira thật.
-- Ngày lễ chưa được trừ khỏi số giờ cần log.
-- Dòng "N subtask đang mở chưa ước tính" chưa quyết: với cách tính mới, subtask hỗ trợ không ước tính là bình thường.
-- Mỗi lần tải gọi Jira 2 lần (kỳ này và kỳ trước).
+- Phần đọc và tính số liệu đã đối chiếu với Jira thật ngày 25/12/2026 (chỉ đọc); giao diện mới kiểm tra với dữ liệu giả, chủ dự án kiểm tra cuối trên Jira thật.
+- Ngày lễ chưa được trừ khỏi số giờ cần log, và được đếm là "ngày chưa log giờ nào".
+- Chất lượng chỉ đếm, không chấm điểm: công thức đánh giá không nêu mức trừ.
+- Bản web giữ số liệu trong bộ nhớ: app khởi động lại thì phải đồng bộ lại.
 
 ### Đề xuất
 
 | Mã | Đề xuất | Lợi ích | Công sức | Chọn | Ưu tiên | Ghi chú của bạn |
 |---|---|---|---|---|---|---|
-| JDASH-P01 | Bỏ hoặc đổi dòng "N subtask đang mở chưa ước tính" thành câu trung tính ("N subtask hỗ trợ đang mở") | Hết mâu thuẫn với cách tính mới | S | | | |
 | JDASH-P02 | Trừ **ngày lễ / nghỉ phép** (xem APP-P06) | "Thiếu Xh" đúng vào tuần có lễ | M | | | |
 | JDASH-P03 | **Biểu đồ 2 màu**: phần việc có ước tính và phần hỗ trợ trong cột mỗi ngày (đã đề xuất 23/10, chưa chọn) | Thấy ngày nào bị hỗ trợ chiếm hết | S | | | |
-| JDASH-P04 | **Bấm một cột** của biểu đồ để lọc bảng theo ngày đó | Xem ngay đã log vào việc gì | S | | | |
-| JDASH-P05 | **Xuất Excel** bảng subtask (dùng lại SheetJS của tab Tìm kiếm) | Gửi báo cáo | S | | | |
 | JDASH-P06 | **Ghi giờ (worklog) lên Jira** ngay từ bảng hoặc biểu đồ (có xác nhận) | Log bù ngày thiếu không cần mở Jira | L | | | |
 | JDASH-P07 | **Xu hướng 8 tuần**: giờ log, tỉ lệ hỗ trợ, độ chính xác ước tính | Thấy chiều hướng, không chỉ một kỳ | M | | | |
 
@@ -540,7 +543,7 @@ Lưu ý:
 | JWF-02 | **Chỉ tải tab đang mở**: JQL `assignee = currentUser() AND issuetype in (loại của workflow) AND status in (trạng thái đang chọn)`, không lọc dự án; việc mà danh mục xếp vào workflow khác bị bỏ ở trình duyệt. Các tab khác chỉ đếm (`maxResults=0`). Đã tải thì giữ đến khi Làm mới, đồng bộ hoặc đổi lọc trạng thái. Tìm bằng POST với `validateQuery` boolean (Jira Server/Data Center), lỗi hiện kèm lời Jira | | |
 | JWF-03 | Lọc trạng thái (Kendo MultiSelect) theo từng tab: mặc định mọi trạng thái trừ đã xong, có "Chọn tất cả" / "Trừ đã xong", nhớ trong trình duyệt; không còn ô phạm vi (dự án / bộ lọc / JQL) | | |
 | JWF-04 | Tìm theo mã, tiêu đề, người xử lý; chip Quá hạn / Đang chờ / Chưa ước tính và theo từng trạng thái (đếm sẵn) | | |
-| JWF-05 | Danh sách dính liền chi tiết trong một khối trắng (theo mockup), mỗi cột cuộn riêng (điện thoại: danh sách rồi chi tiết, có nút quay lại). Dòng: mã, trạng thái, giờ cập nhật; tiêu đề; loại · workflow, ưu tiên, ước tính, chữ cái đầu người xử lý. Chi tiết: Jira › dự án › mã, Mở trên Jira, khối "Chuyển trạng thái hợp lệ" (Kendo ComboBox), thông tin chính, tab Nội dung (DOMPurify), Luồng workflow (n), Bình luận (n) | | |
+| JWF-05 | Danh sách dính liền chi tiết trong một khối trắng (theo mockup), mỗi cột cuộn riêng (điện thoại: danh sách rồi chi tiết, có nút quay lại). Dòng: mã, trạng thái, giờ cập nhật; tiêu đề; loại · workflow, ưu tiên, ước tính, chữ cái đầu người xử lý. Chi tiết: Jira › dự án › mã, Mở trên Jira, khối "Chuyển trạng thái hợp lệ" (Kendo ComboBox), thông tin chính, các tab ở JWF-22 | | |
 | JWF-06 | Chuyển trạng thái (ghi lên Jira, luôn hỏi xác nhận): một danh sách các trạng thái đi tới được (pill, theo thứ tự workflow, mỗi trạng thái một dòng), không tách bước trực tiếp với nhiều bước; trạng thái cần nhiều bước (đường ngắn nhất trong danh mục, tối đa 4 bước) được cảnh báo trong hộp xác nhận, liệt kê các trạng thái đi qua và hỏi "Tiếp tục (n bước)"; issue của workflow chưa biết thì lấy bước Jira đang cho | | |
 | JWF-07 | Hộp thoại xác nhận: danh sách issue cũ → mới, các trạng thái sẽ đi qua; hỏi Jira trước (issue còn ở trạng thái đó không, bước có được cho không, có cần Resolution không); chọn Kết quả xử lý khi bước đòi; kết quả từng issue, dừng ở bước lỗi kèm lời Jira; mỗi issue một dòng lịch sử hoạt động | | |
 | JWF-08 | Menu chuột phải (hoặc Shift+F10) trên dòng: các trạng thái đi tới được (một danh sách), mở Jira, chép mã | | |
@@ -548,19 +551,24 @@ Lưu ý:
 | JWF-10 | Chế độ **Kanban** (nút Danh sách / Kanban, nhớ trong trình duyệt; chỉ ở tab workflow): mỗi trạng thái một cột theo thứ tự workflow, xem 3 cột một lần (điện thoại 1 cột) với nút ‹ ›, đầu cột có số việc | | |
 | JWF-11 | Ghim một cột: mở tab hoặc tải lại thì cột ghim nằm giữa | | |
 | JWF-12 | Kéo thẻ sang cột khác: cột đi tới được thì sáng, cột không có đường thì mờ và từ chối (báo lý do); thả hợp lệ thì vẫn hỏi xác nhận như JWF-07. Tick nhiều thẻ cùng cột để chuyển cả nhóm; Shift+F10 trên thẻ mở menu các bước | | |
-| JWF-13 | Ngăn chi tiết trượt phải trên Kanban (thông tin, 3 tab phụ, ô chuyển trạng thái); Thu vào giữ thẻ đang chọn và để nút mở lại ở mép phải, Đóng hoặc Esc bỏ chọn | | |
+| JWF-13 | Ngăn chi tiết trượt phải trên Kanban (thông tin, các tab ở JWF-22, ô chuyển trạng thái); Thu vào giữ thẻ đang chọn và để nút mở lại ở mép phải, Đóng hoặc Esc bỏ chọn | | |
 | JWF-14 | Không tự tải lại theo giờ: tab đang mở chỉ đọc lại khi bấm Làm mới hoặc khi đồng bộ workflow (ở màn này, ở màn Danh mục hay một cửa sổ khác của cùng trình duyệt); giữ tab, chế độ xem và việc đang chọn, các tab khác chỉ đếm lại; dòng đếm ghi giờ tải | | |
 | JWF-15 | Phím tắt: J/K việc sau/trước, T menu chuyển, X chọn việc, [ ] cột Kanban, Shift+L / Shift+K đổi chế độ; lệnh trong Ctrl+K: mở tab workflow, Danh sách, Kanban, làm mới, đồng bộ, xuất Excel | | |
 | JWF-16 | Xuất Excel đúng những việc đang thấy (tab, tìm kiếm, chip): mã, tiêu đề, trạng thái, workflow, loại, ưu tiên, người xử lý, người yêu cầu, hạn, số ngày trễ, ước tính, dự án, cập nhật | | |
 | JWF-17 | Ngưỡng số việc cho từng cột Kanban (nhớ trong trình duyệt theo workflow): vượt thì đầu cột tô cảnh báo "5 / 4"; hộp xác nhận báo trước khi một lần chuyển làm cột vượt ngưỡng | | |
-| JWF-18 | Dự án mà tài khoản không quản trị (không có trong danh mục): workflow được suy ra từ scheme dùng chung theo loại issue, nếu trạng thái của việc thuộc workflow đó; tab Luồng workflow ghi "suy ra từ scheme dùng chung". Việc vẫn không xác định được chỉ hiện ở Danh sách. Bảng Kanban lọc theo chip và ô tìm như danh sách | | |
+| JWF-18 | Dự án mà tài khoản không quản trị (không có trong danh mục): workflow được suy ra từ scheme dùng chung theo loại issue, nếu trạng thái của việc thuộc workflow đó; tab Workflow ghi "suy ra từ scheme dùng chung". Việc vẫn không xác định được chỉ hiện ở Danh sách. Bảng Kanban lọc theo chip và ô tìm như danh sách | | |
 | JWF-19 | **Log giờ** cho subtask (chi tiết, menu chuột phải, thanh chọn nhiều, phím L, Ctrl+K) bằng hộp của màn Yêu cầu; chuyển subtask sang `Done` thì hỏi log trước. Issue không phải subtask thì không log | | |
 | JWF-20 | Chuyển subtask sang `Done` thì chọn được trạng thái mới cho **issue cha** ngay trong hộp (log và chuyển trạng thái), mặc định giữ nguyên; chỉ chuyển khi mọi subtask trong hộp đã xong. Dùng chung cho Quy trình, Yêu cầu, Lập lịch | | |
 | JWF-21 | Mọi **mã issue** ở Quy trình, Yêu cầu, Lập lịch và các hộp của chúng là liên kết mở issue trên Jira (tab mới); bấm mã không chọn dòng hay thẻ | | |
+| JWF-22 | **Chi tiết issue dùng chung** cho Quy trình, Yêu cầu, Lập lịch: subtask có tab **Subtask**, **Issue cha**, rồi **Workflow** ở cuối; issue không có cha chỉ có tab **Issue** và Workflow. Mỗi tab nội dung gồm mô tả, tệp đính kèm, subtask cùng cha (tab Issue cha) và **bình luận ở dưới cùng**, không tách tab riêng | | |
+| JWF-23 | **Xem tệp đính kèm ngay trong Toolkit**, không phải tải về và không cần đăng nhập Jira trên trình duyệt: ảnh (phóng to, thu nhỏ, kéo), PDF, video, âm thanh, Excel (từng trang tính, chỉ dữ liệu), Word (.docx), CSV, JSON, Markdown, văn bản và mã nguồn. ← → chuyển tệp, mở tab mới, tải xuống. Loại khác (doc, rtf, zip) và tệp quá lớn thì có nút tải xuống. Mọi tệp của issue đều được liệt kê, kể cả tệp không nhắc trong mô tả | | |
+| JWF-24 | **Viết bình luận và đính kèm tệp** vào subtask hoặc issue cha: dán ảnh bằng Ctrl+V vào đúng chỗ trong bình luận, kéo thả, chọn tệp (tối đa 25 MB mỗi tệp). Luôn hỏi xác nhận trước khi ghi lên Jira; mất trả lời thì đọc lại Jira, không tự gửi lại. Bản nháp giữ khi đổi tab hoặc đổi việc. Không có quyền thì ẩn ô viết | | |
+| JWF-25 | Bình luận của người khác có sau lần xem gần nhất gắn nhãn **Mới**, tab có chấm khi còn bình luận mới chưa xem. Nhớ trên từng trình duyệt | | |
 
 ### Đã biết / chưa kiểm tra
 
-- Mới thử với dữ liệu Jira giả (bản Server và Web). Chưa thử Jira thật: độ dài JQL khi scheme có hàng trăm dự án, ảnh trong mô tả (cần đang đăng nhập Jira trên trình duyệt mới hiện).
+- Mới thử với dữ liệu Jira giả (bản Server và Web). Chưa thử Jira thật: độ dài JQL khi scheme có hàng trăm dự án, đã đọc thử tệp đính kèm trên Jira thật (25/12/2026).
+- **Viết bình luận và đính kèm tệp chưa ghi thử trên Jira thật**, mới kiểm bằng dữ liệu giả.
 - Chuyển trạng thái đã ghi thật trên 2 issue test (22/12/2026): một bước, và hai bước liền. Bước có Resolution hoặc validator trên Jira thật chưa kiểm tra (bước đòi trường khác Resolution thì báo và mở Jira).
 - Kanban và tiện ích (phím tắt, tự làm mới, xuất Excel) làm ở các giai đoạn sau.
 
@@ -579,7 +587,7 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-03 | "Chưa hoàn tất": subtask đã xong nhưng issue cha chưa tới `Ready To Test`, theo workflow của cha. Cha không có bước này (Epic, Task, Build Release) thì tính là đã hoàn tất | | |
 | JREQ-04 | "Đã mở lại": issue cha bị kéo về trước `Ready To Test` sau khi subtask xong; hết cảnh báo khi tôi có subtask mới cùng cha | | |
 | JREQ-05 | Lọc theo mã, tiêu đề, issue cha; chip Quá hạn, Chưa có hạn, Chưa ước tính, Bị từ chối (tab Tất cả); sắp xếp theo hạn, ưu tiên, cập nhật; việc đã xong trong 30 / 60 / 90 ngày (khi bỏ chọn "Ẩn việc đã xong", JREQ-26) | | |
-| JREQ-06 | Chi tiết: đường dẫn dự án › cha › subtask, chép mã, mở trên Jira, cảnh báo, thông tin, 3 tab Nội dung, Subtask cùng cha (của tôi, người khác chỉ đếm), Lịch sử (chuyển trạng thái và log theo thời gian) | | |
+| JREQ-06 | Chi tiết: đường dẫn dự án › cha › subtask, chép mã, mở trên Jira, cảnh báo, thông tin, các tab Subtask, Issue cha (gồm subtask cùng cha: của tôi, người khác chỉ đếm), Lịch sử (chuyển trạng thái và log theo thời gian), Workflow; tệp đính kèm và bình luận như JWF-22 đến JWF-25 | | |
 | JREQ-07 | "Hôm nay đã log x / 8h", giờ tải gần nhất, Làm mới. Không tự tải lại theo giờ | | |
 | JREQ-08 | Phím: `/` hoặc Ctrl+P tìm, J/K việc sau/trước, T menu chuyển trạng thái, L log giờ, N tiếp nhận hoặc thêm subtask, X chọn hoặc bỏ chọn; lệnh mở từng tab, tạo subtask, log giờ và làm mới trong Ctrl+K | | |
 | JREQ-09 | Chuyển trạng thái một subtask từ chi tiết, menu chuột phải (hoặc Shift+F10) hay phím T, cùng hộp xác nhận với màn Quy trình (JWF-07). Chuyển xong thì dòng tự sang đúng tab. Chọn `Done` thì mở hộp log giờ trước (JREQ-15) | | |
@@ -607,6 +615,7 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-26 | Ô **Ẩn việc đã xong**, mặc định bật, được nhớ: ẩn tab "Đã hoàn tất", việc đã xong và bị từ chối. Bỏ chọn thì hiện lại, kèm ô chọn số ngày. "Chưa hoàn tất" và "Đã mở lại" luôn hiện | | |
 | JREQ-27 | Tab **Cần bổ sung**: issue của bạn đã xong (hoặc đã qua "Ready To Test") mà bạn chưa có subtask, và subtask đã xong (hoặc issue cha đã xong) mà chưa log giờ. Theo số ngày đang chọn, không bị "Ẩn việc đã xong" che; chip Thiếu subtask, Chưa log giờ; nút Tạo subtask, Log giờ | | |
 | JREQ-28 | Hộp log: **mỗi subtask một ngày**, tổng và chia giờ theo từng ngày; ngày quá giới hạn của WorklogPRO báo ngay ở dòng, có nút đổi sang ngày sớm nhất được log; điền tiêu đề cho mọi dòng trống | | |
+| JREQ-29 | Mỗi dòng hiện **số bình luận và số tệp** của subtask cộng issue cha (rê chuột để xem từng phần) và nhãn **Mới** khi có bình luận chưa xem. Đọc sau khi danh sách đã hiện | | |
 
 ### Đã biết / chưa kiểm tra
 
@@ -630,7 +639,7 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JSCH-03 | Kéo thả giữa các ngày và về cột trái. Ngày đã qua (trừ hạn cũ của chính việc đó), ngày nghỉ, việc đã xong và việc đang khóa không nhận, có nói lý do | | |
 | JSCH-04 | Kéo issue chưa có subtask vào ngày: thẻ nét đứt "Sẽ tạo subtask" với ước tính mặc định; subtask chỉ được tạo khi ghi lên Jira | | |
 | JSCH-05 | Menu chuột phải (Shift+F10, nút "…"): chuyển trạng thái, log giờ, khóa ngày, sửa ngày và ước tính, chuyển sang ngày khác kèm giờ của ngày đó, đưa về chưa phân bổ | | |
-| JSCH-06 | Bấm thẻ mở chi tiết bên phải: subtask, issue cha, mô tả của cả hai | | |
+| JSCH-06 | Bấm thẻ mở chi tiết bên phải: tab Subtask, Issue cha, Workflow với mô tả, tệp đính kèm và bình luận (JWF-22 đến JWF-25) | | |
 | JSCH-07 | **Xếp tự động** theo 4 nhóm ưu tiên (bật tắt, đổi thứ tự), từ ngày, số tuần, giờ mỗi ngày, quỹ tuần; nhập nhanh ước tính còn thiếu và chọn issue muốn tiếp nhận. Cho biết trước sẽ xếp được bao nhiêu việc; việc không có chỗ được liệt kê kèm lý do | | |
 | JSCH-07A | Xếp tự động: tùy chọn **Không lấy việc của các tuần trước** (được nhớ): việc chưa xong có ngày trước tuần bắt đầu xếp giữ nguyên ngày, không được hỏi ước tính và được đếm ở phần xem trước. Ngăn rộng hai cột từ 992px, tiêu đề dài xuống dòng, mã subtask và issue mở Jira | | |
 | JSCH-08 | **Dồn lịch**: đẩy lịch về sau, hoặc chỉ dời phần dư; có thể kèm việc quá hạn. Hết chỗ thì sang tuần sau | | |
@@ -662,7 +671,7 @@ Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/
 | JTREE-02 | Cây Dự án → Epic (lồng nhau được) → Issue → Subtask dựng từ Epic Link, liên kết "is parent of" và subtask. Epic và issue hiện trước, subtask nạp ở nền; mở hết hơn 12.000 dòng vẫn mượt | | |
 | JTREE-03 | Lọc theo mã hoặc tiêu đề, không phân biệt dấu, giữ đường dẫn tới chỗ khớp và tô chữ khớp | | |
 | JTREE-04 | Ghim một nhánh mở mặc định cho mỗi dự án (trên dòng, ở chi tiết, phím P). Lưu trong trình duyệt | | |
-| JTREE-05 | Chi tiết nhánh: đường dẫn, lên nhánh cha, thông tin, nhân sự, giờ ước tính / đã log / còn lại (issue gồm subtask, Epic cộng các issue ngay bên trong), mô tả, bảng nhánh con, liên kết công việc | | |
+| JTREE-05 | Chi tiết nhánh: đường dẫn, lên nhánh cha, thông tin, nhân sự, giờ ước tính / đã log / còn lại (issue gồm subtask, Epic cộng các issue ngay bên trong), mô tả, tệp đính kèm, bảng nhánh con, liên kết công việc, bình luận ở cuối (JWF-23 đến JWF-25) | | |
 | JTREE-06 | Bấm mã mở nhánh đó trên cây, kể cả mã của dự án khác; nút Back và liên kết gửi cho người khác dùng được; icon cạnh mã mở Jira | | |
 | JTREE-07 | Tạo issue ở gốc dự án hoặc trong Epic, dự án và nhánh cha khóa cố định; tạo subtask trong issue hoặc ngay trong Epic. Nút không dùng được thì khóa và nói lý do; không tạo trùng khi mất kết nối | | |
 | JTREE-08 | Chuyển trạng thái (chi tiết, chuột phải, phím T), log giờ cho subtask (phím L), dùng chung hộp thoại với các màn Jira khác | | |

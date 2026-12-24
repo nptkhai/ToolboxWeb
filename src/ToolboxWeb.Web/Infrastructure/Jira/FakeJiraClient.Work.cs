@@ -23,7 +23,7 @@ public sealed partial class FakeJiraClient
         }
     }
 
-    public Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, CancellationToken cancellationToken = default)
+    public Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, bool strict = false, CancellationToken cancellationToken = default)
     {
         var matches = Matching(jql);
         var page = matches.Take(maxIssues).Select(Copy).ToList();
@@ -48,17 +48,13 @@ public sealed partial class FakeJiraClient
             description.Append("<script>window.__fakeJiraScript = true;</script><img src=\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\" onerror=\"window.__fakeJiraImg = true\" alt=\"\">");
         }
 
-        var comments = Enumerable.Range(0, number % 3)
-            .Select(i => new JiraIssueComment
-            {
-                Author = i == 0 ? "Sample Jira User" : "Tranh N. H.",
-                Created = AppClock.Now.AddHours(-(i + 1) * 5),
-                BodyHtml = i == 0 ? "<p>Đã kiểm tra, đang xử lý.</p>" : "<p>Nhờ xem lại giúp trường hợp <i>dữ liệu trống</i>.</p>"
-            })
-            .ToList();
+        description.Append(FileLinksHtml(issue));
+        var comments = CommentsOf(issue);
         return Task.FromResult(new JiraIssueDetail
         {
             Key = issue.Key,
+            Issue = Copy(issue),
+            Attachments = FilesOf(issue).Select(x => x.Info).ToList(),
             DescriptionHtml = description.ToString(),
             Created = AppClock.Now.AddDays(-number % 20),
             Comments = comments,

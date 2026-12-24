@@ -3,7 +3,9 @@
 //   Content/js/jira-request-rules.js, with each parent's workflow from the Workflow catalog.
 // - The list shows at once; the history that tells a reopened parent is read after it, only for the
 //   parents it can matter for (POST /JiraRequests/History).
-// - The detail reads its text, sibling subtasks and history when their tab opens.
+// - The detail's tabs (the subtask, its parent, history, workflow) with files and comments are
+//   Content/js/jira-issue-view.js; only its head and the history are drawn here.
+// - How many comments and files a row has is read after the list is shown (POST /JiraRequests/Marks).
 // - Status changes go through Content/js/jira-move.js: one subtask, several ticked ones (each by its
 //   own steps), or the parent of a finished subtask on to Ready To Test. Always confirmed first.
 // - Time is logged through Content/js/jira-worklog.js, on its own or before subtasks are finished.
@@ -18,7 +20,8 @@
     const J = window.ToolboxJira;
     const catalog = window.ToolboxJiraCatalog;
     const rules = window.ToolboxJiraRequestRules;
-    if (!root || !J || !catalog || !rules) {
+    const issueRules = window.ToolboxJiraIssueRules;
+    if (!root || !J || !catalog || !rules || !window.ToolboxJiraIssueView) {
         return;
     }
 
@@ -37,7 +40,6 @@
     };
     const TONES = { pending: 'is-warning', reopened: 'is-danger', missing: 'is-warning' };
     const TAB_CHIPS = ['nosubtask', 'nolog'];   // only under "missing"
-    const DETAIL_TABS = ['content', 'siblings', 'history'];
 
     const state = {
         prefs: loadPrefs(),
@@ -54,8 +56,7 @@
         selected: null,         // item id
         checked: new Set(),     // ids of rows ticked for a change of several at once, shown or not
         anchor: null,           // the last ticked row: Shift+click ticks from there
-        detailTab: 'content',
-        reads: new Map()        // "kind:key" → { status, value, error }: what the detail read
+        marks: new Map()        // issue key → { comments, files, lastOther }; null while it is being read
     };
 
     // ------------------------------------------------------------------ helpers
@@ -98,6 +99,41 @@
         parentsReady
     });
 
+    const withKeyRequest = (url) => (key) => request(withKey(url, key));
+
+    // The tabs under the detail's head: texts, files, comments, history and workflow.
+    const view = window.ToolboxJiraIssueView.create({
+        config, mover,
+        readers: {
+            timeline: withKeyRequest(config.timelineUrl),
+            history: async (key) => state.histories.get(key) || (await request(config.historyUrl, { keys: [key] }))[key] || []
+        },
+        extra: {
+            history: {
+                label: text['DetailTab.history'],
+                needs: (target) => [['timeline', target.key]].concat(target.parent ? [['history', target.parent]] : []),
+                html: () => historyHtml(selectedItem())
+            }
+        },
+        siblings: {
+            here: (key) => listed().some((x) => x.id === key),
+            open: openRow,
+            // The banner of the other two kinds has the button already.
+            action() {
+                const item = selectedItem();
+                return canAdd(item) && rules.subtaskKind(item) === 'add' ? newButton(item, 'btn-outline-secondary') : '';
+            }
+        },
+        // The button in the "not finished" banner says how many subtasks of the parent are done.
+        onRead: (kind) => { if (kind === 'siblings') renderBanner(); },
+        onSeen: renderMarks,
+        onWritten: (key) => {
+            state.marks.delete(key);
+            loadMarks();
+        }
+    });
+    const readOf = (kind, key) => view.readOf(kind, key);
+
     const canLog = (item) => Boolean(item) && !item.virtual;
 
     function startLog(items) {
@@ -111,11 +147,10 @@
             x.spentSeconds = times.get(x.key).spentSeconds;
             x.loggedHours = x.spentSeconds / 3600;
         });
+        keys.forEach((key) => view.forget('timeline', key));
         rebuild();
         render();
-        keys.forEach((key) => state.reads.delete('timeline:' + key));
         loadLogged();
-        loadPane();
     }
 
     /** Parents of these subtasks that can go on to testing now: every subtask of theirs is done, other people's too. */
@@ -126,14 +161,14 @@
             const { key } = item.parent;
             let value;
             try {
-                value = await READERS.siblings(key);
+                value = await request(withKey(config.siblingsUrl, key));
             } catch (error) {
                 return null;
             }
             if (token !== state.token) return null;
             // Jira's search can be behind: what was just moved is known here.
             const own = new Map(state.data.subtasks.map((x) => [x.key, x]));
-            state.reads.set('siblings:' + key, { status: 'ready', value: Object.assign({}, value, { mine: value.mine.map((x) => own.get(x.key) || x) }) });
+            view.set('siblings', key, Object.assign({}, value, { mine: value.mine.map((x) => own.get(x.key) || x) }));
             if (mover.routesFor(item.parent) === null) await mover.loadLive(item.parent);
             const push = pushOf(item);
             return push?.ready ? { key, to: push.route.to.name, push: () => startPush(item) } : null;
@@ -219,7 +254,8 @@
         state.status = 'loading';
         state.histories = new Map();
         state.historyStatus = 'idle';
-        state.reads.clear();
+        state.marks.clear();
+        view.clear();
         mover.live.clear();
         render();
         loadLogged();
@@ -237,8 +273,10 @@
         }
         rebuild();
         render();
-        loadPane();
-        if (state.data) readHistories();
+        if (state.data) {
+            readHistories();
+            loadMarks();
+        }
     }
 
     async function fetchHistories(keys, token) {
@@ -283,48 +321,27 @@
         }
     }
 
-    // What the open detail tab needs, each read once until Refresh.
-    const READERS = {
-        issue: (key) => request(withKey(config.issueUrl, key)),
-        siblings: (key) => request(withKey(config.siblingsUrl, key)),
-        timeline: (key) => request(withKey(config.timelineUrl, key)),
-        history: async (key) => state.histories.get(key) || (await request(config.historyUrl, { keys: [key] }))[key] || []
-    };
-
-    function neededReads(item) {
-        const parentKey = item.parent?.key || item.issue.parent;
-        const siblings = parentKey ? [['siblings', parentKey]] : [];
-        if (state.detailTab === 'siblings') return siblings;
-        // The button in the "not finished" banner says how many subtasks of the parent are done.
-        const forBanner = item.tab === 'pending' ? siblings : [];
-        if (state.detailTab === 'history') {
-            return forBanner.concat([['timeline', item.issue.key]], !item.virtual && parentKey ? [['history', parentKey]] : []);
-        }
-        return forBanner.concat([['issue', item.issue.key]], !item.virtual && parentKey ? [['issue', parentKey]] : []);
-    }
-
-    const readOf = (kind, key) => state.reads.get(kind + ':' + key) || { status: 'loading' };
-
-    function loadPane() {
-        const item = selectedItem();
-        if (!item) return;
+    /**
+     * Comments and files of the rows of the open tab and of their parents. Only an extra, and slow in
+     * Jira: read after the list, a part at a time, and left out when it fails.
+     */
+    async function loadMarks() {
+        if (state.status !== 'ready') return;
         const token = state.token;
-        neededReads(item).forEach(async ([kind, key]) => {
-            const id = kind + ':' + key;
-            if (state.reads.has(id) && state.reads.get(id).status !== 'error') return;
-            state.reads.set(id, { status: 'loading' });
-            let read;
+        const keys = Array.from(new Set(inTab().flatMap((x) => [x.issue.key, x.parent?.key]))).filter((key) => key && !state.marks.has(key));
+        keys.forEach((key) => state.marks.set(key, null));
+        for (let i = 0; i < keys.length; i += config.maxKeys) {
+            const part = keys.slice(i, i + config.maxKeys);
             try {
-                read = { status: 'ready', value: await READERS[kind](key) };
+                const found = await request(config.marksUrl, { keys: part });
+                if (token !== state.token) return;
+                found.forEach((mark) => state.marks.set(mark.key, mark));
+                renderMarks();
             } catch (error) {
-                read = { status: 'error', error: error?.message || text.DetailFailed };
+                // Asked for again when the tab is opened the next time.
+                if (token === state.token) part.forEach((key) => state.marks.delete(key));
             }
-            if (token !== state.token) return;
-            state.reads.set(id, read);
-            const now = selectedItem();
-            if (now && neededReads(now).some(([k, v]) => k + ':' + v === id)) renderPane();
-        });
-        renderDetail();
+        }
     }
 
     // ------------------------------------------------------------------ rendering: tabs, chips, notes
@@ -402,6 +419,25 @@
         return [item.parent.issueType, item.parent.status].filter(Boolean).join(' · ');
     }
 
+    function marksHtml(item) {
+        const own = state.marks.get(item.issue.key);
+        const parent = item.virtual ? null : state.marks.get(item.parent?.key);
+        const marks = issueRules.rowMarks(own, parent, window.ToolboxJiraIssueView.seen.now);
+        if (!marks || (!marks.comments && !marks.files)) return '';
+        const title = [own, parent].filter(Boolean).map((x) => fmt(text.Marks, x.key, number(x.comments), number(x.files))).join('\n');
+        const part = (glyph, count) => (count ? `<span aria-hidden="true">${icon(glyph, 12)}${number(count)}</span>` : '');
+        return `<span class="rq-mark" title="${esc(title)}">${part('message-square-text', marks.comments)}${part('paperclip', marks.files)}<span class="visually-hidden">${esc(title)}</span></span>`
+            + (marks.isNew ? `<span class="tbx-pill is-accent" title="${esc(text.NewComments)}">${esc(text.New)}</span>` : '');
+    }
+
+    /** Only the numbers: the rows, their ticks and the focus stay. */
+    function renderMarks() {
+        els.list.querySelectorAll('[data-rq-marks]').forEach((slot) => {
+            const item = state.items.find((x) => x.id === slot.dataset.rqMarks);
+            if (item) slot.innerHTML = marksHtml(item);
+        });
+    }
+
     const noSubtaskText = (item) => (item.issue.subtaskCount > 0 ? text.NoOwnSubtask : text.NoSubtask);
 
     function rowHtml(item) {
@@ -425,7 +461,7 @@
             + '</div>'
             + `<div class="wf-row-title" title="${esc(issue.summary)}">${esc(issue.summary)}</div>`
             + `<div class="wf-row-meta"><span class="wf-row-where" title="${esc(item.parent?.summary || '')}">${parentKey ? keyLink(parentKey, true) + ' · ' : ''}${esc(parentText(item))}</span>`
-            + `<span class="wf-row-facts">${priority(issue)}<span>${esc(estimate(issue))}</span></span></div></div></li>`;
+            + `<span class="rq-marks" data-rq-marks="${esc(item.id)}">${marksHtml(item)}</span><span class="wf-row-facts">${priority(issue)}<span>${esc(estimate(issue))}</span></span></div></div></li>`;
     }
 
     function renderList() {
@@ -517,61 +553,13 @@
         mover.start({ rows: [{ issue: item.parent, route: push.route }], notes });
     }
 
-    function issueBlock(key, heading) {
-        const read = readOf('issue', key);
-        const head = `<p class="wf-label">${esc(heading)} · ${keyLink(key)}</p>`;
-        if (read.status === 'loading') return `<div class="rq-block">${head}${skeleton(2)}</div>`;
-        if (read.status === 'error') return `<div class="rq-block">${head}${errorBlock(read.error, 'pane-retry')}</div>`;
-        const html = J.cleanHtml(read.value.descriptionHtml, config.browseBase);
-        const comments = read.value.comments || [];
-        return `<div class="rq-block">${head}`
-            + (html.trim() ? `<div class="wf-rich">${html}</div>` : `<p class="wf-muted">${esc(text.NoDescription)}</p>`)
-            + (comments.length
-                ? `<p class="wf-label">${esc(fmt(text.Comments, number(read.value.commentTotal || comments.length)))}</p><ul class="wf-comments">`
-                    + comments.map((c) => `<li><div class="wf-comment-head"><strong>${esc(c.author)}</strong><span class="wf-muted">${esc(c.created ? wallDateTime(c.created) : '')}</span></div>`
-                        + `<div class="wf-rich">${J.cleanHtml(c.bodyHtml, config.browseBase)}</div></li>`).join('')
-                    + `</ul><p class="wf-muted"><a href="${esc(J.browseUrl(config.browseBase, key))}" target="_blank" rel="noopener noreferrer">${esc(text.CommentsMore)}</a></p>`
-                : '')
-            + '</div>';
-    }
-
-    function contentHtml(item) {
-        const parentKey = item.parent?.key || item.issue.parent;
-        return item.virtual
-            ? issueBlock(item.issue.key, text['Content.Parent'])
-            : issueBlock(item.issue.key, text['Content.Subtask']) + (parentKey ? issueBlock(parentKey, text['Content.Parent']) : '');
-    }
-
-    function siblingsHtml(item) {
-        const read = readOf('siblings', item.parent?.key || item.issue.parent);
-        if (read.status === 'loading') return skeleton(3);
-        if (read.status === 'error') return errorBlock(read.error, 'pane-retry');
-        const { mine, others, othersDone } = read.value;
-        const done = mine.filter((x) => x.statusCategory === 'done').length;
-        // Other people's subtasks are counted, never listed (owner decision 2026-12-22).
-        const rest = others > 0 ? `<p class="wf-muted mt-2">${esc(fmt(text['Siblings.Others'], number(others), number(othersDone)))}</p>` : '';
-        // The banner of the other two kinds has the button already.
-        const more = canAdd(item) && rules.subtaskKind(item) === 'add' ? newButton(item, 'btn-outline-secondary') : '';
-        const head = (message) => `<div class="rq-siblings-head"><p class="wf-muted">${esc(message)}</p>${more}</div>`;
-        if (!mine.length) return head(text['Siblings.None']) + rest;
-        return head(fmt(text['Siblings.Done'], number(done), number(mine.length))) + '<ul class="rq-siblings">'
-            + mine.map((x) => {
-                const current = x.key === item.issue.key;
-                const here = !current && listed().some((i) => i.id === x.key);
-                // The key opens Jira, the title the row on this page.
-                const title = here ? `<button type="button" class="rq-sibling-key rq-sibling-title" data-rq-open="${esc(x.key)}" title="${esc(x.summary)}">${esc(x.summary)}</button>`
-                    : `<span class="rq-sibling-title" title="${esc(x.summary)}">${esc(x.summary)}</span>`;
-                return `<li${current ? ' class="is-current" aria-current="true"' : ''}>${keyLink(x.key)}${pill(x)}${title}<span class="wf-muted">${esc(estimate(x))}</span></li>`;
-            }).join('') + '</ul>' + rest;
-    }
-
     function historyHtml(item) {
         const parentKey = item.virtual ? null : item.parent?.key || item.issue.parent;
         const own = readOf('timeline', item.issue.key);
         const parent = parentKey ? readOf('history', parentKey) : { status: 'ready', value: [] };
         const failed = [own, parent].find((x) => x.status === 'error');
-        if (failed) return errorBlock(failed.error, 'pane-retry');
-        if (own.status === 'loading' || parent.status === 'loading') return skeleton(4);
+        if (failed) return window.ToolboxJiraIssueView.errorBlock(failed.error);
+        if (own.status === 'loading' || parent.status === 'loading') return window.ToolboxJiraIssueView.skeleton(4);
 
         const move = (m, on) => ({
             at: m.at, by: m.by, on, glyph: 'chevron-right', tone: on && item.reopen?.at === m.at ? 'is-back' : '',
@@ -596,10 +584,9 @@
             + '</ul>';
     }
 
-    const PANES = { content: contentHtml, siblings: siblingsHtml, history: historyHtml };
-
     function renderDetail() {
         const item = selectedItem();
+        const back = view.hold();
         root.classList.toggle('is-detail-open', Boolean(item));
         mover.unwidget(els.detail);
         if (!item) {
@@ -624,28 +611,27 @@
             + (virtual ? '' : mover.block(issue))
             + '<dl class="wf-fields">'
             + (virtual ? field(text['Field.Reporter'], esc(issue.reporter || '–'))
-                : field(text['Field.Parent'], parentField)
-                    + (parent ? field(text['Field.ParentStatus'], pill(parent)) + field(text['Field.ParentAssignee'], esc(parent.assignee || text.Unassigned)) : ''))
+                : field(text['Field.Parent'], parentField))
             + field(text['Field.TypePriority'], `${esc(issue.issueType)} · ${priority(issue)}`)
             + field(text['Field.Due'], `${dueHtml(issue)}${issue.daysLate > 0 ? ` <span class="wf-muted">(${esc(J.displayDate(issue.dueDate))})</span>` : ''}`)
             + field(text['Field.Estimate'], esc(estimate(issue)))
             + field(text['Field.Created'], esc(wallDateTime(issue.created)))
             + field(text['Field.Updated'], esc(wallDateTime(issue.updated)))
-            + '</dl><div class="ai-slot wf-ai" data-ai-summary-slot></div>'
-            + `<div class="wf-detail-tabs" role="tablist" aria-label="${esc(text.DetailTabs)}">`
-            + DETAIL_TABS.map((tab) => `<button type="button" role="tab" class="wf-detail-tab" aria-selected="${state.detailTab === tab}" data-rq-detail-tab="${tab}">${esc(text['DetailTab.' + tab])}</button>`).join('')
-            + `</div><div class="wf-detail-body" role="tabpanel">${PANES[state.detailTab](item)}</div></div>`;
+            + '</dl><div class="ai-slot wf-ai" data-ai-summary-slot></div><div data-rq-view></div></div>';
+        view.show(els.detail.querySelector('[data-rq-view]'), {
+            key: issue.key, parent: virtual ? '' : parent?.key || issue.parent, subtask: !virtual, issue
+        });
+        back();
+        if (item.tab === 'pending') view.want([['siblings', parent.key]]);
         window.ToolboxAi?.mountSummary(els.detail.querySelector('[data-ai-summary-slot]'), issue.key);
         if (!virtual) mover.bindBlock(els.detail, issue, (route) => startChoice({ name: route.to.name, category: route.to.category, rows: [{ issue, route }], skipped: [] }));
     }
 
-    /** Only what a read fills: the tab's content and the banner. A status being picked stays picked. */
-    function renderPane() {
+    /** Only the banner: a status being picked below it stays picked. */
+    function renderBanner() {
         const item = selectedItem();
-        const pane = els.detail.querySelector('.wf-detail-body');
-        if (!item || !pane) return;
-        pane.innerHTML = PANES[state.detailTab](item);
-        els.detail.querySelector('[data-rq-banner]').innerHTML = banner(item);
+        const box = els.detail.querySelector('[data-rq-banner]');
+        if (item && box) box.innerHTML = banner(item);
     }
 
     // ------------------------------------------------------------------ several at once
@@ -734,9 +720,10 @@
             // A failed one stays ticked, to try again.
             if (r.ok) state.checked.delete(r.key);
             state.histories.delete(r.key);
-            ['timeline', 'history'].forEach((kind) => state.reads.delete(kind + ':' + r.key));
+            ['timeline', 'history'].forEach((kind) => view.forget(kind, r.key));
+            view.renew('issue', r.key);
         });
-        state.reads.forEach((read, id) => { if (id.startsWith('siblings:')) state.reads.delete(id); });
+        view.forget('siblings');
         // Jira could not be read again after the change: only a full read tells where things are.
         if (results.some((r) => (r.ok || r.stepsDone > 0) && !r.issue)) {
             load();
@@ -744,7 +731,6 @@
         }
         rebuild();
         render();
-        loadPane();
         readHistories();
     }
 
@@ -765,16 +751,16 @@
             state.data.finished = state.data.finished.filter((key) => key !== parentKey);
             const parent = state.data.parents.find((x) => x.key === parentKey);
             if (parent) parent.subtaskCount = (parent.subtaskCount || 0) + made.filter((x) => !known.has(x.key)).length;
-            state.reads.delete('siblings:' + parentKey);
+            view.forget('siblings', parentKey);
         });
-        keys.forEach((key) => ['timeline', 'history'].forEach((kind) => state.reads.delete(kind + ':' + key)));
+        keys.forEach((key) => ['timeline', 'history'].forEach((kind) => view.forget(kind, key)));
         const { selected } = state;
         rebuild();
         // The row it was made from is gone (picked up): show the new one when this tab has it.
         if (!state.selected && selected) state.selected = visible().find((x) => keys.has(x.id))?.id || null;
         render();
-        loadPane();
         readHistories();
+        loadMarks();
     }
 
     // ------------------------------------------------------------------ right-click menu
@@ -828,9 +814,19 @@
         renderList();
         renderDetail();
         els.detail.scrollTop = 0;
-        loadPane();
         if (narrow.matches) els.detail.scrollIntoView({ block: 'start', behavior: 'instant' });
         else if (focus) rowOf(id)?.focus();
+    }
+
+    /** A row named in the detail: a sibling subtask. */
+    function openRow(id) {
+        if (!visible().some((x) => x.id === id)) {
+            // It sits in another tab, or the search hides it: All without filters shows every row.
+            state.query = els.search.value = '';
+            state.chips.clear();
+            openTab('all');
+        }
+        select(id, true);
     }
 
     function openTab(tab, focus) {
@@ -843,6 +839,7 @@
         // A picked row that is not in this tab would leave a detail with no row beside it.
         if (!inTab().some((x) => x.id === state.selected)) state.selected = null;
         render();
+        loadMarks();
         els.list.scrollTop = 0;
         const button = els.tabs.querySelector(`[data-rq-tab="${tab}"]`);
         button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -979,13 +976,6 @@
     });
 
     els.detail.addEventListener('click', async (event) => {
-        const tab = event.target.closest('[data-rq-detail-tab]');
-        if (tab) {
-            state.detailTab = tab.dataset.rqDetailTab;
-            loadPane();
-            els.detail.querySelector(`[data-rq-detail-tab="${state.detailTab}"]`)?.focus();
-            return;
-        }
         if (event.target.closest('[data-rq-back]')) {
             const id = state.selected;
             state.selected = null;
@@ -1005,22 +995,6 @@
         if (event.target.closest('[data-rq-push]')) {
             const item = selectedItem();
             if (item) startPush(item);
-            return;
-        }
-        if (event.target.closest('[data-rq-pane-retry]')) {
-            loadPane();
-            return;
-        }
-        const open = event.target.closest('[data-rq-open]');
-        if (open) {
-            const id = open.dataset.rqOpen;
-            if (!visible().some((x) => x.id === id)) {
-                // It sits in another tab, or the search hides it: All without filters shows every row.
-                state.query = els.search.value = '';
-                state.chips.clear();
-                openTab('all');
-            }
-            select(id, true);
             return;
         }
         const copy = event.target.closest('[data-rq-copy]');
@@ -1083,8 +1057,8 @@
         if (state.status !== 'ready') return;
         rebuild();
         render();
-        loadPane();
         readHistories();
+        loadMarks();
     });
 
     load();
