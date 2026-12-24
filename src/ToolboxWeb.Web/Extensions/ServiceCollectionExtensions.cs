@@ -53,7 +53,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserClaimsPrincipalFactory<Domain.ApplicationUser>, ToolboxUserClaimsPrincipalFactory>();
 
         // AI (docs/AI_PLAN.md): the connectors hold no state; previews and running requests outlive a page request.
-        services.AddSingleton<AiAccess>();
+        services.AddOptions<AiOptions>().BindConfiguration("Ai");
+        services.AddScoped<AiAccess>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IAiSecretProtector, AiSecretProtector>();
         services.AddSingleton<AnthropicConnector>();
@@ -67,6 +68,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAiConnectionService, AiConnectionService>();
         services.AddScoped<IAiTaskService, AiTaskService>();
         services.AddScoped<IAiJiraService, AiJiraService>();
+        services.AddScoped<IJiraReadTools, JiraReadTools>();
+        services.AddSingleton<AiAssistantStore>();
+        services.AddScoped<IAiAssistantService, AiAssistantService>();
         services.AddScoped<McpCaller>();
         services.AddScoped<IMcpAccessService, McpAccessService>();
         services.AddScoped<IMcpToolHost, McpJiraTools>();

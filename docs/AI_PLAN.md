@@ -5,7 +5,7 @@ Chủ dự án duyệt ngày 24/12/2026. Làm từng giai đoạn; xong một gi
 ## Quyết định của chủ dự án (24/12/2026)
 
 - Nguồn AI: **API key trước**, agent CLI trên máy (codex, claude) sau.
-- Chế độ: **Desktop trước, IIS sau**. Bản Web không có AI.
+- Chế độ: **Desktop trước, IIS sau** (IIS: GĐ 5b). Bản Web không có AI.
 - Nội dung Jira được gửi ra dịch vụ AI bên ngoài, với điều kiện **che dữ liệu nhạy cảm và cho xem trước**.
 - Tính năng đầu tiên: ước lượng giờ ở màn Yêu cầu, tóm tắt issue, soạn nội dung log work.
 
@@ -25,15 +25,17 @@ Chủ dự án duyệt ngày 24/12/2026. Làm từng giai đoạn; xong một gi
 | 2 | Ước lượng giờ, tóm tắt issue, soạn log work; mỗi tính năng chọn kết nối riêng | **Đã làm 24/12/2026**, chưa gọi dịch vụ thật |
 | 3 | Agent CLI trên máy: codex, claude (chỉ Desktop); đọc source khi gợi ý giờ | **Đã làm 24/12/2026**; Codex đã gọi thật, Claude Code chưa (chưa đăng nhập) |
 | 4 | Toolkit làm MCP server chỉ đọc (chỉ Desktop) | **Đã làm 24/12/2026**; Codex đã hỏi thật trên Jira giả, Claude Desktop chưa thử |
-| 5 | Trợ lý hỏi đáp Jira, nối MCP bên ngoài, bản IIS | Chưa, chốt lại sau |
+| 5a | Trợ lý hỏi đáp Jira (chỉ Desktop) | **Đã làm 24/12/2026**; Codex đã trả lời thật trên Jira giả |
+| 5b | Bản IIS: chỉ khóa API, danh sách tài khoản được phép | **Đã làm 24/12/2026**, tắt mặc định; chưa publish lên IIS |
+| 5c | Nối MCP bên ngoài | Chưa, chốt lại sau |
 
 Chi tiết cho giai đoạn sau:
 
-- **GĐ 5, bản IIS:** nâng .NET 10 trước (.NET 9 hết hỗ trợ từ 10/11/2026).
+- **GĐ 5c, nối MCP bên ngoài:** mở thêm đường dữ liệu ra ngoài, nên chờ dùng trợ lý một thời gian rồi chốt.
 
 ## Giai đoạn 1: đang có gì
 
-- **Tab "Kết nối AI"** ở `/catalogs.html`, cạnh Thiết lập. Chỉ hiện khi `AiAccess.IsAllowed` (Desktop); nơi khác `/Ai/*` trả 404.
+- **Tab "Kết nối AI"** ở `/catalogs.html`, cạnh Thiết lập. Chỉ hiện khi `AiAccess.IsAllowed` (Desktop, và tài khoản được phép trên IIS từ GĐ 5b); nơi khác `/Ai/*` trả 404.
   - Bật/tắt AI (mặc định **tắt**).
   - Kết nối: thêm, sửa, xóa, kiểm tra, bật/tắt, đổi thứ tự (kéo hoặc nút mũi tên).
   - Gửi thử: dán chữ, xem phần bị che, gửi, hủy, thử bằng kết nối kế.
@@ -82,7 +84,7 @@ Quyết định khi làm:
 - Kiểm tra độ chính xác 20 subtask **không** gửi source: mã hôm nay đã chứa việc làm xong.
 - File cấu hình (`.json`, `.config`, `.env`…) không bao giờ được đọc.
 - Chi phí của CLI hiện là "Theo gói của bạn" (`AiRuns.ConnectionKind`).
-- Chỉ Desktop, kể cả sau GĐ 5 (`AiAccess.IsCliAllowed`): trên máy chủ, đó sẽ là đăng nhập của máy chủ dùng chung cho mọi người.
+- Chỉ Desktop, kể cả sau GĐ 5 (`AiAccess.IsLocalAllowed`): trên máy chủ, đó sẽ là đăng nhập của máy chủ dùng chung cho mọi người.
 - Antigravity (`agy`) chưa làm: chưa thấy Google xác nhận chính thức việc cho app khác gọi bằng gói cá nhân. **Trước khi phát cho đồng nghiệp**, đọc lại điều khoản của OpenAI và Anthropic về việc app khác gọi CLI.
 
 ## Giai đoạn 4: đang có gì
@@ -96,17 +98,40 @@ Quyết định khi làm:
 
 Quyết định khi làm:
 
-- **Khác kế hoạch, không dùng `ModelContextProtocol.AspNetCore`:** bản 1.4.2 kéo `Microsoft.Extensions.*` 10.x và dự án không build được trên .NET 9 (CS0433 ở `FileLoggerProvider`), cùng loại lỗi với SDK OpenAI mới. Phần giao thức cần cho công cụ chỉ đọc khá nhỏ nên tự viết ở `McpProtocol` (đặc tả 2025-11-25, không phiên, không SSE). Client của bản 2026-07-28 tự lùi về bản này. Khi lên .NET 10 thì xem lại.
+- **Khác kế hoạch, không dùng `ModelContextProtocol.AspNetCore`:** bản 1.4.2 kéo `Microsoft.Extensions.*` 10.x và dự án không build được trên .NET 9 (CS0433 ở `FileLoggerProvider`), cùng loại lỗi với SDK OpenAI mới. Phần giao thức cần cho công cụ chỉ đọc khá nhỏ nên tự viết ở `McpProtocol` (đặc tả 2025-11-25, không phiên, không SSE). Client của bản 2026-07-28 tự lùi về bản này. Dự án đã lên .NET 10 nên gói đó có thể dùng được, nhưng phần tự viết đang đủ dùng nên giữ nguyên.
 - **Cần cầu nối** vì Claude Desktop chỉ nhận MCP trên máy dưới dạng một chương trình; kết nối dạng địa chỉ của nó đi từ máy chủ Anthropic nên không tới được máy này.
 - Cầu nối chạy trước Velopack trong `Program.cs`: Velopack có thể tự cài bản cập nhật khi khởi động, và mọi thứ khác ghi ra stdout đều làm hỏng giao thức.
 - Có dự án bị cấm thì tìm issue không trả tổng số, vì tổng số làm lộ có bao nhiêu issue bị cấm khớp câu hỏi. Issue được đọc lại theo mã Jira trả về: mã cũ của issue đã chuyển dự án không mở được đường vòng.
 - Hết giấy phép thì MCP cũng dừng, như mọi phần AI.
 - Mô tả công cụ viết tiếng Anh vì model đọc; trang có tên tiếng Việt riêng (`Ai.Mcp.Tool.*`).
 
+## Giai đoạn 5a: đang có gì
+
+- **Màn "Trợ lý Jira"** (`/assistant.html`, nhóm Jira, phím G rồi I): hỏi bằng tiếng Việt, AI trả lời từ dữ liệu đọc trên Jira, mã issue thành liên kết.
+- **Mặc định duyệt từng bước:** bấm Hỏi là gửi câu hỏi; Toolkit đọc Jira xong thì hiện đúng nội dung sẽ gửi và chờ bấm. Công tắc "Tự gửi các bước sau" để trợ lý tự đi tiếp; từng bước vẫn xem lại được.
+- **AI vẫn không có công cụ.** Mỗi lượt model trả một khuôn cố định (`AiAnswers.AssistantSchema`): hoặc `reads` (muốn đọc gì), hoặc `answer`. Toolkit tự đọc bằng `JiraReadTools`, phần dùng chung với MCP, rồi hỏi tiếp. Nhờ vậy khóa API, Codex và Claude Code đi cùng một đường.
+- Tối đa 6 lượt gửi cho một câu, 3 mục đọc mỗi lượt. Mỗi lượt tính vào giới hạn lượt mỗi ngày.
+- **Cuộc hỏi chỉ nằm trong bộ nhớ** (`AiAssistantStore`), hết sau 2 giờ không dùng hoặc khi đóng Toolkit. Câu hỏi sau biết câu hỏi và câu trả lời trước, không biết dữ liệu đã đọc cho câu trước.
+
+Quyết định khi làm (chủ dự án bảo làm tiếp mà chưa chọn, nên lấy hướng giữ quyết định cũ):
+
+- Làm trợ lý trước vì không đụng máy chủ; IIS và MCP bên ngoài để sau.
+- Mặc định duyệt từng bước, đúng nguyên tắc 2; tự gửi là lựa chọn của người dùng (`AiRules.AssistantAuto`).
+- Mã issue trong câu trả lời mà không có trong câu hỏi hay dữ liệu đã đọc thì không thành liên kết, và trang cảnh báo.
+- Đổi danh sách dự án bị cấm giữa chừng thì cuộc hỏi kết thúc, vì dữ liệu đã đọc có thể thuộc dự án vừa cấm.
+- Codex có lúc định gọi công cụ thật khi câu hướng dẫn gọi các mục đọc là "công cụ". Toolkit dừng lại đúng như thiết kế (`CliToolUse`); câu hướng dẫn đã nói rõ là không có công cụ. Sửa câu này thì phải thử lại nhiều lượt với Codex.
+
+## Giai đoạn 5b: đang có gì
+
+- **AI trên bản IIS**, tắt mặc định: chỉ tài khoản Jira trong `Ai:AllowedJiraUsers` mới thấy tab Kết nối AI, Trợ lý Jira và các nút AI. `AiAccess` hỏi lại ở mỗi request. Cách bật: `docs/DEPLOYMENT_MODEL.md`.
+- **Chỉ khóa API của từng người:** Claude, OpenAI, và máy chủ tương thích có trong `Ai:AllowedServers`. Địa chỉ được kiểm lúc lưu và lần nữa lúc gửi.
+- **Những gì thuộc về máy chạy Toolkit thì đóng** (`AiAccess.IsLocalAllowed`, `[AiLocalOnly]`): chương trình AI, đọc source, hộp chọn thư mục, MCP. Quy tắc đã lưu trong DB về các phần này cũng bị bỏ qua (`AiConnectionService.Clean`).
+- **Không nhận khóa API qua HTTP** từ máy khác, trừ khi bật `Ai:AllowHttp`.
+
 ### Thêm một công cụ MCP
 
-1. `McpTools`: tên, mô tả, khuôn tham số; chữ `Ai.Mcp.Tool.<tên>` ở hai file ngôn ngữ.
-2. `McpJiraTools`: đọc qua service sẵn có, kiểm `IsAllowed` trước và sau khi đọc, trả một object (`Finish` tự che mọi chữ).
+1. `McpTools`: tên, mô tả, khuôn tham số (trợ lý cũng dùng danh sách này: tham số mới thì thêm vào `AiAnswers.AssistantSchema`); chữ `Ai.Mcp.Tool.<tên>` ở hai file ngôn ngữ.
+2. `JiraReadTools`: đọc qua service sẵn có, kiểm `IsAllowed` trước và sau khi đọc, trả một object (`Finish` tự che mọi chữ).
 3. `McpTests.Every_tool_answers_and_none_writes` có danh sách hàm được gọi. Thêm hàm mới vào đó chỉ sau khi chắc nó **không ghi**. Công cụ ghi cần chủ dự án quyết định trước.
 
 ### Thêm một tính năng dùng AI
@@ -129,6 +154,10 @@ dotnet run --project src\ToolboxWeb.Web\ToolboxWeb.Web.csproj -- --desktop --env
 - Đã kiểm với Jira giả và AI giả: test C# (`tests/ToolboxWeb.Tests`), gồm hai SDK thật nói chuyện với một máy chủ giả trên máy và phép kiểm 20 subtask từ đầu đến cuối; giao diện 1440/390 sáng, 1440 tối; migration `AddAi` trên DB cũ có sao lưu; bản Web và Server không có gì của AI.
 - GĐ 3, đã kiểm: tiến trình thật với một CLI giả (`tests/FakeCli`): nội dung đến đủ, công cụ tắt, hủy không để lại tiến trình. **Codex 0.180 thật** với Jira giả: gửi thử, gợi ý giờ có kèm source, tóm tắt đều trả đúng khuôn (4 đến 6 giây).
 - GĐ 4, đã kiểm trên Jira giả: **Codex 0.180 thật** hỏi "3 việc trễ nhất" và bước kế tiếp, trả đúng; lệnh cho Claude Code 2.1.218 thêm được và báo "Connected"; bản dựng không có cửa sổ console như bộ cài; mã sai, mã đã xóa, trang web, đang tắt, Toolkit đang đóng.
+- GĐ 5a, đã kiểm trên Jira giả: **Codex 0.180 thật** (gpt-6-luna) trả lời 12/12 lượt đúng khuôn với câu hướng dẫn hiện tại, mỗi câu khoảng 10 đến 17 giây; hỏi tiếp theo ngữ cảnh và từ chối đổi trạng thái đều đúng. Bản Server và Web trả 404. Câu hỏi, dữ liệu đọc và câu trả lời không có trong DB hay log.
+- GĐ 5b, đã kiểm với bản Server thật trên máy này, Jira giả và AI giả: tài khoản trong danh sách, ngoài danh sách, cấu hình mặc định, bản Web, trang mở qua HTTP từ địa chỉ khác (giả lập). Khóa không có trong DB dạng đọc được hay trong log.
+- **Chưa kiểm ở GĐ 5b:** chạy trên IIS thật, gọi dịch vụ thật bằng khóa thật từ máy chủ, nhiều người dùng cùng lúc.
+- **Chưa kiểm ở GĐ 5a:** Jira thật (JQL do AI viết có thể sai tên trạng thái hay dự án của công ty), Claude Code và khóa API thật.
 - **Chưa kiểm ở GĐ 4:** Claude Desktop thật, Jira thật, và cập nhật Toolkit bằng bộ cài trong lúc cầu nối đang chạy.
 - **Chưa kiểm ở GĐ 3:** Claude Code trả lời thật (mới thử tới bước báo chưa đăng nhập); soạn log work bằng Codex thật.
 - **Chưa kiểm: gọi thật tới Claude hoặc OpenAI bằng khóa API** (cần khóa của chủ dự án), chất lượng câu trả lời trên issue thật, tốc độ đọc Jira thật, và danh sách model của máy chủ tương thích thật.

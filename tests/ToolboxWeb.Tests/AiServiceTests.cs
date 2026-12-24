@@ -47,7 +47,7 @@ public sealed class AiServiceTests : IDisposable
     }
 
     private AiConnectionService Connections(string user = "an") =>
-        new(_db, new User(user), new AiSecretProtector(_protection), _service, new AiCliPrograms(_ => []), new NoOpActivityLogService(), new Keys());
+        new(_db, new User(user), new AiSecretProtector(_protection), _service, new AiCliPrograms(_ => []), TestAccess.Desktop(), new NoOpActivityLogService(), new Keys());
 
     private AiTaskService Tasks(string user = "an") =>
         new(_db, new User(user), Connections(user), _service, _previews, _gate, new Keys(), NullLogger<AiTaskService>.Instance);

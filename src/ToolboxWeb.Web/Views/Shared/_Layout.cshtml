@@ -123,7 +123,8 @@
     }
     var frameNavGroups = AppNavigation.Build(Url, T, CurrentUser.IsJiraUser || (AppMode.IsDesktop && DesktopJira.IsConfigured),
         ToolboxWeb.Web.Infrastructure.Security.DevToolsAccess.IsAllowed(HostEnvironment, User), AppMode.Mode,
-        Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Files.FilesAccess>().IsAllowed);
+        Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Files.FilesAccess>().IsAllowed,
+        Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Ai.AiAccess>().IsAllowed);
     <div class="app-shell app-shell--frame" data-shell>
         <div class="app-main">
             <main class="content-area @(ViewData["ContentAreaClass"] as string)" role="main" data-screen-title="@(ViewData["Title"] ?? T["Dashboard.Title"].Value)">
@@ -162,7 +163,8 @@ else
         // One list of pages (ViewModels/AppNavigation.cs) feeds the sidebar, the command palette
         // and the "G then letter" shortcuts.
         var showFiles = Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Files.FilesAccess>().IsAllowed;
-        var navGroups = AppNavigation.Build(Url, T, hasJira, showDevGroup, AppMode.Mode, showFiles);
+        var navGroups = AppNavigation.Build(Url, T, hasJira, showDevGroup, AppMode.Mode, showFiles,
+            Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Ai.AiAccess>().IsAllowed);
 
         // Current sidebar item, by controller/action so it also holds after a POST round-trip
         // and on sub-routes such as /component/{tab}.html.

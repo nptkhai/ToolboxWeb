@@ -25,6 +25,9 @@ public sealed class AiRules
     /// <summary>The last check of the estimates against finished work; written by the server only.</summary>
     public AiEstimateTrial? EstimateTrial { get; set; }
 
+    /// <summary>The Jira assistant sends what it read without a click for each step; off, so it is seen first.</summary>
+    public bool AssistantAuto { get; set; }
+
     /// <summary>What AI apps may ask Toolkit; changed by McpAccessService only.</summary>
     public McpRules Mcp { get; set; } = new();
 }
@@ -179,6 +182,48 @@ public sealed record AiNextConnection(int Id, string Name, string Model, string?
 /// <summary>An agent CLI as the page shows it.</summary>
 /// <param name="Command">What the person runs to sign in; null while it is missing or already signed in.</param>
 public sealed record AiCliView(string Kind, string? Path, string? Version, bool SignedIn, string? Command);
+
+/// <param name="Ready">AI is on and has a connection.</param>
+public sealed record AiAssistantPage(string BaseUrl, bool Ready, bool Auto);
+
+public sealed class AiAssistantAskRequest
+{
+    /// <summary>Null starts a new conversation.</summary>
+    public string? ConversationId { get; set; }
+    public string? Question { get; set; }
+}
+
+public sealed class AiAssistantSendRequest
+{
+    public string? ConversationId { get; set; }
+    public string? PreviewId { get; set; }
+    public int ConnectionId { get; set; }
+}
+
+/// <summary>Where a question stands (Services/Ai/AiAssistantService.cs).</summary>
+/// <param name="Kind">"preview": <see cref="Next"/> can be sent. "answer": done. "failed": <see cref="Run"/> says why; the same preview can be sent again.</param>
+public sealed record AiAssistantStep(string ConversationId, string Kind)
+{
+    public const string Preview = "preview";
+    public const string Answer = "answer";
+    public const string Failed = "failed";
+
+    /// <summary>The question as it is sent: masked.</summary>
+    public string? Question { get; init; }
+
+    /// <summary>What was just read, exactly as it goes out with the next step.</summary>
+    public IReadOnlyList<Services.Ai.AiReadDone>? Reads { get; init; }
+    public AiPreviewView? Next { get; init; }
+    public string? Text { get; init; }
+
+    /// <summary>Issue keys of the answer that were in the question or came from Jira.</summary>
+    public IReadOnlyList<string>? Keys { get; init; }
+
+    /// <summary>Issue keys the model wrote that nothing it was given has.</summary>
+    public IReadOnlyList<string>? UnknownKeys { get; init; }
+    public AiRunView? Run { get; init; }
+    public int CallsLeft { get; init; }
+}
 
 /// <param name="AiEnabled">AI itself is on; without it the server answers nobody.</param>
 public sealed record McpState(bool AiEnabled, bool Enabled, IReadOnlyList<McpToolView> Tools, IReadOnlyList<McpClientView> Clients);

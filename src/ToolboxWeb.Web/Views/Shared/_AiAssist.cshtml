@@ -24,7 +24,7 @@
     {
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         ready,
-        loginUrl = Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.SettingsHtml),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         urls = new
         {
             run = Url.Action("Run", "Ai"),

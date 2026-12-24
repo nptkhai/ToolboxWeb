@@ -23,7 +23,7 @@ tools/release/publish-desktop.ps1  ──►    Phiên bản > Tải lên       
 
 ## Chuẩn bị một lần
 
-1. Cài .NET SDK 9 trên máy phát triển (Windows).
+1. Cài .NET SDK 10 trở lên trên máy phát triển (Windows).
 2. Cài công cụ đóng gói: `dotnet tool install -g vpk --version 1.2.161`. Phiên bản này phải khớp gói `Velopack` trong `ToolboxWeb.Web.csproj`.
 3. Lấy **khóa công khai một dòng** ở trang **Khóa ký** của máy chính, lưu vào một file, ví dụ `D:\toolkit\public-key.txt`.
 4. Giữ nguyên thư mục `artifacts/releases` giữa các lần phát hành. Velopack dựa vào bản trước trong thư mục này để tạo **gói chênh lệch (delta)**, chỉ vài trăm KB thay vì cả gói khoảng 90 MB.

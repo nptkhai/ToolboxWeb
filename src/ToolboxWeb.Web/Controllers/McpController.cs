@@ -17,6 +17,7 @@ namespace ToolboxWeb.Web.Controllers;
 [NotInWebMode]
 [Authorize]
 [AiAccessRequired]
+[AiLocalOnly]
 [McpEndpoint]
 [IgnoreAntiforgeryToken]
 public sealed class McpController(IMcpToolHost host, IMcpAccessService access, McpCaller caller) : Controller

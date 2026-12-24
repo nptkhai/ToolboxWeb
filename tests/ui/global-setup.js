@@ -110,6 +110,8 @@ async function prepareDesktop(page, baseURL) {
       const answer = await post(config.urls.connection, { name: 'Claude', kind: 'anthropic', model: 'claude-opus-5-6', effort: 'medium', secret: 'made-up-key' });
       if (!answer.success) return answer.message;
     }
+    // The assistant shows each step first: the state its page is checked in.
+    await post('/Ai/Assistant/Auto', { enabled: false });
     // On, so the Jira screens show their AI buttons.
     const on = await post(config.urls.enabled, { enabled: true });
     return on.success ? '' : on.message;

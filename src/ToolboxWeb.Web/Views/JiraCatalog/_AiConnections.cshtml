@@ -6,13 +6,19 @@
 @using ToolboxWeb.Web.ViewModels.Ai
 @model string
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
 @*
     "AI connections", the third tab of Catalogs (docs/AI_PLAN.md). Rendered only where AiAccess
     allows AI. Content/js/ai-connections.js reads GET /Ai/State the first time the tab is shown and
-    draws the connections, the rules and what was used; keys never come back to this page.
+    draws the connections, the rules and what was used; keys never come back to this page. On the
+    IIS site everything about the computer itself is left out (programs, source folder, MCP).
 *@
 @{
     string Text(string key) => T["Ai." + key].Value;
+    var local = AiAccess.IsLocalAllowed;
+    // Null: any address. Empty: none but the services' own.
+    var servers = AiAccess.Servers;
+    var takesKey = AiAccess.CanTakeKey(Context);
     string[] keys =
     [
         "Summary.On", "Summary.Off", "Summary.None", "LoadFailed", "Saved", "Deleted", "Kind.anthropic", "Kind.openai", "Kind.codex-cli", "Kind.claude-cli",
@@ -57,8 +63,10 @@
         minCheck = AiJiraRules.MinTrial,
         features = AiFeatures.Selectable,
         cli = AiConnectionKinds.Cli,
+        ownAddress = servers is null || servers.Count > 0,
+        takesKey,
         defaults = new { model = "claude-opus-5-6", effort = "medium", maxDaily = AiRules.MaxDailyLimit, maxParallel = AiRules.MaxParallelLimit },
-        text = keys.ToDictionary(k => k, Text)
+        text = keys.ToDictionary(k => k, k => Text(k == "Dialog.SecretHint" && !local ? "Dialog.SecretHintServer" : k))
     };
 }
 <div class="ai-pane" data-ai>
@@ -71,7 +79,11 @@
         <span class="tbx-toolbar-spacer"></span>
         <button type="button" class="btn btn-primary" data-ai-add disabled><tbx-icon name="plus" />@T["Ai.Add"]</button>
     </div>
-    <p class="ai-note"><tbx-icon name="shield-check" /><span>@T["Ai.Note"]</span></p>
+    <p class="ai-note"><tbx-icon name="shield-check" /><span>@T[local ? "Ai.Note" : "Ai.Note.Server"]</span></p>
+    @if (!takesKey)
+    {
+        <p class="ai-note ai-note-warning" role="alert"><tbx-icon name="circle-alert" /><span>@T["Ai.Validation.Https"]</span></p>
+    }
     <div class="ai-load-error" data-ai-load-error hidden>
         <div class="tbx-error-state" role="alert"><tbx-icon name="circle-alert" /><span data-ai-load-error-text></span></div>
         <button type="button" class="btn btn-outline-secondary" data-ai-reload><tbx-icon name="refresh-cw" />@T["Ai.Reload"]</button>
@@ -100,15 +112,18 @@
             </table>
         </section>
 
-        <section class="ai-section" aria-labelledby="ai-cli-title">
-            <h2 class="ai-title" id="ai-cli-title">@T["Ai.Cli.Title"]</h2>
-            <p class="tbx-field-hint">@T["Ai.Cli.Hint"]</p>
-            <ul class="ai-programs" data-ai-programs></ul>
-            <div class="ai-actions">
-                <button type="button" class="btn btn-outline-secondary" data-ai-programs-check><tbx-icon name="refresh-cw" />@T["Ai.Cli.Recheck"]</button>
-                <span class="ai-muted" role="status" data-ai-programs-state></span>
-            </div>
-        </section>
+        @if (local)
+        {
+            <section class="ai-section" aria-labelledby="ai-cli-title">
+                <h2 class="ai-title" id="ai-cli-title">@T["Ai.Cli.Title"]</h2>
+                <p class="tbx-field-hint">@T["Ai.Cli.Hint"]</p>
+                <ul class="ai-programs" data-ai-programs></ul>
+                <div class="ai-actions">
+                    <button type="button" class="btn btn-outline-secondary" data-ai-programs-check><tbx-icon name="refresh-cw" />@T["Ai.Cli.Recheck"]</button>
+                    <span class="ai-muted" role="status" data-ai-programs-state></span>
+                </div>
+            </section>
+        }
 
         <section class="ai-section" aria-labelledby="ai-trial-title">
             <h2 class="ai-title" id="ai-trial-title">@T["Ai.Trial.Title"]</h2>
@@ -161,22 +176,25 @@
                     <div class="jc-setting-control ai-feature"><input id="ai-feature-@feature" class="form-control" aria-describedby="ai-feature-@feature-hint" data-ai-feature="@feature" /></div>
                 </div>
             }
-            <div class="jc-setting ai-setting">
-                <div class="jc-setting-text">
-                    <span class="tbx-field-label" id="ai-source-title">@T["Ai.Rules.Source"]</span>
-                    <p class="tbx-field-hint" id="ai-source-hint">@T["Ai.Rules.SourceHint"]</p>
-                </div>
-                <div class="jc-setting-control ai-source" role="group" aria-labelledby="ai-source-title" aria-describedby="ai-source-hint">
-                    <div class="form-check form-switch ai-switch">
-                        <input class="form-check-input" type="checkbox" role="switch" id="ai-source-on" data-ai-source-on />
-                        <label class="form-check-label" for="ai-source-on">@T["Ai.Rules.SourceOn"]</label>
+            @if (local)
+            {
+                <div class="jc-setting ai-setting">
+                    <div class="jc-setting-text">
+                        <span class="tbx-field-label" id="ai-source-title">@T["Ai.Rules.Source"]</span>
+                        <p class="tbx-field-hint" id="ai-source-hint">@T["Ai.Rules.SourceHint"]</p>
                     </div>
-                    <div class="ai-folder">
-                        <input class="form-control" id="ai-source-folder" maxlength="400" spellcheck="false" aria-label="@T["Ai.Rules.SourceFolder"]" placeholder="@T["Ai.Rules.SourceFolder"]" data-ai-source-folder />
-                        <button type="button" class="btn btn-outline-secondary" data-ai-source-pick><tbx-icon name="folder-open" />@T["Ai.Rules.SourceChoose"]</button>
+                    <div class="jc-setting-control ai-source" role="group" aria-labelledby="ai-source-title" aria-describedby="ai-source-hint">
+                        <div class="form-check form-switch ai-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="ai-source-on" data-ai-source-on />
+                            <label class="form-check-label" for="ai-source-on">@T["Ai.Rules.SourceOn"]</label>
+                        </div>
+                        <div class="ai-folder">
+                            <input class="form-control" id="ai-source-folder" maxlength="400" spellcheck="false" aria-label="@T["Ai.Rules.SourceFolder"]" placeholder="@T["Ai.Rules.SourceFolder"]" data-ai-source-folder />
+                            <button type="button" class="btn btn-outline-secondary" data-ai-source-pick><tbx-icon name="folder-open" />@T["Ai.Rules.SourceChoose"]</button>
+                        </div>
                     </div>
                 </div>
-            </div>
+            }
             <div class="jc-setting ai-setting">
                 <div class="jc-setting-text">
                     <label class="tbx-field-label" for="ai-blocked">@T["Ai.Rules.Blocked"]</label>
@@ -265,48 +283,51 @@
         </section>
 
         @* The other way round: AI apps ask Toolkit (Content/js/ai-mcp.js, Services/Ai/Mcp). *@
-        <section class="ai-section" aria-labelledby="ai-mcp-title" data-ai-mcp>
-            <h2 class="ai-title" id="ai-mcp-title">@T["Ai.Mcp.Title"]</h2>
-            <p class="tbx-field-hint">@T["Ai.Mcp.Hint"]</p>
-            <p class="ai-mcp-warning"><tbx-icon name="circle-alert" /><span>@T["Ai.Mcp.Warning"]</span></p>
-            <div class="ai-actions">
-                <div class="form-check form-switch ai-switch">
-                    <input class="form-check-input" type="checkbox" role="switch" id="ai-mcp-enabled" data-ai-mcp-enabled disabled />
-                    <label class="form-check-label" for="ai-mcp-enabled">@T["Ai.Mcp.Enable"]</label>
+        @if (local)
+        {
+            <section class="ai-section" aria-labelledby="ai-mcp-title" data-ai-mcp>
+                <h2 class="ai-title" id="ai-mcp-title">@T["Ai.Mcp.Title"]</h2>
+                <p class="tbx-field-hint">@T["Ai.Mcp.Hint"]</p>
+                <p class="ai-mcp-warning"><tbx-icon name="circle-alert" /><span>@T["Ai.Mcp.Warning"]</span></p>
+                <div class="ai-actions">
+                    <div class="form-check form-switch ai-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="ai-mcp-enabled" data-ai-mcp-enabled disabled />
+                        <label class="form-check-label" for="ai-mcp-enabled">@T["Ai.Mcp.Enable"]</label>
+                    </div>
+                    <span class="tbx-pill is-neutral" role="status" data-ai-mcp-state></span>
                 </div>
-                <span class="tbx-pill is-neutral" role="status" data-ai-mcp-state></span>
-            </div>
-            <div class="jc-setting ai-setting">
-                <div class="jc-setting-text">
-                    <span class="tbx-field-label" id="ai-mcp-apps">@T["Ai.Mcp.Apps"]</span>
-                    <p class="tbx-field-hint">@T["Ai.Mcp.AppsHint"]</p>
-                </div>
-                <div class="jc-setting-control">
-                    <p class="ai-plain" data-ai-mcp-none>@T["Ai.Mcp.None"]</p>
-                    <ul class="ai-mcp-clients" aria-labelledby="ai-mcp-apps" data-ai-mcp-clients hidden></ul>
-                    <div class="ai-actions">
-                        <button type="button" class="btn btn-outline-secondary" data-ai-mcp-add disabled><tbx-icon name="plus" />@T["Ai.Mcp.Add"]</button>
-                        <button type="button" class="btn btn-outline-secondary" data-ai-mcp-refresh><tbx-icon name="refresh-cw" />@T["Ai.Mcp.Refresh"]</button>
-                        <span class="ai-sub is-error" role="alert" data-ai-mcp-problem></span>
+                <div class="jc-setting ai-setting">
+                    <div class="jc-setting-text">
+                        <span class="tbx-field-label" id="ai-mcp-apps">@T["Ai.Mcp.Apps"]</span>
+                        <p class="tbx-field-hint">@T["Ai.Mcp.AppsHint"]</p>
+                    </div>
+                    <div class="jc-setting-control">
+                        <p class="ai-plain" data-ai-mcp-none>@T["Ai.Mcp.None"]</p>
+                        <ul class="ai-mcp-clients" aria-labelledby="ai-mcp-apps" data-ai-mcp-clients hidden></ul>
+                        <div class="ai-actions">
+                            <button type="button" class="btn btn-outline-secondary" data-ai-mcp-add disabled><tbx-icon name="plus" />@T["Ai.Mcp.Add"]</button>
+                            <button type="button" class="btn btn-outline-secondary" data-ai-mcp-refresh><tbx-icon name="refresh-cw" />@T["Ai.Mcp.Refresh"]</button>
+                            <span class="ai-sub is-error" role="alert" data-ai-mcp-problem></span>
+                        </div>
                     </div>
                 </div>
-            </div>
-            <div class="jc-setting ai-setting">
-                <div class="jc-setting-text">
-                    <span class="tbx-field-label" id="ai-mcp-tools">@T["Ai.Mcp.Tools"]</span>
-                    <p class="tbx-field-hint">@T["Ai.Mcp.ToolsHint"]</p>
+                <div class="jc-setting ai-setting">
+                    <div class="jc-setting-text">
+                        <span class="tbx-field-label" id="ai-mcp-tools">@T["Ai.Mcp.Tools"]</span>
+                        <p class="tbx-field-hint">@T["Ai.Mcp.ToolsHint"]</p>
+                    </div>
+                    <div class="jc-setting-control ai-mcp-tools" role="group" aria-labelledby="ai-mcp-tools">
+                        @foreach (var tool in McpTools.All)
+                        {
+                            <div class="form-check form-switch ai-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="ai-mcp-@tool.Name" data-ai-mcp-tool="@tool.Name" />
+                                <label class="form-check-label" for="ai-mcp-@tool.Name">@T[$"Ai.Mcp.Tool.{tool.Name}"]</label>
+                            </div>
+                        }
+                    </div>
                 </div>
-                <div class="jc-setting-control ai-mcp-tools" role="group" aria-labelledby="ai-mcp-tools">
-                    @foreach (var tool in McpTools.All)
-                    {
-                        <div class="form-check form-switch ai-switch">
-                            <input class="form-check-input" type="checkbox" role="switch" id="ai-mcp-@tool.Name" data-ai-mcp-tool="@tool.Name" />
-                            <label class="form-check-label" for="ai-mcp-@tool.Name">@T[$"Ai.Mcp.Tool.{tool.Name}"]</label>
-                        </div>
-                    }
-                </div>
-            </div>
-        </section>
+            </section>
+        }
     </div>
 </div>
 
@@ -322,7 +343,7 @@
                     <div class="tbx-field">
                         <label class="tbx-field-label" for="ai-kind">@T["Ai.Dialog.Kind"]</label>
                         <select class="form-select" id="ai-kind" data-select-box data-ai-field="kind">
-                            @foreach (var kind in AiConnectionKinds.All)
+                            @foreach (var kind in AiAccess.Kinds)
                             {
                                 <option value="@kind">@T[$"Ai.Kind.{kind}"]</option>
                             }
@@ -334,8 +355,8 @@
                     </div>
                     <div class="tbx-field ai-wide" data-ai-address hidden>
                         <label class="tbx-field-label" for="ai-address">@T["Ai.Dialog.BaseUrl"]</label>
-                        <input class="form-control" id="ai-address" type="url" inputmode="url" maxlength="300" placeholder="@T["Ai.Dialog.BaseUrlExample"]" aria-describedby="ai-address-hint" data-ai-field="baseUrl" />
-                        <span class="tbx-field-hint" id="ai-address-hint">@T["Ai.Dialog.BaseUrlHint"]</span>
+                        <input class="form-control" id="ai-address" type="url" inputmode="url" maxlength="300" placeholder="@(servers?.FirstOrDefault() ?? T["Ai.Dialog.BaseUrlExample"].Value)" aria-describedby="ai-address-hint" data-ai-field="baseUrl" />
+                        <span class="tbx-field-hint" id="ai-address-hint">@(servers is null ? T["Ai.Dialog.BaseUrlHint"] : T["Ai.Dialog.BaseUrlServerHint", string.Join(", ", servers)])</span>
                     </div>
                     <p class="ai-muted ai-wide" data-ai-cli-note hidden>@T["Ai.Dialog.CliNote"]</p>
                     <div class="tbx-field ai-wide" data-ai-key>
@@ -375,44 +396,47 @@
     </div>
 </div>
 
-<div class="modal fade" id="ai-mcp-modal" tabindex="-1" aria-labelledby="ai-mcp-modal-title" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title fs-5" id="ai-mcp-modal-title">@T["Ai.Mcp.Dialog.Title"]</h2>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
-            </div>
-            <div class="modal-body">
-                <form id="ai-mcp-form" class="tbx-form-grid is-two" novalidate autocomplete="off" data-no-unsaved data-ai-mcp-form>
-                    <div class="tbx-field">
-                        <label class="tbx-field-label" for="ai-mcp-app">@T["Ai.Mcp.Dialog.App"]</label>
-                        <select class="form-select" id="ai-mcp-app" data-select-box data-ai-mcp-app>
-                            @foreach (var app in McpApps.All)
-                            {
-                                <option value="@app">@T[$"Ai.Mcp.App.{app}"]</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="tbx-field">
-                        <label class="tbx-field-label" for="ai-mcp-name">@T["Ai.Mcp.Dialog.Name"]<span class="tbx-required" aria-hidden="true">*</span></label>
-                        <input class="form-control" id="ai-mcp-name" maxlength="@McpAccessService.MaxNameLength" required data-ai-mcp-name />
-                    </div>
-                </form>
-                <p class="ai-result is-error" role="alert" data-ai-mcp-error></p>
-                <div class="ai-mcp-result" data-ai-mcp-result hidden>
-                    <p class="ai-plain" data-ai-mcp-how></p>
-                    <pre class="ai-text ai-mcp-text" tabindex="0" aria-label="@T["Ai.Mcp.Dialog.Text"]" data-ai-mcp-text></pre>
-                    <button type="button" class="btn btn-outline-primary" data-ai-mcp-copy><tbx-icon name="copy" />@T["Ai.Mcp.Dialog.Copy"]</button>
-                    <p class="ai-mcp-warning"><tbx-icon name="circle-alert" /><span>@T["Ai.Mcp.Dialog.Once"]</span></p>
+@if (local)
+{
+    <div class="modal fade" id="ai-mcp-modal" tabindex="-1" aria-labelledby="ai-mcp-modal-title" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="ai-mcp-modal-title">@T["Ai.Mcp.Dialog.Title"]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-ai-mcp-cancel>@T["Action.Cancel"]</button>
-                <button type="submit" form="ai-mcp-form" class="btn btn-primary" data-ai-mcp-create>@T["Ai.Mcp.Dialog.Create"]</button>
-                <button type="button" class="btn btn-primary" data-bs-dismiss="modal" data-ai-mcp-done hidden>@T["Ai.Mcp.Dialog.Done"]</button>
+                <div class="modal-body">
+                    <form id="ai-mcp-form" class="tbx-form-grid is-two" novalidate autocomplete="off" data-no-unsaved data-ai-mcp-form>
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="ai-mcp-app">@T["Ai.Mcp.Dialog.App"]</label>
+                            <select class="form-select" id="ai-mcp-app" data-select-box data-ai-mcp-app>
+                                @foreach (var app in McpApps.All)
+                                {
+                                    <option value="@app">@T[$"Ai.Mcp.App.{app}"]</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="ai-mcp-name">@T["Ai.Mcp.Dialog.Name"]<span class="tbx-required" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="ai-mcp-name" maxlength="@McpAccessService.MaxNameLength" required data-ai-mcp-name />
+                        </div>
+                    </form>
+                    <p class="ai-result is-error" role="alert" data-ai-mcp-error></p>
+                    <div class="ai-mcp-result" data-ai-mcp-result hidden>
+                        <p class="ai-plain" data-ai-mcp-how></p>
+                        <pre class="ai-text ai-mcp-text" tabindex="0" aria-label="@T["Ai.Mcp.Dialog.Text"]" data-ai-mcp-text></pre>
+                        <button type="button" class="btn btn-outline-primary" data-ai-mcp-copy><tbx-icon name="copy" />@T["Ai.Mcp.Dialog.Copy"]</button>
+                        <p class="ai-mcp-warning"><tbx-icon name="circle-alert" /><span>@T["Ai.Mcp.Dialog.Once"]</span></p>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-ai-mcp-cancel>@T["Action.Cancel"]</button>
+                    <button type="submit" form="ai-mcp-form" class="btn btn-primary" data-ai-mcp-create>@T["Ai.Mcp.Dialog.Create"]</button>
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal" data-ai-mcp-done hidden>@T["Ai.Mcp.Dialog.Done"]</button>
+                </div>
             </div>
         </div>
     </div>
-</div>
+}
 
 <script id="ai-connections-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>

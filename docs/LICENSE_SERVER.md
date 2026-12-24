@@ -155,7 +155,7 @@ Chạy `dotnet run -- --desktop` ở môi trường Development mà không có `
 
 ## Dựng trên IIS (máy chính)
 
-1. Cài **ASP.NET Core Hosting Bundle 9** trên máy chủ.
+1. Cài **ASP.NET Core Hosting Bundle 10** trên máy chủ.
 2. Publish:
 
    ```

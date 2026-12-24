@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <!-- The version people see (account menu, /app/version). Raise it for every release. -->
     <Version>1.2.0</Version>
     <Nullable>enable</Nullable>
@@ -30,20 +30,22 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="9.0.6" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.6" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="9.0.6" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="9.0.6" />
+    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.16" />
     <!-- Pinned to the version DacFx 170.x requires; a lower one fails restore with NU1605. -->
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.5" />
     <PackageReference Include="Microsoft.SqlServer.DacFx" Version="170.4.83" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.6" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.6" />
+    <!-- Only named to raise it: SqlClient brings 9.0.11, which has a known high severity vulnerability (GHSA-846f-f764-76mx). -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.16" />
     <!-- Installer and in-app updates of the desktop copy (MIT; tools/release, DesktopUpdateService). -->
     <PackageReference Include="Velopack" Version="1.2.161" />
     <!-- AI connections (Infrastructure/Ai): the two providers' own SDKs. -->
     <PackageReference Include="Anthropic" Version="13.25.0" />
-    <!-- 2.8.0 is the last one that leaves Microsoft.Extensions.* at 9.x: later ones break the build on .NET 9 (CS0433). -->
+    <!-- Held at 2.8.0 while the app was on .NET 9 (later ones need Microsoft.Extensions.* 10); it can go up now, with a try of a real service. -->
     <PackageReference Include="OpenAI" Version="2.8.0" />
   </ItemGroup>
 

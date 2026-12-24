@@ -60,6 +60,9 @@ const DESKTOP_EXTRA_PAGES = [
   { name: 'jira-catalogs-ai', path: '/catalogs.html', click: '#jc-tab-ai' },
   { name: 'jira-catalogs-ai-dialog', path: '/catalogs.html', click: ['#jc-tab-ai', '[data-ai-add]:not([disabled])'] },
   { name: 'jira-catalogs-ai-mcp-dialog', path: '/catalogs.html', click: ['#jc-tab-ai', '[data-ai-mcp-add]:not([disabled])'] },
+  { name: 'jira-assistant', path: '/assistant.html' },
+  { name: 'jira-assistant-step', path: '/assistant.html', click: ['[data-as-example]', '[data-as-open] .ai-preview-title'] },
+  { name: 'jira-assistant-answer', path: '/assistant.html', click: ['[data-as-example]', '[data-as-open] button', '.as-answer'] },
   { name: 'jira-requests-ai', path: '/requests.html', click: ['[data-rq-id]', '[data-ai-summary-slot] .ai-only'] },
   { name: 'jira-workflow-ai', path: '/workflow.html', click: ['[data-wf-list] [data-wf-key]', '[data-ai-summary-slot] .ai-only'] }
 ];

@@ -1,0 +1,92 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Ai.Mcp
+@using ToolboxWeb.Web.Services.Ai
+@using ToolboxWeb.Web.ViewModels.Ai
+@model AiAssistantPage
+@*
+    Jira assistant (docs/AI_PLAN.md, stage 5): a question, what was read from Jira for it, and the
+    answer. Drawn by Content/js/ai-assistant.js; nothing of a conversation is stored, it ends with
+    the page. What is read is shown before it is sent, unless the person lets the steps run.
+*@
+@{
+    ViewData["Title"] = T["Ai.Assistant.Title"];
+    string[] keys =
+    [
+        "You", "Reading", "Asking", "Stopped", "Send", "Stop", "Again", "ReadTitle", "ReadFailed", "NextTitle", "WholeText", "WholeLabel", "AutoSaved.on", "AutoSaved.off",
+        "Unknown", "Answered", "New.Title", "New.Text", "New.Ok", "Cmd.New"
+    ];
+    var text = keys.ToDictionary(k => k, k => T["Ai.Assistant." + k].Value);
+    foreach (var tool in McpTools.All)
+    {
+        text["Tool." + tool.Name] = T["Ai.Mcp.Tool." + tool.Name].Value;
+    }
+
+    var config = new
+    {
+        browseBase = Model.BaseUrl.TrimEnd('/'),
+        askUrl = Url.Action("Ask", "AiAssistant"),
+        sendUrl = Url.Action("Send", "AiAssistant"),
+        endUrl = Url.Action("End", "AiAssistant"),
+        autoUrl = Url.Action("Auto", "AiAssistant"),
+        text
+    };
+    var connectionsUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml) + "#ai";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/ai-assistant.css" asp-append-version="true" />
+}
+<div class="tbx-panel as-page" data-as data-shortcuts-scope>
+    <div class="tbx-toolbar as-bar" role="toolbar" aria-label="@T["Ai.Assistant.Toolbar"]">
+        <div class="form-check form-switch ai-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="as-auto" checked="@Model.Auto" aria-describedby="as-auto-hint" data-as-auto />
+            <label class="form-check-label" for="as-auto">@T["Ai.Assistant.Auto"]</label>
+        </div>
+        <p class="tbx-toolbar-summary" id="as-auto-hint">@T["Ai.Assistant.AutoHint"]</p>
+        <span class="tbx-toolbar-spacer"></span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-as-new disabled><tbx-icon name="plus" />@T["Ai.Assistant.New"]</button>
+    </div>
+    <p class="ai-note"><tbx-icon name="shield-check" /><span>@T["Ai.Assistant.Note"]</span></p>
+
+    <div class="as-off" data-as-off hidden="@Model.Ready">
+        <div class="tbx-empty" role="status">
+            <span class="tbx-empty-icon"><tbx-icon name="plug" size="20" /></span>
+            <p class="tbx-empty-text">@T["Ai.Assistant.NotReady"]</p>
+            <a class="btn btn-primary btn-sm" href="@connectionsUrl">@T["Ai.Assistant.OpenConnections"]</a>
+        </div>
+    </div>
+
+    <div class="as-main" data-as-main hidden="@(!Model.Ready)">
+        <div class="as-start" data-as-start>
+            <p class="ai-plain">@T["Ai.Assistant.Start"]</p>
+            <ul class="as-examples">
+                @foreach (var i in Enumerable.Range(1, 4))
+                {
+                    <li><button type="button" class="btn btn-outline-secondary btn-sm" data-as-example>@T[$"Ai.Assistant.Example{i}"]</button></li>
+                }
+            </ul>
+        </div>
+        <div class="as-log" role="log" aria-label="@T["Ai.Assistant.Log"]" data-as-log></div>
+        <form class="as-form" novalidate data-no-unsaved data-as-form>
+            <div class="tbx-field">
+                <label class="tbx-field-label" for="as-question">@T["Ai.Assistant.Question"]</label>
+                <textarea class="form-control" id="as-question" rows="2" maxlength="@AiAssistantService.MaxQuestionLength" aria-describedby="as-question-hint" data-as-question></textarea>
+                <span class="tbx-field-hint" id="as-question-hint">@T["Ai.Assistant.QuestionHint"]</span>
+            </div>
+            <div class="ai-actions">
+                <button type="submit" class="btn btn-primary" data-as-ask><tbx-icon name="wand-sparkles" />@T["Ai.Assistant.Ask"]</button>
+                <span class="ai-muted as-problem" role="alert" data-as-problem></span>
+            </div>
+        </form>
+    </div>
+</div>
+<p class="tbx-shortcuts" data-shortcuts-line></p>
+
+<script id="ai-assistant-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_AiAssist" />
+    <script src="~/js/ai-assistant.js" asp-append-version="true"></script>
+}

@@ -1,3 +1,5 @@
+using ToolboxWeb.Web.Infrastructure.Security;
+
 namespace ToolboxWeb.Web.Infrastructure.Files;
 
 /// <summary>
@@ -15,7 +17,7 @@ public sealed class FilesOptions
     /// IIS site only: Jira accounts allowed to use the screen, each with the Jira address it signs
     /// in to. The address is part of the match because people type it on the sign-in page.
     /// </summary>
-    public List<FilesJiraUser> AllowedJiraUsers { get; set; } = [];
+    public List<AllowedJiraUser> AllowedJiraUsers { get; set; } = [];
 
     /// <summary>IIS site only: folders of the server under which roots may be chosen.</summary>
     public List<string> AllowedFolders { get; set; } = [];
@@ -31,14 +33,4 @@ public sealed class FilesOptions
 
     /// <summary>Entries listed per folder; the rest is counted.</summary>
     public int MaxListEntries { get; set; } = 2000;
-}
-
-/// <summary>One entry of <see cref="FilesOptions.AllowedJiraUsers"/>.</summary>
-public sealed class FilesJiraUser
-{
-    /// <summary>The Jira address, as typed on the sign-in page (for example https://jira.example.com).</summary>
-    public string? BaseUrl { get; set; }
-
-    /// <summary>The Jira user name (not case-sensitive).</summary>
-    public string? Username { get; set; }
 }

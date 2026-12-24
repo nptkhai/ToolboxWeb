@@ -241,6 +241,27 @@ Màn hình Tệp & Thư mục đọc và ghi tệp **trên ổ đĩa của máy 
 4. "Mở bằng Excel/Word…" (chương trình mặc định) và "Mở thư mục chứa" chỉ hiện khi trang được mở từ **chính máy chạy Toolkit** qua địa chỉ localhost **và** Toolkit chạy trong phiên Windows đang đăng nhập (debug Visual Studio, IIS Express). Site IIS thật chạy bằng app pool (dịch vụ, không có màn hình), nên người dùng chỉ thấy "Tải xuống" kèm một dòng giải thích. Máy chưa cài chương trình cho loại tệp đó (ví dụ chưa có Excel) thì trang báo cảnh báo thay vì mở.
 5. Trên IIS không có hộp thoại Windows: người dùng chọn thư mục bằng hộp chọn vẽ trong trang (chỉ duyệt bên trong `AllowedFolders`), và "Lưu bản sao" thành "Tải xuống".
 
+### Bật AI trên site IIS (chế độ Server)
+Mặc định trên site IIS **không ai có AI** và không thấy gì về AI. Bản Web không bao giờ có. Mở cho từng tài khoản Jira:
+1. Site phải chạy **HTTPS**. Trang mở qua HTTP từ máy khác thì Toolkit không nhận khóa API, vì khóa có thể bị đọc trộm trên đường truyền.
+2. Ghi vào `appsettings.Production.json` của site (hoặc biến môi trường `Ai__AllowedJiraUsers__0__BaseUrl`, `Ai__AllowedJiraUsers__0__Username`…):
+   ```json
+   "Ai": {
+     "AllowedJiraUsers": [
+       { "BaseUrl": "https://task.ascvn.com.vn", "Username": "ten.jira" }
+     ],
+     "AllowedServers": [],
+     "AllowHttp": false
+   }
+   ```
+   - `AllowedJiraUsers`: phải khớp cả địa chỉ Jira và tên đăng nhập, như ở Tệp & Thư mục. Người không có trong danh sách không thấy menu, mở link trực tiếp gặp 404. Bỏ một người khỏi danh sách thì người đó hết quyền ngay.
+   - `AllowedServers`: địa chỉ các máy chủ tương thích OpenAI được phép dùng, ví dụ `https://ai.congty.vn/v1`, phải trùng cả đường dẫn. Để trống thì chỉ dùng được Claude và OpenAI. Không cho gõ tự do vì Toolkit gọi địa chỉ đó **từ trong mạng công ty**.
+   - `AllowHttp`: chỉ bật khi HTTPS kết thúc ở một proxy đứng trước site.
+3. Máy chủ cần ra được `api.anthropic.com` và `api.openai.com` (cổng 443).
+4. Mỗi người tự nhập **khóa API của mình** ở Danh mục > Kết nối AI. Khóa được mã hóa bằng Data Protection, nhưng khóa mã hóa cũng nằm trên máy chủ nên người quản trị máy chủ có khả năng giải mã: nên dùng khóa riêng có giới hạn chi tiêu.
+5. Đổi thư mục của site hoặc mất thư mục `DataProtectionKeys` thì khóa API đã lưu không đọc được nữa, người dùng phải nhập lại.
+6. Trên IIS không có Codex, Claude Code, đọc source và MCP: các phần đó dùng đăng nhập, tệp và chương trình của máy chạy Toolkit.
+
 ### Dựng site Web trên IIS (máy chính)
 1. Tạo site IIS thứ hai (ví dụ `toolkit.<miền>`), publish cùng bản build với site Server.
 2. Đặt chế độ Web theo một trong hai cách:

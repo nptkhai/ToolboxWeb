@@ -20,8 +20,8 @@ public interface IMcpToolHost
 /// <summary>
 /// The part of the Model Context Protocol a read-only server with tools needs (specification
 /// 2025-11-25): initialize, ping, tools/list and tools/call, one message at a time and without
-/// sessions. Written here because the official package does not build with this app on .NET 9
-/// (docs/AI_PLAN.md, stage 4). Clients of the 2026-07-28 version fall back to this one.
+/// sessions. Written here because the official package did not build with this app while it was on
+/// .NET 9 (docs/AI_PLAN.md, stage 4). Clients of the 2026-07-28 version fall back to this one.
 /// Tests: tests/ToolboxWeb.Tests/McpTests.cs.
 /// </summary>
 public static class McpProtocol

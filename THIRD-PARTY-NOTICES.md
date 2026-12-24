@@ -36,16 +36,17 @@ Last verified: 2026-10-21, by reading each package's `LICENSE` file or SPDX expr
 
 | Package | Version | License | Status |
 |---|---|---|---|
-| Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore | 9.0.6 | MIT | In use |
-| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 9.0.6 | MIT | In use |
-| Microsoft.AspNetCore.Identity.UI | 9.0.6 | MIT | In use. The pages under `Areas/Identity/Pages/Account/` (register, two-factor, manage) are adapted from its source (dotnet/aspnetcore, `src/Identity/UI`, MIT) and rewritten with localization keys |
-| Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation | 9.0.6 | MIT | In use (Development) |
-| Microsoft.EntityFrameworkCore.Sqlite | 9.0.6 | MIT | In use |
-| Microsoft.EntityFrameworkCore.Tools | 9.0.6 | MIT | Design-time |
-| Velopack | 1.2.161 | MIT (LICENSE read on github.com/velopack/velopack; © Caelan Sayler, Velopack Ltd.) | In use: installer hooks and in-app updates of the desktop copy (`Program.cs`, `Services/DesktopUpdateService.cs`). No dependencies on net9.0. The installer (Setup.exe, Update.exe) that `vpk` adds to the package is part of the same MIT project |
+| Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore | 10.0.16 | MIT | In use |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | In use |
+| Microsoft.AspNetCore.Identity.UI | 10.0.16 | MIT | In use. The pages under `Areas/Identity/Pages/Account/` (register, two-factor, manage) are adapted from its source (dotnet/aspnetcore, `src/Identity/UI`, MIT) and rewritten with localization keys |
+| Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation | 10.0.16 | MIT | In use (Development) |
+| Microsoft.EntityFrameworkCore.Sqlite | 10.0.16 | MIT | In use |
+| Microsoft.EntityFrameworkCore.Tools | 10.0.16 | MIT | Design-time |
+| Velopack | 1.2.161 | MIT (LICENSE read on github.com/velopack/velopack; © Caelan Sayler, Velopack Ltd.) | In use: installer hooks and in-app updates of the desktop copy (`Program.cs`, `Services/DesktopUpdateService.cs`). No dependencies on net9.0 or later. The installer (Setup.exe, Update.exe) that `vpk` adds to the package is part of the same MIT project |
 | Anthropic | 13.25.0 | Apache-2.0 (LICENSE read in the package; © Anthropic, PBC; versions before 13.0.0 were MIT, kept in its `LICENSE-MIT`) | In use: AI connections, Claude (`Infrastructure/Ai/AnthropicConnector.cs`). Brings Microsoft.Extensions.AI.Abstractions 10.5.1, System.Net.ServerSentEvents 10.0.1 and System.Text.Json 10.0.16 (all MIT) |
-| OpenAI | 2.8.0 | MIT (SPDX expression of the package) | In use: AI connections, OpenAI and compatible servers (`Infrastructure/Ai/OpenAiConnector.cs`). Brings System.ClientModel 1.8.1 (MIT). Pinned: later versions need Microsoft.Extensions.* 10, which breaks the build on .NET 9 |
+| OpenAI | 2.8.0 | MIT (SPDX expression of the package) | In use: AI connections, OpenAI and compatible servers (`Infrastructure/Ai/OpenAiConnector.cs`). Brings System.ClientModel 1.8.1 (MIT). Held back while the app was on .NET 9; it can go up now |
 | Microsoft.Data.SqlClient | 6.1.5 | MIT | In use (Schema Compare, SQL Profiler) |
+| System.Security.Cryptography.Pkcs | 10.0.16 | MIT | Comes with Microsoft.Data.SqlClient; named in the project to get past a vulnerable version |
 | Microsoft.SqlServer.DacFx | 170.4.83 | **Microsoft Software License Terms** (free, proprietary, redistributable with conditions) | In use (Schema Compare). **Approved by the owner on 2026-10-21**, see below |
 
 Files & folders uses no NuGet package of its own: the Recycle Bin goes through `Microsoft.VisualBasic.FileIO`, the Windows dialogs through the shell's COM interfaces and the "Open with" entry through `Microsoft.Win32.Registry`, all part of .NET and Windows (MIT for the .NET part).

@@ -4,12 +4,10 @@ Toolkit (source repository: ToolboxWeb) is a personal productivity web app built
 
 ## Current Stack
 
-- ASP.NET Core MVC on .NET 9.0 SDK in this workspace.
+- ASP.NET Core MVC on .NET 10 (LTS). Building needs .NET SDK 10 or later.
 - SQLite with Entity Framework Core migrations.
 - ASP.NET Core Identity for user accounts.
 - Razor Views with static assets served from `Content/` instead of the default `wwwroot/`.
-
-The original plan targets .NET 10 LTS when the SDK is installed. This implementation uses `net9.0` because this machine currently has .NET SDK 9.0.301.
 
 ## Run
 

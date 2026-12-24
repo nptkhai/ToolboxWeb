@@ -51,6 +51,15 @@ public sealed partial class FakeAiConnector : IAiConnector, IAiConnectorFactory,
             return $"(Dữ liệu mẫu) Đã nhận {prompt.Content.Length} ký tự.";
         }
 
+        if (fields.ContainsKey("reads"))
+        {
+            // Reads first, then answers from what it was given: the steps of the Jira assistant.
+            var found = AnyKey().Match(prompt.Content).Groups[1].Value;
+            return found.Length == 0
+                ? """{"reads":[{"tool":"jira_search","jql":"assignee = currentUser() AND statusCategory != Done ORDER BY due ASC","key":"","kind":"","contains":"","date":"","limit":3,"finished_days":0},{"tool":"jira_logged_time","jql":"","key":"","kind":"","contains":"","date":"","limit":0,"finished_days":0}],"answer":""}"""
+                : $$"""{"reads":[],"answer":"(Mẫu) Việc cần làm trước:\n- {{found}}: gần hạn nhất.\n- FAKE-1: mã này không có thật."}""";
+        }
+
         if (fields.ContainsKey("hours"))
         {
             var key = FirstKey().Match(prompt.Content).Groups[1].Value;
@@ -62,6 +71,9 @@ public sealed partial class FakeAiConnector : IAiConnector, IAiConnectorFactory,
             ? """{"request":"(Mẫu) Sửa lỗi theo mô tả của issue.","decided":[{"text":"(Mẫu) Đã kiểm tra và đang xử lý.","source":"C1"}],"open":[{"text":"(Mẫu) Chưa rõ cách xử lý khi dữ liệu trống.","source":"C99"}],"next":[{"text":"(Mẫu) Hỏi lại người báo cáo.","source":""}]}"""
             : """{"text":"(Mẫu) Tìm nguyên nhân và sửa lỗi theo mô tả, thử lại trên dữ liệu mẫu."}""";
     }
+
+    [GeneratedRegex(@"""key"":""([A-Z][A-Z0-9]*-\d+)""")]
+    private static partial Regex AnyKey();
 
     [GeneratedRegex(@"^- ([A-Z][A-Z0-9]*-\d+)", RegexOptions.Multiline)]
     private static partial Regex FirstKey();

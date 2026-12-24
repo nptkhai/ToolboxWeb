@@ -33,7 +33,8 @@ public static class AppNavigation
     /// the browser alone).
     /// </param>
     /// <param name="showFiles">"Files &amp; folders": the desktop owner, or an account listed in Files:AllowedUsers / Files:AllowedJiraUsers on the IIS site (Infrastructure/Files/FilesAccess.cs).</param>
-    public static IReadOnlyList<AppNavGroup> Build(IUrlHelper url, IStringLocalizer localizer, bool isJiraUser, bool showDevTools, AppMode mode = AppMode.Server, bool showFiles = false)
+    /// <param name="showAssistant">The Jira assistant: only where AI exists (Infrastructure/Ai/AiAccess.cs).</param>
+    public static IReadOnlyList<AppNavGroup> Build(IUrlHelper url, IStringLocalizer localizer, bool isJiraUser, bool showDevTools, AppMode mode = AppMode.Server, bool showFiles = false, bool showAssistant = false)
     {
         string Href(string routeName, string fallback) => url.RouteUrl(routeName) ?? fallback;
         string L(string key) => localizer[key].Value;
@@ -47,6 +48,7 @@ public static class AppNavigation
                 string.Equals(controller, "Jira", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(action, "DashboardPage", StringComparison.OrdinalIgnoreCase);
 
+            var assistant = new AppNavItem("jira-assistant", Href(ToolboxRouteSlugs.RouteNames.AssistantHtml, "/assistant.html"), "wand-sparkles", L("Nav.Assistant"), "i", true, On("AiAssistant"));
             groups.Add(new AppNavGroup("jira", L("Nav.Group.Jira"),
             [
                 new("jira-dashboard", Href(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml, "/statistics.html"), "gauge", L("Nav.JiraDashboard"), "j", true, IsJiraDashboard),
@@ -56,7 +58,8 @@ public static class AppNavigation
                 new("jira-tree", Href(ToolboxRouteSlugs.RouteNames.JiraTreeHtml, "/project-tree.html"), "list-tree", L("Nav.JiraTree"), "b", true, On("JiraTree")),
                 new("jira-schedule", Href(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml, "/schedule.html"), "calendar", L("Nav.JiraSchedule"), "k", true, On("JiraSchedule")),
                 new("jira-workflow", Href(ToolboxRouteSlugs.RouteNames.JiraWorkflowHtml, "/workflow.html"), "workflow", L("Nav.JiraWorkflow"), "r", true, On("JiraWorkflow")),
-                new("jira-catalog", Href(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml, "/catalogs.html"), "library", L("Nav.JiraCatalog"), "m", true, On("JiraCatalog"))
+                new("jira-catalog", Href(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml, "/catalogs.html"), "library", L("Nav.JiraCatalog"), "m", true, On("JiraCatalog")),
+                .. showAssistant ? new[] { assistant } : []
             ]));
         }
 

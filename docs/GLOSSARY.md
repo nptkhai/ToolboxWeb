@@ -76,6 +76,8 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Agent CLI | Chương trình AI trên máy |
 | MCP client, AI app that asks Toolkit | Ứng dụng AI |
 | Access token (MCP) | Mã truy cập |
+| Jira assistant | Trợ lý Jira |
+| Conversation (assistant) | Cuộc hỏi |
 | Source code | Mã nguồn, source |
 | On your plan | Theo gói của bạn |
 

@@ -49,12 +49,13 @@ public sealed class McpTests : IDisposable
         }
 
         var log = new NoOpActivityLogService();
-        _connections = new AiConnectionService(_db, _user, new AiSecretProtector(new EphemeralDataProtectionProvider()), null!, new AiCliPrograms(_ => []), log, _texts);
+        _connections = new AiConnectionService(_db, _user, new AiSecretProtector(new EphemeralDataProtectionProvider()), null!, new AiCliPrograms(_ => []), TestAccess.Desktop(), log, _texts);
         _access = new McpAccessService(_db, _user, _connections, new AiCliPrograms(_ => []), _mode, log, _texts);
         var catalogs = new JiraCatalogService(_db, _user, _mode, new HttpContextAccessor(), log, _texts, new JiraCatalogProgress());
         var work = new JiraWorkService(catalogs);
         var session = new JiraSession { BrowserSessionId = "desktop", BaseUrl = "https://jira.test", Username = "an", DisplayName = "An", Client = _client };
-        _tools = new McpJiraTools(new Jira(session), work, new JiraRequestService(work), catalogs, new JiraWorklogService(catalogs, log, _texts, NullLogger<JiraWorklogService>.Instance), _connections, _access, _caller, _texts, NullLogger<McpJiraTools>.Instance);
+        var reader = new JiraReadTools(work, new JiraRequestService(work), catalogs, new JiraWorklogService(catalogs, log, _texts, NullLogger<JiraWorklogService>.Instance), _connections, _texts, NullLogger<JiraReadTools>.Instance);
+        _tools = new McpJiraTools(new Jira(session), reader, _connections, _access, _caller, _texts);
         Catalogs = catalogs;
         Session = session;
     }
@@ -158,6 +159,16 @@ public sealed class McpTests : IDisposable
         // A new name here has to be looked at: does it only read?
         string[] reads = ["SearchWorkAsync", "GetWorkIssueAsync", "GetIssueDetailAsync", "GetTransitionsAsync", "SearchIssuesAsync", "GetMyNameAsync", "CountIssuesAsync"];
         Assert.Empty(Seen.Called.Except(reads));
+    }
+
+    [Fact]
+    public async Task Late_work_is_found_and_marked_as_late()
+    {
+        await OpenAsync();
+        var late = (await AskAsync(McpTools.Search, new { jql = "assignee = currentUser() AND statusCategory != Done AND due < startOfDay() ORDER BY due ASC", limit = 50 }))["issues"]!.AsArray();
+        Assert.NotEmpty(late);
+        Assert.All(late, x => Assert.True(x!["daysLate"] is not null || x["waiting"] is not null, x.ToJsonString()));
+        Assert.Equal(late.Select(x => (string)x!["due"]!).Order(StringComparer.Ordinal), late.Select(x => (string)x!["due"]!));
     }
 
     [Fact]

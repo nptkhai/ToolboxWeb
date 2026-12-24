@@ -132,6 +132,15 @@ html:not([data-ai-bulk]) .ai-bulk-only {
         margin-top: 2px;
     }
 
+.ai-note-warning {
+    background: var(--warning-tint);
+    color: var(--text);
+}
+
+    .ai-note-warning .tbx-icon {
+        color: var(--warning);
+    }
+
 .ai-skeleton,
 .ai-load-error {
     display: grid;

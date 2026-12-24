@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using ToolboxWeb.Web.Infrastructure.Time;
 using ToolboxWeb.Web.ViewModels.Jira;
 
@@ -154,11 +155,15 @@ public sealed partial class FakeJiraClient
     {
         var condition = JqlCondition(jql);
         var expression = condition.Length == 0 ? null : new FakeJql(condition, Username).Parse();
-        return WorkIssues()
-            .Where(issue => expression is null || expression(issue))
-            .OrderByDescending(x => x.Updated)
-            .ToList();
+        var found = WorkIssues().Where(issue => expression is null || expression(issue));
+        // The two orders the app and the Jira assistant ask for.
+        return (OrderByDue().IsMatch(jql)
+            ? found.OrderBy(x => x.DueDate is null).ThenBy(x => x.DueDate, StringComparer.Ordinal).ThenByDescending(x => x.Updated)
+            : found.OrderByDescending(x => x.Updated)).ToList();
     }
+
+    [GeneratedRegex(@"order\s+by\s+due(date)?\b(?!\s+desc)", RegexOptions.IgnoreCase)]
+    private static partial Regex OrderByDue();
 
     private static string JqlCondition(string jql)
     {
@@ -338,6 +343,7 @@ public sealed partial class FakeJiraClient
             var field = (Peek ?? string.Empty).ToLowerInvariant();
             _at++;
             var negate = false;
+            var compare = "=";
             bool list;
             if (Take("not"))
             {
@@ -353,6 +359,7 @@ public sealed partial class FakeJiraClient
             {
                 var op = Peek ?? "=";
                 _at++;
+                compare = op;
                 negate = op is "!=" or "!~";
                 list = false;
             }
@@ -376,6 +383,20 @@ public sealed partial class FakeJiraClient
             {
                 values.Add(single);
                 _at++;
+            }
+
+            if (field is "due" or "duedate" && values is [var given] && DayOf(given) is { } day)
+            {
+                // As in Jira: an issue without a due date matches no comparison.
+                return x => x.DueDate is { } due && string.CompareOrdinal(due, day) is var order && compare switch
+                {
+                    "<" => order < 0,
+                    "<=" => order <= 0,
+                    ">" => order > 0,
+                    ">=" => order >= 0,
+                    "!=" => order != 0,
+                    _ => order == 0
+                };
             }
 
             var me = _me;
@@ -405,6 +426,20 @@ public sealed partial class FakeJiraClient
             }
 
             return x => values.Any(v => test(x, v)) != negate;
+        }
+
+        /// <summary>"2026-12-24", "-7d", "now()", "startOfDay()" and "endOfDay()" as yyyy-MM-dd; null for the rest, which match everything.</summary>
+        private static string? DayOf(string value)
+        {
+            var today = AppClock.Today;
+            DateTime? day = value.ToLowerInvariant() switch
+            {
+                "now()" or "startofday()" or "endofday()" => today,
+                _ when DateTime.TryParseExact(value.Replace('/', '-'), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) => date,
+                _ when value.EndsWith('d') && int.TryParse(value[..^1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var days) => today.AddDays(days),
+                _ => null
+            };
+            return day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
         private static bool CategoryMatches(string category, string value) => value.ToLowerInvariant() switch

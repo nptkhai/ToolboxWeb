@@ -74,15 +74,16 @@ $AppCmd = "$env:windir\system32\inetsrv\appcmd.exe"
 ```powershell
 Get-Service W3SVC -ErrorAction SilentlyContinue                      # IIS
 Test-Path "$env:ProgramFiles\IIS\Asp.Net Core Module\V2"              # ASP.NET Core Module (Hosting Bundle)
-dotnet --list-runtimes | Select-String 'Microsoft.AspNetCore.App 9'  # runtime 9
-dotnet --list-sdks | Select-String '^9\.'                            # SDK 9
+dotnet --list-runtimes | Select-String 'Microsoft.AspNetCore.App 10' # runtime 10
+dotnet --list-sdks | Select-String '^1[0-9]\.'                       # SDK 10 trở lên
 git --version
 ```
 
 Nếu thiếu (hỏi trước khi cài):
 - **IIS:** `Enable-WindowsOptionalFeature -Online -FeatureName IIS-WebServerRole, IIS-WebServer, IIS-ManagementConsole, IIS-ManagementScriptingTools -All`.
-- **Hosting Bundle 9** (cài SAU IIS): `winget install Microsoft.DotNet.HostingBundle.9`. Nếu winget không có gói này, hướng dẫn chủ máy tải "ASP.NET Core 9.0 Runtime – Windows Hosting Bundle" trên trang .NET của Microsoft.
-- **.NET SDK 9:** `winget install Microsoft.DotNet.SDK.9`.
+- **Hosting Bundle 10** (cài SAU IIS): `winget install Microsoft.DotNet.HostingBundle.10`. Nếu winget không có gói này, hướng dẫn chủ máy tải "ASP.NET Core 10.0 Runtime – Windows Hosting Bundle" trên trang .NET của Microsoft.
+- **.NET SDK 10:** `winget install Microsoft.DotNet.SDK.10`.
+- **Nâng một máy chủ đang chạy bản .NET 9 (từ 24/12/2026):** cài Hosting Bundle 10 **trước**, khởi động lại IIS, rồi mới publish bản mới. Thiếu runtime 10 thì site báo 500.31. Cài thêm không ảnh hưởng site .NET 9 đang chạy. Database không đổi cấu trúc vì .NET 10; dữ liệu và khóa mã hóa cũ dùng tiếp được.
 - Cài xong Hosting Bundle thì khởi động lại dịch vụ IIS bằng `net stop was /y; net start w3svc`. Lệnh này dừng mọi site trong vài giây, nên báo chủ máy trước.
 
 **0.2. Mã nguồn đúng nhánh `khainpt_dev`** (đã có site chính, bản quyền, bộ cài):
@@ -363,6 +364,7 @@ CA không đổi, nên iPhone **không** phải cài lại `toolkit-ca.crt`.
 | `<TÊN-MÁY>.local` không vào được | Mạng không hỗ trợ tên `.local` | Dùng `https://<IP>:9443` |
 | Không thấy "Thêm vào MH chính" dạng app | Không dùng Safari, hoặc trang chưa có ổ khóa | Mở bằng Safari; mục C3 |
 | Không đăng nhập được trang quản trị | Mở bằng `http://` | Luôn dùng `https://…:8443` |
+| Site báo 500.31 sau khi publish | Máy chủ chưa có runtime .NET 10 | Mục 0.1: cài Hosting Bundle 10, khởi động lại IIS |
 | Site báo 500.30 / 502.5 | Thiếu Hosting Bundle (hoặc cài trước IIS), thiếu quyền thư mục dữ liệu | Mục 0.1 và lệnh `icacls`; bật `stdoutLogEnabled` để xem lỗi |
 | App máy tính báo "Không kết nối được máy chủ bản quyền" | Site chính đang dừng, hoặc bộ cài đóng gói với địa chỉ khác | `Get-Website \| Where-Object Name -eq 'ToolkitLicense'`; mục 5 |
 | "Cập nhật ngay" báo chưa có gói | Chưa chạy script với `-CopyTo` hoặc chưa bấm Phát hành | Mục 8 |

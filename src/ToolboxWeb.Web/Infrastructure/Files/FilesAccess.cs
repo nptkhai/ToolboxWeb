@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Options;
 using ToolboxWeb.Web.Infrastructure.Hosting;
+using ToolboxWeb.Web.Infrastructure.Security;
 using ToolboxWeb.Web.Services;
 
 namespace ToolboxWeb.Web.Infrastructure.Files;
@@ -69,52 +70,13 @@ public sealed class FilesAccess
 
             if (_currentUser.IsJiraUser)
             {
-                return IsListedJiraUser(_currentUser.JiraBaseUrl, _currentUser.JiraUsername);
+                return AllowedJiraUser.IsListed(_options.CurrentValue.AllowedJiraUsers, _currentUser);
             }
 
             var name = _currentUser.UserName;
             return !string.IsNullOrWhiteSpace(name)
                 && _options.CurrentValue.AllowedUsers.Any(x => string.Equals(x?.Trim(), name, StringComparison.OrdinalIgnoreCase));
         }
-    }
-
-    /// <summary>
-    /// A Jira account matches an entry only when both the Jira address and the user name match,
-    /// so someone signing in to another Jira with the same user name is not let in. Entries that
-    /// are incomplete or carry an invalid address are skipped.
-    /// </summary>
-    private bool IsListedJiraUser(string? baseUrl, string? username)
-    {
-        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(username))
-        {
-            return false;
-        }
-
-        foreach (var entry in _options.CurrentValue.AllowedJiraUsers)
-        {
-            if (entry is null || string.IsNullOrWhiteSpace(entry.BaseUrl) || string.IsNullOrWhiteSpace(entry.Username))
-            {
-                continue;
-            }
-
-            string entryBaseUrl;
-            try
-            {
-                entryBaseUrl = JiraAuthService.NormalizeBaseUrl(entry.BaseUrl);
-            }
-            catch (InvalidOperationException)
-            {
-                continue;
-            }
-
-            if (string.Equals(entryBaseUrl, baseUrl, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(JiraAuthService.NormalizeJiraUsername(entry.Username), username, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>The desktop may open any folder; the IIS site only folders under <c>Files:AllowedFolders</c>.</summary>

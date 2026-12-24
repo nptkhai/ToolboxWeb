@@ -27,7 +27,7 @@ public interface IAiConnectionService
 
     Task SaveRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
 
-    /// <summary>Saves what the person changed in the form; the switches, the estimate check and MCP are not in it.</summary>
+    /// <summary>Saves what the person changed in the form; the switches, the estimate check, the assistant and MCP are not in it.</summary>
     Task ChangeRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
 
     /// <summary>The agent CLIs on this computer, and how to sign in to them.</summary>
@@ -72,6 +72,7 @@ public sealed partial class AiConnectionService(
     IAiSecretProtector secrets,
     IAiConnectorFactory connectors,
     IAiCliPrograms programs,
+    AiAccess access,
     IActivityLogService activityLog,
     IStringLocalizer<SharedResource> localizer) : IAiConnectionService
 {
@@ -128,7 +129,7 @@ public sealed partial class AiConnectionService(
 
         try
         {
-            return Clean(JsonSerializer.Deserialize<AiRules>(data, Json) ?? new AiRules());
+            return Clean(JsonSerializer.Deserialize<AiRules>(data, Json) ?? new AiRules(), access.IsLocalAllowed);
         }
         catch (JsonException)
         {
@@ -140,7 +141,7 @@ public sealed partial class AiConnectionService(
     public async Task SaveRulesAsync(AiRules rules, CancellationToken cancellationToken = default)
     {
         var userId = currentUser.UserId;
-        var data = JsonSerializer.Serialize(Clean(rules), Json);
+        var data = JsonSerializer.Serialize(Clean(rules, access.IsLocalAllowed), Json);
         var now = DateTime.UtcNow;
         // One statement: two pages of the same person can save at once (see JiraCatalogService.SaveRowAsync).
         await db.Database.ExecuteSqlAsync($"""
@@ -151,6 +152,13 @@ public sealed partial class AiConnectionService(
 
     public async Task ChangeRulesAsync(AiRules rules, CancellationToken cancellationToken = default)
     {
+        if (!access.IsLocalAllowed)
+        {
+            // A folder of the server is not this person's to read.
+            rules.SourceEnabled = false;
+            rules.SourceFolder = null;
+        }
+
         rules.SourceFolder = string.IsNullOrWhiteSpace(rules.SourceFolder) ? null : rules.SourceFolder.Trim().Trim('"');
         if (rules.SourceFolder is { } folder && !IsSourceFolder(folder))
         {
@@ -166,6 +174,7 @@ public sealed partial class AiConnectionService(
         rules.Enabled = saved.Enabled;
         rules.EstimateTrial = saved.EstimateTrial;
         rules.Mcp = saved.Mcp;
+        rules.AssistantAuto = saved.AssistantAuto;
         await SaveRulesAsync(rules, cancellationToken);
     }
 
@@ -293,6 +302,12 @@ public sealed partial class AiConnectionService(
 
     public AiTarget TargetOf(AiConnection connection)
     {
+        // Asked again: the server's list may have become shorter since the connection was saved.
+        if (!access.IsTargetAllowed(connection.Kind, connection.BaseUrl))
+        {
+            throw Fail("Ai.TargetNotAllowed");
+        }
+
         string? secret = null;
         if (connection.ProtectedSecret is { } value)
         {
@@ -375,7 +390,7 @@ public sealed partial class AiConnectionService(
     // same: a key must not go to another address because someone edited the address.
     private (string Name, AiTarget Target) Read(AiConnectionInput input, AiConnection? saved, bool needsModel)
     {
-        if (!AiConnectionKinds.IsKnown(input.Kind))
+        if (!AiConnectionKinds.IsKnown(input.Kind) || !access.Kinds.Contains(input.Kind))
         {
             throw Fail("Ai.Validation.Kind");
         }
@@ -393,6 +408,11 @@ public sealed partial class AiConnectionService(
             if (baseUrl is null or { Length: > 300 })
             {
                 throw Fail("Ai.Validation.BaseUrl");
+            }
+
+            if (!access.IsTargetAllowed(input.Kind, baseUrl))
+            {
+                throw Fail("Ai.TargetNotAllowed");
             }
         }
 
@@ -434,7 +454,8 @@ public sealed partial class AiConnectionService(
         return (name, new AiTarget(input.Kind!, baseUrl, model, effort, secret));
     }
 
-    private static AiRules Clean(AiRules rules) => new()
+    /// <param name="local">False on the IIS site: nothing there may touch the server's own files or open its MCP address, whatever is stored.</param>
+    private static AiRules Clean(AiRules rules, bool local) => new()
     {
         Enabled = rules.Enabled,
         BlockedProjects = (rules.BlockedProjects ?? [])
@@ -446,10 +467,11 @@ public sealed partial class AiConnectionService(
         DailyLimit = Math.Clamp(rules.DailyLimit, 1, AiRules.MaxDailyLimit),
         MaxParallel = Math.Clamp(rules.MaxParallel, 1, AiRules.MaxParallelLimit),
         FeatureConnections = (rules.FeatureConnections ?? []).Where(x => AiFeatures.Selectable.Contains(x.Key) && x.Value > 0).ToDictionary(),
-        SourceEnabled = rules.SourceEnabled && !string.IsNullOrEmpty(rules.SourceFolder),
-        SourceFolder = rules.SourceFolder,
+        SourceEnabled = local && rules.SourceEnabled && !string.IsNullOrEmpty(rules.SourceFolder),
+        SourceFolder = local ? rules.SourceFolder : null,
         EstimateTrial = rules.EstimateTrial,
-        Mcp = new McpRules { Enabled = rules.Mcp?.Enabled == true, ToolsOff = (rules.Mcp?.ToolsOff ?? []).Where(McpTools.IsKnown).Distinct(StringComparer.Ordinal).ToList() }
+        AssistantAuto = rules.AssistantAuto,
+        Mcp = new McpRules { Enabled = local && rules.Mcp?.Enabled == true, ToolsOff = (rules.Mcp?.ToolsOff ?? []).Where(McpTools.IsKnown).Distinct(StringComparer.Ordinal).ToList() }
     };
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]*\z")]

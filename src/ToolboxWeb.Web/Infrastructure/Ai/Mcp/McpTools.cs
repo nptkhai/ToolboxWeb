@@ -37,7 +37,7 @@ public static class McpTools
     public static readonly IReadOnlyList<McpTool> All =
     [
         new(Search,
-            "Searches Jira issues with a JQL query and lists them: key, title, type, status, due date, days late, estimate and logged hours. Use currentUser() for the user's own issues, e.g. assignee = currentUser() AND statusCategory != Done ORDER BY due ASC.",
+            "Searches Jira issues with a JQL query and lists them: key, title, type, status, due date, days late, estimate and logged hours. \"more\": true means that not all of them are listed: narrow the query, raise the limit, or say that the list is incomplete. daysLate is there only for late issues. Use currentUser() for the user's own issues, e.g. assignee = currentUser() AND statusCategory != Done ORDER BY due ASC.",
             Schema(["jql"],
                 ("jql", Text("The JQL query. Names of projects, statuses and issue types: see jira_catalog.")),
                 ("limit", Number($"How many issues to list, {DefaultIssues} when left out.", 1, MaxIssues)))),

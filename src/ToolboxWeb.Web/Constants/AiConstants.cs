@@ -16,7 +16,10 @@ public static class AiConnectionKinds
 
     public static readonly IReadOnlyList<string> Cli = [CodexCli, ClaudeCli];
 
-    public static readonly IReadOnlyList<string> All = [Anthropic, OpenAi, .. Cli];
+    /// <summary>Services reached with an address and a key: the only ones on the IIS site.</summary>
+    public static readonly IReadOnlyList<string> Remote = [Anthropic, OpenAi];
+
+    public static readonly IReadOnlyList<string> All = [.. Remote, .. Cli];
 
     /// <summary>A program on this computer instead of an address and a key.</summary>
     public static bool IsCli(string? kind) => kind is not null && Cli.Contains(kind);
@@ -50,6 +53,9 @@ public static class AiFeatures
     /// <summary>The estimate asked for finished subtasks, to see how good it is; uses the connection of <see cref="Estimate"/>.</summary>
     public const string EstimateTrial = "estimate-trial";
 
+    /// <summary>Questions about Jira (the Jira assistant).</summary>
+    public const string Assistant = "assistant";
+
     /// <summary>The ones a connection can be picked for.</summary>
-    public static readonly IReadOnlyList<string> Selectable = [Estimate, Summary, Worklog];
+    public static readonly IReadOnlyList<string> Selectable = [Estimate, Summary, Worklog, Assistant];
 }

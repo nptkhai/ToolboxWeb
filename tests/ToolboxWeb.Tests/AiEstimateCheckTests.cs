@@ -38,7 +38,7 @@ public sealed partial class AiEstimateCheckTests : IDisposable
         _db.Database.ExecuteSql($"""INSERT INTO "AspNetUsers" ("Id", "UserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount") VALUES ('an', 'an', 0, 0, 0, 0, 0)""");
         var user = new User();
         var texts = new Texts();
-        _connections = new AiConnectionService(_db, user, new AiSecretProtector(new EphemeralDataProtectionProvider()), _service, new AiCliPrograms(_ => []), new NoOpActivityLogService(), texts);
+        _connections = new AiConnectionService(_db, user, new AiSecretProtector(new EphemeralDataProtectionProvider()), _service, new AiCliPrograms(_ => []), TestAccess.Desktop(), new NoOpActivityLogService(), texts);
         _tasks = new AiTaskService(_db, user, _connections, _service, new AiPreviewStore(TimeProvider.System), new AiRunGate(), texts, NullLogger<AiTaskService>.Instance);
         _ai = new AiJiraService(_db, user, _jira, null!, _tasks, _connections, texts);
     }

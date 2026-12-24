@@ -21,7 +21,7 @@ namespace ToolboxWeb.Web.Controllers;
 [Authorize]
 [AiAccessRequired]
 [AutoValidateAntiforgeryToken]
-public class AiController(IAiConnectionService connections, IAiTaskService tasks, IMcpAccessService mcp, IStringLocalizer<SharedResource> localizer) : Controller
+public class AiController(IAiConnectionService connections, IAiTaskService tasks, IMcpAccessService mcp, AiAccess aiAccess, IStringLocalizer<SharedResource> localizer) : Controller
 {
     [HttpGet("/Ai/State")]
     public Task<IActionResult> State() => AnswerAsync(StateAsync);
@@ -35,11 +35,13 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
         ChangeAsync(request, x => connections.ChangeRulesAsync(x, HttpContext.RequestAborted));
 
     /// <summary>Looks for the agent CLIs again. Apart from the state: starting them takes a few seconds.</summary>
+    [AiLocalOnly]
     [HttpGet("/Ai/Programs")]
     public Task<IActionResult> Programs() =>
         AnswerAsync(async () => await connections.GetProgramsAsync(HttpContext.RequestAborted));
 
     /// <summary>Opens Windows' folder dialog for the source folder.</summary>
+    [AiLocalOnly]
     [HttpPost("/Ai/PickSourceFolder")]
     public Task<IActionResult> PickSourceFolder([FromBody] AiFolderRequest? request) =>
         AnswerAsync(async () => new { path = await connections.PickSourceFolderAsync(request?.Path) });
@@ -48,14 +50,14 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
     public Task<IActionResult> Connection([FromBody] AiConnectionInput? request) =>
         AnswerAsync(async () =>
         {
-            var id = await connections.SaveAsync(Need(request), HttpContext.RequestAborted);
+            var id = await connections.SaveAsync(NeedSafeKey(request), HttpContext.RequestAborted);
             return new { id, state = await StateAsync() };
         });
 
     /// <summary>Tries the form's values without saving them.</summary>
     [HttpPost("/Ai/Try")]
     public Task<IActionResult> Try([FromBody] AiConnectionInput? request) =>
-        AnswerAsync(async () => await connections.TryAsync(Need(request), HttpContext.RequestAborted));
+        AnswerAsync(async () => await connections.TryAsync(NeedSafeKey(request), HttpContext.RequestAborted));
 
     [HttpPost("/Ai/Check")]
     public Task<IActionResult> Check([FromBody] AiIdRequest? request) =>
@@ -98,9 +100,11 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
 
     // Which AI apps may ask Jira through Toolkit (McpController answers them).
 
+    [AiLocalOnly]
     [HttpGet("/Ai/Mcp")]
     public Task<IActionResult> Mcp() => AnswerAsync(McpStateAsync);
 
+    [AiLocalOnly]
     [HttpPost("/Ai/McpEnabled")]
     public Task<IActionResult> McpEnabled([FromBody] AiEnableRequest? request) =>
         AnswerAsync(async () =>
@@ -109,6 +113,7 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
             return await McpStateAsync();
         });
 
+    [AiLocalOnly]
     [HttpPost("/Ai/McpTool")]
     public Task<IActionResult> McpTool([FromBody] McpToolRequest? request) =>
         AnswerAsync(async () =>
@@ -118,6 +123,7 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
         });
 
     /// <summary>The only answer that carries a token: the configuration to copy, shown once.</summary>
+    [AiLocalOnly]
     [HttpPost("/Ai/McpClient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<IActionResult> McpClient([FromBody] McpClientInput? request) =>
@@ -127,6 +133,7 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
             return new { setup, state = await McpStateAsync() };
         });
 
+    [AiLocalOnly]
     [HttpPost("/Ai/McpDelete")]
     public Task<IActionResult> McpDelete([FromBody] AiIdRequest? request) =>
         AnswerAsync(async () =>
@@ -145,6 +152,10 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
             await change(Need(request));
             return await StateAsync();
         });
+
+    // The key has already crossed the network when this says no, so the page does not offer the form either.
+    private AiConnectionInput NeedSafeKey(AiConnectionInput? request) =>
+        string.IsNullOrWhiteSpace(Need(request).Secret) || aiAccess.CanTakeKey(HttpContext) ? request! : throw new AiUserException(localizer["Ai.Validation.Https"].Value);
 
     private T Need<T>(T? request) where T : class =>
         request ?? throw new AiUserException(localizer["Ai.InvalidRequest"].Value);

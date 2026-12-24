@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Mcp;
 
 namespace ToolboxWeb.Web.Services.Ai;
 
@@ -15,6 +16,13 @@ public sealed record AiSummaryAnswer(string Request, IReadOnlyList<AiPoint> Deci
 
 public sealed record AiWorklogAnswer(string Text);
 
+/// <param name="Tool">A name of McpTools.</param>
+/// <param name="Arguments">Only the ones that tool takes, without the empty ones.</param>
+public sealed record AiRead(string Tool, JsonObject Arguments);
+
+/// <summary>The assistant wants something read, or answers.</summary>
+public sealed record AiAssistantAnswer(IReadOnlyList<AiRead> Reads, string Text);
+
 /// <summary>
 /// The form each feature's answer has to have, and reading it. A model can invent a source or an
 /// issue key: only those in <c>sources</c> (label → what the page shows) get through.
@@ -24,6 +32,10 @@ public static class AiAnswers
     public const decimal MaxHours = 200;
     public const int MaxLogLength = 1000;
 
+    /// <summary>How many readings the assistant can ask for in one step.</summary>
+    public const int MaxReads = 3;
+
+    private const int MaxAssistantText = 12000;
     private const int MaxItems = 6;
     private const int MaxTextLength = 600;
 
@@ -45,6 +57,14 @@ public static class AiAnswers
         {"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}}
         """);
 
+    // One flat form for every tool: what a tool does not take stays empty (strict schemas need every field).
+    public static readonly JsonObject AssistantSchema = Parse("""
+        {"type":"object","additionalProperties":false,"required":["reads","answer"],"properties":{
+        "reads":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["tool","jql","key","kind","contains","date","limit","finished_days"],"properties":{
+        "tool":{"type":"string","enum":["TOOLS"]},"jql":{"type":"string"},"key":{"type":"string"},"kind":{"type":"string"},"contains":{"type":"string"},"date":{"type":"string"},"limit":{"type":"integer"},"finished_days":{"type":"integer"}}}},
+        "answer":{"type":"string"}}}
+        """.Replace("TOOLS", string.Join("\",\"", McpTools.All.Select(x => x.Name))));
+
     /// <summary>The answer of a feature that has a form, null for one that answers with plain text. Throws when it is not usable.</summary>
     public static object? Read(string feature, string text, IReadOnlyDictionary<string, string> sources)
     {
@@ -61,6 +81,7 @@ public static class AiAnswers
             {
                 AiFeatures.Estimate or AiFeatures.EstimateTrial => Estimate(root, sources),
                 AiFeatures.Summary => new AiSummaryAnswer(Need(root, "request"), Points(root, "decided", sources), Points(root, "open", sources), Points(root, "next", sources)),
+                AiFeatures.Assistant => Assistant(root),
                 AiFeatures.Worklog => new AiWorklogAnswer(Cut(Need(root, "text"), MaxLogLength)),
                 _ => throw new InvalidOperationException("Unknown AI feature " + feature)
             };
@@ -86,6 +107,20 @@ public static class AiAnswers
         var confidence = root.GetProperty("confidence").GetString() is "low" or "medium" or "high" ? root.GetProperty("confidence").GetString()! : "low";
         var similar = Strings(root, "similar").Select(x => x.ToUpperInvariant()).Where(sources.ContainsKey).Distinct().ToList();
         return new AiEstimateAnswer(hours, Math.Min(low, hours), Math.Max(high, hours), confidence, Strings(root, "reasons"), similar);
+    }
+
+    private static AiAssistantAnswer Assistant(JsonElement root)
+    {
+        var reads = root.GetProperty("reads").EnumerateArray()
+            .Select(x => (Tool: McpTools.All.FirstOrDefault(t => t.Name == x.GetProperty("tool").GetString()), Fields: x))
+            .Where(x => x.Tool is not null)
+            .Take(MaxReads)
+            .Select(x => new AiRead(x.Tool!.Name, new JsonObject(x.Tool.InputSchema["properties"]!.AsObject()
+                .Where(p => x.Fields.TryGetProperty(p.Key, out var value) && value.ValueKind is JsonValueKind.String or JsonValueKind.Number && value.ToString() is not ("" or "0"))
+                .Select(p => KeyValuePair.Create(p.Key, JsonNode.Parse(x.Fields.GetProperty(p.Key).GetRawText()))))))
+            .ToList();
+        var text = Cut((root.GetProperty("answer").GetString() ?? string.Empty).Trim(), MaxAssistantText);
+        return reads.Count == 0 && text.Length == 0 ? throw new AiException(AiErrorKind.BadReply) : new AiAssistantAnswer(reads, text);
     }
 
     /// <summary>Quarters of an hour for short work, halves from two hours on: what people write.</summary>

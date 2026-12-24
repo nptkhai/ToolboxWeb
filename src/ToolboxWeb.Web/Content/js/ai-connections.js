@@ -125,7 +125,7 @@
         const toggle = el('enabled');
         toggle.disabled = false;
         toggle.checked = state.rules.enabled;
-        el('add').disabled = false;
+        el('add').disabled = !config.takesKey;
         el('summary').textContent = !state.connections.length
             ? text['Summary.None']
             : fmt(text[state.rules.enabled ? 'Summary.On' : 'Summary.Off'], number(count), number(state.connections.length));
@@ -356,14 +356,16 @@
         return item;
     }
 
+    // Programs, the source folder and MCP are the computer's own: the IIS site has none of them.
     function renderPrograms() {
+        if (!el('programs')) return;
         el('programs-check').disabled = looking;
         el('programs-state').textContent = looking ? text['Cli.Looking'] : '';
         if (programs) el('programs').replaceChildren(...programs.map(program));
     }
 
     async function look() {
-        if (looking) return;
+        if (looking || !el('programs')) return;
         looking = true;
         renderPrograms();
         let problem = '';
@@ -377,7 +379,7 @@
         el('programs-state').textContent = problem;
     }
 
-    el('programs-check').addEventListener('click', look);
+    el('programs-check')?.addEventListener('click', look);
 
     // ------------------------------------------------------------------ dialog
 
@@ -421,7 +423,8 @@
     function dress() {
         const openai = field('kind').value === 'openai';
         const kind = field('kind').value;
-        el('address', form).hidden = !openai;
+        el('address', form).hidden = !openai || !config.ownAddress;
+        field('secret').disabled = !config.takesKey;
         el('key', form).hidden = isCli(kind);
         el('cli-note', form).hidden = !isCli(kind);
         el('model-hint', form).textContent = text['Dialog.ModelHint' + { anthropic: 'Anthropic', openai: 'OpenAi', 'codex-cli': 'Codex', 'claude-cli': 'ClaudeCli' }[kind]];
@@ -610,7 +613,7 @@
     }
 
     function rulesNow() {
-        return { sourceEnabled: el('source-on').checked, sourceFolder: el('source-folder').value.trim(), featureConnections: featuresNow(), blockedProjects: Array.from(boxes.blocked.value()), dailyLimit: Number(boxes.daily.value()) || 1, maxParallel: Number(boxes.parallel.value()) || 1 };
+        return { sourceEnabled: Boolean(el('source-on')?.checked), sourceFolder: el('source-folder')?.value.trim() || '', featureConnections: featuresNow(), blockedProjects: Array.from(boxes.blocked.value()), dailyLimit: Number(boxes.daily.value()) || 1, maxParallel: Number(boxes.parallel.value()) || 1 };
     }
 
     function rulesKey(x) {
@@ -636,8 +639,10 @@
         if (discard || !isDirty()) {
             blockedBox(state.rules.blockedProjects);
             featureBoxes(state.rules.featureConnections);
-            el('source-on').checked = state.rules.sourceEnabled;
-            el('source-folder').value = state.rules.sourceFolder || '';
+            if (el('source-on')) {
+                el('source-on').checked = state.rules.sourceEnabled;
+                el('source-folder').value = state.rules.sourceFolder || '';
+            }
             boxes.daily.value(state.rules.dailyLimit);
             boxes.parallel.value(state.rules.maxParallel);
             filled = rulesKey(rulesNow());
@@ -663,9 +668,9 @@
             save.disabled = false;
         }
     });
-    el('source-on').addEventListener('change', showDirty);
-    el('source-folder').addEventListener('input', showDirty);
-    el('source-pick').addEventListener('click', async (event) => {
+    el('source-on')?.addEventListener('change', showDirty);
+    el('source-folder')?.addEventListener('input', showDirty);
+    el('source-pick')?.addEventListener('click', async (event) => {
         const pick = event.currentTarget;
         pick.disabled = true;
         try {
@@ -827,4 +832,6 @@
         if (!state) load();
         if (!programs) look();
     });
+    // The Jira assistant links here when there is no connection yet.
+    if (window.location.hash === '#ai') window.bootstrap.Tab.getOrCreateInstance(tab).show();
 })(window, document);
