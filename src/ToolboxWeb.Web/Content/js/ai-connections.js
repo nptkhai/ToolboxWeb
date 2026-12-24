@@ -138,6 +138,7 @@
         renderUsage();
         renderTrialTarget();
         window.ToolboxAiCheck?.render(state);
+        window.ToolboxAiMcp?.render(state);
         window.ToolboxAi?.setReady(state.ready);
         channel?.postMessage(state.ready);
     }
@@ -343,15 +344,7 @@
             const line = make('div', 'ai-command');
             const copy = button('copy', 'copy', text['Cli.Copy']);
             const command = make('code', '', x.command);
-            copy.addEventListener('click', async () => {
-                try {
-                    await navigator.clipboard.writeText(x.command);
-                    notify(text['Cli.Copied'], 'success');
-                } catch (error) {
-                    // Not allowed to: select it, and Ctrl+C does the rest.
-                    window.getSelection().selectAllChildren(command);
-                }
-            });
+            copy.addEventListener('click', () => window.ToolboxAi.copy(x.command, command, text['Cli.Copied']));
             line.append(command, copy);
             item.append(make('p', 'ai-plain', text['Cli.SignInText']), line);
         } else if (state && !state.connections.some((c) => c.kind === x.kind)) {

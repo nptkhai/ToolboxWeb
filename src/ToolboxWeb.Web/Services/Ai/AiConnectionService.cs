@@ -8,6 +8,7 @@ using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Enums;
 using ToolboxWeb.Web.Infrastructure.Ai;
 using ToolboxWeb.Web.Infrastructure.Ai.Cli;
+using ToolboxWeb.Web.Infrastructure.Ai.Mcp;
 using ToolboxWeb.Web.Infrastructure.Files;
 using ToolboxWeb.Web.Infrastructure.Time;
 using ToolboxWeb.Web.ViewModels.Ai;
@@ -26,7 +27,7 @@ public interface IAiConnectionService
 
     Task SaveRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
 
-    /// <summary>Saves what the person changed in the form; the switch and the estimate check are not in it.</summary>
+    /// <summary>Saves what the person changed in the form; the switches, the estimate check and MCP are not in it.</summary>
     Task ChangeRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
 
     /// <summary>The agent CLIs on this computer, and how to sign in to them.</summary>
@@ -164,6 +165,7 @@ public sealed partial class AiConnectionService(
         var saved = await GetRulesAsync(cancellationToken);
         rules.Enabled = saved.Enabled;
         rules.EstimateTrial = saved.EstimateTrial;
+        rules.Mcp = saved.Mcp;
         await SaveRulesAsync(rules, cancellationToken);
     }
 
@@ -446,7 +448,8 @@ public sealed partial class AiConnectionService(
         FeatureConnections = (rules.FeatureConnections ?? []).Where(x => AiFeatures.Selectable.Contains(x.Key) && x.Value > 0).ToDictionary(),
         SourceEnabled = rules.SourceEnabled && !string.IsNullOrEmpty(rules.SourceFolder),
         SourceFolder = rules.SourceFolder,
-        EstimateTrial = rules.EstimateTrial
+        EstimateTrial = rules.EstimateTrial,
+        Mcp = new McpRules { Enabled = rules.Mcp?.Enabled == true, ToolsOff = (rules.Mcp?.ToolsOff ?? []).Where(McpTools.IsKnown).Distinct(StringComparer.Ordinal).ToList() }
     };
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]*\z")]

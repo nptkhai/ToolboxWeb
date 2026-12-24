@@ -24,6 +24,18 @@ public sealed class AiRules
 
     /// <summary>The last check of the estimates against finished work; written by the server only.</summary>
     public AiEstimateTrial? EstimateTrial { get; set; }
+
+    /// <summary>What AI apps may ask Toolkit; changed by McpAccessService only.</summary>
+    public McpRules Mcp { get; set; } = new();
+}
+
+/// <summary>Toolkit's MCP server (Services/Ai/Mcp). It also needs <see cref="AiRules.Enabled"/>: one switch stops everything.</summary>
+public sealed class McpRules
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>Names of Infrastructure/Ai/Mcp/McpTools the person turned off.</summary>
+    public List<string> ToolsOff { get; set; } = [];
 }
 
 /// <summary>How the AI's hours compared with the person's own estimates on finished subtasks.</summary>
@@ -167,6 +179,31 @@ public sealed record AiNextConnection(int Id, string Name, string Model, string?
 /// <summary>An agent CLI as the page shows it.</summary>
 /// <param name="Command">What the person runs to sign in; null while it is missing or already signed in.</param>
 public sealed record AiCliView(string Kind, string? Path, string? Version, bool SignedIn, string? Command);
+
+/// <param name="AiEnabled">AI itself is on; without it the server answers nobody.</param>
+public sealed record McpState(bool AiEnabled, bool Enabled, IReadOnlyList<McpToolView> Tools, IReadOnlyList<McpClientView> Clients);
+
+public sealed record McpToolView(string Name, bool Enabled);
+
+/// <summary>An AI app that may ask. Never carries its token.</summary>
+public sealed record McpClientView(int Id, string Name, string App, DateTime CreatedAt, DateTime? LastUsedAt, string? LastTool, int Calls);
+
+public sealed class McpClientInput
+{
+    public string? Name { get; set; }
+
+    /// <summary>One of Constants/McpApps.</summary>
+    public string? App { get; set; }
+}
+
+public sealed class McpToolRequest
+{
+    public string? Name { get; set; }
+    public bool Enabled { get; set; }
+}
+
+/// <param name="Text">What to copy into the AI app, token included. Shown once.</param>
+public sealed record McpSetupView(int Id, string App, string Text);
 
 public sealed class AiFolderRequest
 {

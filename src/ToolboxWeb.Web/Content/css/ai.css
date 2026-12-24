@@ -439,7 +439,7 @@ html:not([data-ai-bulk]) .ai-bulk-only {
 }
 
 /* The last row: the save bar, a div too, comes after it. */
-.ai-section .ai-setting:nth-last-child(2) {
+[data-ai-rules] .ai-setting:nth-last-child(2) {
     border-bottom: 0;
     padding-bottom: 0;
 }
@@ -627,5 +627,66 @@ html:not([data-ai-bulk]) .ai-bulk-only {
         }
 
 .ai-feature .k-combobox {
+    width: 100%;
+}
+
+/* ---------------------------------------------------------------- AI apps ask Jira (ai-mcp.js) */
+.ai-mcp-warning {
+    align-items: flex-start;
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+}
+
+    .ai-mcp-warning .tbx-icon {
+        color: var(--warning);
+        flex: none;
+        margin-top: 2px;
+    }
+
+.ai-mcp-clients {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .ai-mcp-clients[hidden] {
+        display: none;
+    }
+
+.ai-mcp-client {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    justify-content: space-between;
+}
+
+.ai-mcp-about {
+    min-width: 0;
+}
+
+.ai-mcp-tools,
+.ai-mcp-result {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+}
+
+    .ai-mcp-result[hidden],
+    .ai-pane [data-ai-mcp-problem]:empty,
+    #ai-mcp-modal [data-ai-mcp-error]:empty,
+    #ai-mcp-modal [data-ai-mcp-form][hidden] {
+        display: none;
+    }
+
+    .ai-mcp-result .btn .tbx-icon {
+        margin-right: var(--space-1);
+    }
+
+.ai-mcp-text {
+    font-family: var(--font-mono);
     width: 100%;
 }

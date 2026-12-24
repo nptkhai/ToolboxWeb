@@ -127,7 +127,7 @@ public static class DesktopHost
     /// </summary>
     public static async Task<bool> HandOverToRunningInstanceAsync(AppModeInfo mode, IConfiguration configuration)
     {
-        var instance = ReadInstance(mode);
+        var instance = ReadInstance(mode.DataRoot);
         if (instance is null || !ProcessIsAlive(instance.Pid) || !Uri.TryCreate(instance.Url, UriKind.Absolute, out var url) || !url.IsLoopback)
         {
             return false;
@@ -150,6 +150,15 @@ public static class DesktopHost
         AppWindow.Open(instance.Url.TrimEnd('/') + StartPath(configuration), mode.DataRoot, configuration, logger: null);
         return true;
     }
+
+    /// <summary>
+    /// The address of the copy that runs on this data folder, by number: "localhost" is tried over
+    /// IPv6 first, which takes Windows two seconds to give up on. Null when none runs.
+    /// </summary>
+    public static Uri? RunningAddress(string dataRoot) =>
+        ReadInstance(dataRoot) is { } instance && ProcessIsAlive(instance.Pid) && Uri.TryCreate(instance.Url, UriKind.Absolute, out var url) && url.IsLoopback
+            ? new UriBuilder(url) { Host = "127.0.0.1" }.Uri
+            : null;
 
     /// <summary>
     /// Listens on 127.0.0.1 only: the configured port (Desktop:Port, 5180), or any free port when
@@ -254,13 +263,13 @@ public static class DesktopHost
         }
     }
 
-    private static string InstancePath(AppModeInfo mode) => Path.Combine(mode.DataRoot, InstanceFileName);
+    private static string InstancePath(string dataRoot) => Path.Combine(dataRoot, InstanceFileName);
 
-    private static InstanceFile? ReadInstance(AppModeInfo mode)
+    private static InstanceFile? ReadInstance(string dataRoot)
     {
         try
         {
-            var path = InstancePath(mode);
+            var path = InstancePath(dataRoot);
             return File.Exists(path) ? JsonSerializer.Deserialize<InstanceFile>(File.ReadAllText(path), Json) : null;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -274,11 +283,11 @@ public static class DesktopHost
         try
         {
             Directory.CreateDirectory(mode.DataRoot);
-            File.WriteAllText(InstancePath(mode), JsonSerializer.Serialize(instance, Json));
+            File.WriteAllText(InstancePath(mode.DataRoot), JsonSerializer.Serialize(instance, Json));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "Could not record the running copy in {Path}.", InstancePath(mode));
+            logger.LogWarning(ex, "Could not record the running copy in {Path}.", InstancePath(mode.DataRoot));
         }
     }
 
@@ -286,9 +295,9 @@ public static class DesktopHost
     {
         try
         {
-            if (ReadInstance(mode)?.Pid == Environment.ProcessId)
+            if (ReadInstance(mode.DataRoot)?.Pid == Environment.ProcessId)
             {
-                File.Delete(InstancePath(mode));
+                File.Delete(InstancePath(mode.DataRoot));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

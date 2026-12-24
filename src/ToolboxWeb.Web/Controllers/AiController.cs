@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Mcp;
 using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Services.Ai;
+using ToolboxWeb.Web.Services.Ai.Mcp;
 using ToolboxWeb.Web.ViewModels.Ai;
 using ToolboxWeb.Web.ViewModels.Jira;
 
@@ -19,7 +21,7 @@ namespace ToolboxWeb.Web.Controllers;
 [Authorize]
 [AiAccessRequired]
 [AutoValidateAntiforgeryToken]
-public class AiController(IAiConnectionService connections, IAiTaskService tasks, IStringLocalizer<SharedResource> localizer) : Controller
+public class AiController(IAiConnectionService connections, IAiTaskService tasks, IMcpAccessService mcp, IStringLocalizer<SharedResource> localizer) : Controller
 {
     [HttpGet("/Ai/State")]
     public Task<IActionResult> State() => AnswerAsync(StateAsync);
@@ -93,6 +95,47 @@ public class AiController(IAiConnectionService connections, IAiTaskService tasks
             var run = Need(request);
             return await tasks.RunAsync(run.PreviewId, run.ConnectionId, HttpContext.RequestAborted);
         });
+
+    // Which AI apps may ask Jira through Toolkit (McpController answers them).
+
+    [HttpGet("/Ai/Mcp")]
+    public Task<IActionResult> Mcp() => AnswerAsync(McpStateAsync);
+
+    [HttpPost("/Ai/McpEnabled")]
+    public Task<IActionResult> McpEnabled([FromBody] AiEnableRequest? request) =>
+        AnswerAsync(async () =>
+        {
+            await mcp.SetEnabledAsync(Need(request).Enabled, HttpContext.RequestAborted);
+            return await McpStateAsync();
+        });
+
+    [HttpPost("/Ai/McpTool")]
+    public Task<IActionResult> McpTool([FromBody] McpToolRequest? request) =>
+        AnswerAsync(async () =>
+        {
+            await mcp.SetToolAsync(Need(request).Name, request!.Enabled, HttpContext.RequestAborted);
+            return await McpStateAsync();
+        });
+
+    /// <summary>The only answer that carries a token: the configuration to copy, shown once.</summary>
+    [HttpPost("/Ai/McpClient")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> McpClient([FromBody] McpClientInput? request) =>
+        AnswerAsync(async () =>
+        {
+            var setup = await mcp.AddClientAsync(Need(request), $"{Request.Scheme}://{Request.Host}{McpEndpoint.Path}", HttpContext.RequestAborted);
+            return new { setup, state = await McpStateAsync() };
+        });
+
+    [HttpPost("/Ai/McpDelete")]
+    public Task<IActionResult> McpDelete([FromBody] AiIdRequest? request) =>
+        AnswerAsync(async () =>
+        {
+            await mcp.DeleteClientAsync(Need(request).Id, HttpContext.RequestAborted);
+            return await McpStateAsync();
+        });
+
+    private async Task<object> McpStateAsync() => await mcp.GetStateAsync(HttpContext.RequestAborted);
 
     private async Task<object> StateAsync() => await connections.GetStateAsync(HttpContext.RequestAborted);
 

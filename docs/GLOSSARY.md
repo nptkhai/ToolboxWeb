@@ -74,6 +74,8 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Confidence | Độ tin cậy |
 | Preview | Xem trước |
 | Agent CLI | Chương trình AI trên máy |
+| MCP client, AI app that asks Toolkit | Ứng dụng AI |
+| Access token (MCP) | Mã truy cập |
 | Source code | Mã nguồn, source |
 | On your plan | Theo gói của bạn |
 

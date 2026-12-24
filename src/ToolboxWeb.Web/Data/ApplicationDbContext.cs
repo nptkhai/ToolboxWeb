@@ -24,6 +24,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<AiConnection> AiConnections => Set<AiConnection>();
     public DbSet<AiSettings> AiSettings => Set<AiSettings>();
     public DbSet<AiRun> AiRuns => Set<AiRun>();
+    public DbSet<AiMcpClient> AiMcpClients => Set<AiMcpClient>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -115,6 +116,17 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(x => x.IssueKey).HasMaxLength(60);
             entity.Property(x => x.Outcome).HasMaxLength(40).IsRequired();
             entity.HasIndex(x => new { x.UserId, x.CreatedAt });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiMcpClient>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.App).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.LastTool).HasMaxLength(40);
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => x.UserId);
             entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

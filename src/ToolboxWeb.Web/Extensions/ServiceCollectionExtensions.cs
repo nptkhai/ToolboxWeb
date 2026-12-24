@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using ToolboxWeb.Web.Infrastructure.Ai;
 using ToolboxWeb.Web.Infrastructure.Ai.Cli;
+using ToolboxWeb.Web.Infrastructure.Ai.Mcp;
 using ToolboxWeb.Web.Infrastructure.Excel;
 using ToolboxWeb.Web.Infrastructure.DacFx;
 using ToolboxWeb.Web.Infrastructure.Jira;
@@ -9,6 +10,7 @@ using ToolboxWeb.Web.Infrastructure.SqlProfiler;
 using ToolboxWeb.Web.Infrastructure.SqlSchema;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.Services.Ai;
+using ToolboxWeb.Web.Services.Ai.Mcp;
 using ToolboxWeb.Web.ViewModels.Jira;
 
 namespace ToolboxWeb.Web.Extensions;
@@ -65,6 +67,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAiConnectionService, AiConnectionService>();
         services.AddScoped<IAiTaskService, AiTaskService>();
         services.AddScoped<IAiJiraService, AiJiraService>();
+        services.AddScoped<McpCaller>();
+        services.AddScoped<IMcpAccessService, McpAccessService>();
+        services.AddScoped<IMcpToolHost, McpJiraTools>();
 
         services.AddOptions<SqlSchemaOptions>().BindConfiguration("SchemaCompare");
         services.AddOptions<ToolboxWeb.Web.Infrastructure.Files.FilesOptions>().BindConfiguration("Files");

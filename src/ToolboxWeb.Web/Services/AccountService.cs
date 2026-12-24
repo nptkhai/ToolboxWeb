@@ -54,6 +54,7 @@ public class AccountService : IAccountService
         await _db.AiConnections.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AiSettings.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AiRuns.Where(x => x.UserId == userId).ExecuteDeleteAsync();
+        await _db.AiMcpClients.Where(x => x.UserId == userId).ExecuteDeleteAsync();
 
         var result = await _userManager.DeleteAsync(user);
         if (!result.Succeeded)

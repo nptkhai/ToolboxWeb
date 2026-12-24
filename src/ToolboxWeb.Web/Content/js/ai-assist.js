@@ -46,14 +46,14 @@
         return node;
     }
 
-    /** POST answering JiraApiResponse.data; throws with the server's message. */
+    /** POST (GET when the body is null) answering JiraApiResponse.data; throws with the server's message. */
     async function request(url, body, signal) {
         let response;
         try {
             response = await fetch(url, {
-                method: 'POST',
+                method: body === null ? 'GET' : 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json', RequestVerificationToken: config.token },
-                body: JSON.stringify(body || {}),
+                body: body === null ? undefined : JSON.stringify(body || {}),
                 signal
             });
         } catch (error) {
@@ -64,6 +64,16 @@
         if (result?.requiresLogin) window.Toolbox.goTop(config.loginUrl);
         if (!response.ok || !result || result.success === false) throw new Error(result?.message || text.RequestFailed);
         return result.data;
+    }
+
+    /** Copies a text shown in node, or selects it there when the browser does not allow copying: Ctrl+C does the rest. */
+    async function copy(value, node, done) {
+        try {
+            await navigator.clipboard.writeText(value);
+            window.Toolbox.notify(done, 'success');
+        } catch (error) {
+            window.getSelection().selectAllChildren(node);
+        }
     }
 
     // ------------------------------------------------------------------ whether AI is on
@@ -406,5 +416,5 @@
         if (runId && estimateText) request(config.urls.used, { runId, estimate: estimateText }).catch(() => { });
     }
 
-    window.ToolboxAi = { config, request, fmt, make, marked, maskPills, textBox, instructions, pool, setReady, estimate, worklog, mountSummary, all, used, get ready() { return ready; } };
+    window.ToolboxAi = { config, request, copy, fmt, make, marked, maskPills, textBox, instructions, pool, setReady, estimate, worklog, mountSummary, all, used, get ready() { return ready; } };
 })(window, document);

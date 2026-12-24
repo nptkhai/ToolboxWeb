@@ -14,6 +14,7 @@ using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Extensions;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Mcp;
 using ToolboxWeb.Web.Infrastructure.DacFx;
 using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Infrastructure.Jira;
@@ -24,6 +25,13 @@ using ToolboxWeb.Web.Infrastructure.Web;
 using ToolboxWeb.Web.Localization;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.ViewModels.Jira;
+
+// Started by Claude Desktop or Codex as their way to the running Toolkit. Before Velopack, which may
+// start an update of its own, and before anything that writes to standard output.
+if (await McpBridge.TryRunAsync(args))
+{
+    return;
+}
 
 // Installed desktop copies (Velopack, tools/release): install, update and uninstall steps run the
 // app with special arguments; this handles them and exits before anything else starts. A copy
@@ -328,6 +336,8 @@ app.UseSession();
 app.UseAuthentication();
 if (appMode.IsDesktop)
 {
+    // First: the next one signs every request in as the owner, and MCP must ask for its token.
+    app.UseMiddleware<McpGateMiddleware>();
     app.UseMiddleware<DesktopOwnerSignInMiddleware>();
     app.UseMiddleware<DesktopLicenseMiddleware>();
 }

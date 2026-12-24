@@ -698,6 +698,7 @@ Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/
 | JCAT-13 | Tab Kết nối AI, dùng ở các màn Jira: chọn kết nối riêng cho **gợi ý giờ** (tạo subtask, tiếp nhận nhiều issue), **tóm tắt issue** (chi tiết ở Yêu cầu, Quy trình), **soạn nội dung log** (hộp thoại log giờ); luôn xem trước nội dung đã che rồi mới gửi, chỉ điền khi bấm Dùng, có Hoàn lại. **Kiểm tra độ chính xác** trên 20 subtask đã xong; đạt thì mở gợi ý giờ cho nhiều issue cùng lúc | | |
 | JCAT-14 | Tab Kết nối AI, **chương trình AI trên máy này**: tìm Codex và Claude Code đã cài, xem phiên bản và tình trạng đăng nhập, chép lệnh đăng nhập, thêm làm kết nối không cần khóa API (tính vào gói của người dùng). Công cụ của chúng luôn bị tắt | | |
 | JCAT-15 | Tab Kết nối AI, **đọc source khi gợi ý giờ** (mặc định tắt): chọn thư mục, Toolkit tìm vài đoạn mã có vẻ liên quan và đưa vào bản xem trước; không đọc file cấu hình | | |
+| JCAT-16 | Tab Kết nối AI, **cho ứng dụng AI hỏi Jira (MCP)** (mặc định tắt, chỉ Desktop): thêm Claude Desktop, Codex, Claude Code hoặc ứng dụng khác bằng cấu hình chép sẵn, chọn được hỏi những gì, xem lần dùng gần nhất, xóa để thu quyền. Chỉ đọc; che thông tin nhạy cảm, không có bước xem trước | | |
 
 ### Đã biết / chưa kiểm tra
 

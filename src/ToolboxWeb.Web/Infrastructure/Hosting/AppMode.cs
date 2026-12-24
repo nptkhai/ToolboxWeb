@@ -56,13 +56,11 @@ public sealed class AppModeInfo
         }
 
         var dataRoot = configuration["Desktop:DataRoot"];
-        if (string.IsNullOrWhiteSpace(dataRoot))
-        {
-            dataRoot = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
-                "Toolkit");
-        }
-
-        return new AppModeInfo(mode, Path.GetFullPath(dataRoot.Trim()));
+        return new AppModeInfo(mode, Path.GetFullPath(string.IsNullOrWhiteSpace(dataRoot) ? DefaultDataRoot() : dataRoot.Trim()));
     }
+
+    /// <summary>Where a desktop copy keeps its data when Desktop:DataRoot names no other folder.</summary>
+    public static string DefaultDataRoot() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
+        "Toolkit");
 }

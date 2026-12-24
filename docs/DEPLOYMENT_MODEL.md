@@ -135,7 +135,7 @@ Chủ dự án chốt: **bản Desktop chỉ phát hành cho người dùng ở 
   2. tài khoản không phải Jira có sẵn trong DB (lấy tài khoản cũ nhất nếu có nhiều);
   3. tạo tài khoản mới mang tên người dùng Windows, không mật khẩu.
   
-  `DesktopOwnerSignInMiddleware` tự đăng nhập chủ máy cho mọi request.
+  `DesktopOwnerSignInMiddleware` tự đăng nhập chủ máy cho mọi request, trừ `/mcp`: ứng dụng AI phải có mã truy cập riêng (`McpGateMiddleware`).
 - **Ở Desktop:**
   - trang đăng nhập, đăng ký, đăng xuất chuyển về Tổng quan;
   - Email, Mật khẩu, Xác thực hai lớp trả 404 và không có trong menu;
