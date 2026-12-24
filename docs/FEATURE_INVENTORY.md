@@ -658,7 +658,7 @@ Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| JTREE-01 | Chọn dự án bằng ô gõ mã hoặc tên, nhóm "Gần đây" ở trên; tải lại, mở hết, thu gọn, ẩn việc đã xong | | |
+| JTREE-01 | Chọn dự án bằng ô gõ mã hoặc tên, một danh sách chung; xóa trống rồi rời ô thì hiện lại dự án đang mở; tải lại, mở hết, thu gọn, ẩn việc đã xong | | |
 | JTREE-02 | Cây Dự án → Epic (lồng nhau được) → Issue → Subtask dựng từ Epic Link, liên kết "is parent of" và subtask. Epic và issue hiện trước, subtask nạp ở nền; mở hết hơn 12.000 dòng vẫn mượt | | |
 | JTREE-03 | Lọc theo mã hoặc tiêu đề, không phân biệt dấu, giữ đường dẫn tới chỗ khớp và tô chữ khớp | | |
 | JTREE-04 | Ghim một nhánh mở mặc định cho mỗi dự án (trên dòng, ở chi tiết, phím P). Lưu trong trình duyệt | | |

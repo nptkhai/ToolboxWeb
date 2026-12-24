@@ -33,7 +33,6 @@
     const ROOT = rules.ROOT;
     const ROW = 32;             // px, as .jt-row in jira-tree.css
     const SPARE = 10;           // rows drawn above and below what is in sight
-    const RECENT = 6;
     const EPIC_ROWS = 200;      // an epic with more children than this does not add their hours up
     const SIDE = { min: 280, share: 0.65, start: 0.4 };
     const TYPES = {
@@ -100,11 +99,10 @@
     const jiraLink = (key) => `<a class="jt-jira" href="${esc(J.browseUrl(config.browseBase, key))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(text.OpenInJira + ' ' + key)}" title="${esc(text.OpenInJira)}">${icon('external-link', 12)}</a>`;
 
     function loadPrefs() {
-        const prefs = { last: '', recent: [], pins: {}, width: 0, hideDone: false };
+        const prefs = { last: '', pins: {}, width: 0, hideDone: false };
         try {
             const saved = JSON.parse(window.localStorage.getItem(config.storageKey) || 'null') || {};
             if (typeof saved.last === 'string') prefs.last = saved.last;
-            if (Array.isArray(saved.recent)) prefs.recent = saved.recent.filter((x) => typeof x === 'string').slice(0, RECENT);
             if (saved.pins && typeof saved.pins === 'object') prefs.pins = saved.pins;
             if (Number.isFinite(saved.width)) prefs.width = saved.width;
             prefs.hideDone = saved.hideDone === true;
@@ -188,7 +186,6 @@
         mover.live.clear();
         if (!before) state.query = els.filter.value = '';
         state.prefs.last = project;
-        state.prefs.recent = [project].concat(state.prefs.recent.filter((x) => x !== project)).slice(0, RECENT);
         savePrefs();
         drawProjects();
         render();
@@ -410,9 +407,10 @@
             const name = projects.find((p) => p.key === key)?.name;
             return name ? `${key} — ${name}` : key;
         };
-        const recent = state.prefs.recent.map((key) => ({ text: nameOf(key), value: key, group: text.Recent }));
-        const rest = projects.filter((p) => !state.prefs.recent.includes(p.key)).map((p) => ({ text: nameOf(p.key), value: p.key, group: text.AllProjects }));
-        const items = recent.concat(rest);
+        const keys = projects.map((p) => p.key);
+        // The open project may not be in the catalog (not synced yet, or opened from a link).
+        if (state.project && !keys.includes(state.project)) keys.unshift(state.project);
+        const items = keys.map((key) => ({ text: nameOf(key), value: key }));
         const drawn = JSON.stringify([items, state.project]);
         if (els.project.dataset.drawn === drawn) return;
         els.project.dataset.drawn = drawn;
@@ -422,12 +420,10 @@
         select.value = state.project;
         mover.combo(select, items, text.ProjectPlaceholder, (value) => {
             if (value && value !== state.project) openProject(value);
-            else if (!value) {
-                // Nothing of the list was typed: the box says the open project again.
-                const box = window.jQuery?.(select).data('kendoComboBox');
-                if (box) box.value(state.project);
-            }
         });
+        // Left without a pick, the box says the open project again.
+        const box = window.jQuery?.(select).data('kendoComboBox');
+        window.ToolboxSelect?.whenLeft(box, () => { if (box.value() !== state.project) box.value(state.project); });
     }
 
     function renderToolbar() {

@@ -167,7 +167,7 @@
         /**
          * Dresses a <select> as a Kendo ComboBox (type to filter; only listed values are taken) and
          * calls onChange(value). Without Kendo the plain select stays and calls the same function.
-         * items: [{ text, value, group? }]; groups keep the order they first appear in.
+         * items: [{ text, value, category? }].
          */
         function combo(select, items, placeholder, onChange, pills) {
             if (!select) return;
@@ -178,16 +178,10 @@
             // Kendo copies the select's classes onto its own box: Bootstrap's would size it twice.
             select.classList.remove('form-select', 'form-select-sm');
             const initial = select.value || '';
-            const grouped = items.some((i) => i.group);
-            const order = Array.from(new Set(items.map((i) => i.group || '')));
-            const data = items.map((i) => Object.assign({ order: order.indexOf(i.group || '') }, i));
             $(select).kendoComboBox({
                 dataTextField: 'text',
                 dataValueField: 'value',
-                dataSource: new window.kendo.data.DataSource({
-                    data,
-                    group: grouped ? { field: 'group', compare: (a, b) => data.find((d) => d.group === a.value).order - data.find((d) => d.group === b.value).order } : undefined
-                }),
+                dataSource: new window.kendo.data.DataSource({ data: items.map((i) => Object.assign({}, i)) }),
                 filter: 'contains',
                 suggest: true,
                 clearButton: false,
@@ -206,7 +200,7 @@
 
         /**
          * A <select> as a ComboBox that always holds one of its values: what is typed and fits none of
-         * them goes back to the last one. onChange(value) is called for the person's own changes only.
+         * them goes back to the last one, once the box is left. onChange(value) is called for the person's own changes only.
          * Returns { value, input, enable(on), draw(items, value) }; items: [{ text, value, category? }], '' is a value too.
          */
         function list(select, onChange, pills) {
@@ -227,11 +221,12 @@
             Array.from(select.options).forEach((o) => { o.value = inner(o.value); });
             combo(select, data(), '', (picked) => {
                 const next = picked === NONE ? '' : picked;
-                if (picked === '') show();
+                if (picked === '' && !window.ToolboxSelect.emptied(kendoBox())) show();
                 if (picked === '' || next === value) return;
                 value = next;
                 onChange?.(value);
             }, pills);
+            window.ToolboxSelect?.whenLeft(kendoBox(), () => { if (kendoBox().value() !== inner(value)) show(); });
             const input = kendoBox()?.input?.[0] || select;
             ['aria-describedby', 'aria-label'].forEach((name) => { if (input !== select && select.hasAttribute(name)) input.setAttribute(name, select.getAttribute(name)); });
 

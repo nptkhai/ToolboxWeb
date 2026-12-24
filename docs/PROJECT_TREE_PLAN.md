@@ -49,7 +49,7 @@ Epic tạo được cả subtask là **khác mô tả ban đầu**; đổi ở h
 - Epic và issue đọc trước, cây hiện ngay; subtask đọc tiếp ở nền. Mỗi trang 1.000 mục, tối đa 4 trang cùng lúc, tối đa 20.000 mục.
 - Đo thật ngày 24/12/2026: LYTCM 984 mục 1,7 giây; NTTM 3.035 mục 4,7 giây; MAINTDEPT 11.156 mục 4,7 giây; EMSPRO2 14.117 mục 9,6 giây. Số mục trên cây khớp số Jira báo ở cả bốn dự án.
 - Tạo issue: máy chủ kiểm lại dự án, Epic và màn tạo ngay trước khi ghi. Mất câu trả lời thì tìm issue của mình cùng tiêu đề có số lớn hơn số cuối lúc mở hộp, theo chỉ mục tìm kiếm **và** đọc thẳng 20 mã kế tiếp. Không thấy thì phải đánh dấu đã xem trên Jira mới tạo lại được.
-- Nhánh ghim, dự án gần đây, độ rộng cây nằm trong trình duyệt (`toolbox.jiraTree.prefs.v1:<hash>`), không theo sang máy khác.
+- Nhánh ghim, dự án mở lần cuối, độ rộng cây nằm trong trình duyệt (`toolbox.jiraTree.prefs.v1:<hash>`), không theo sang máy khác.
 
 ## 6. Cách thử trên Jira thật
 

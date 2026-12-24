@@ -3381,8 +3381,6 @@
   "JiraTree.Toolbar": "Chọn dự án và điều khiển cây",
   "JiraTree.Project": "Dự án",
   "JiraTree.ProjectPlaceholder": "Nhập mã hoặc tên dự án",
-  "JiraTree.Recent": "Gần đây",
-  "JiraTree.AllProjects": "Tất cả dự án",
   "JiraTree.Reload": "Tải lại",
   "JiraTree.Expand": "Mở hết",
   "JiraTree.Collapse": "Thu gọn",

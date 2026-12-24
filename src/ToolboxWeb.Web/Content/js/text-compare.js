@@ -617,7 +617,9 @@
                     const value = combo.value();
                     // Text that matches no language: go back to the last choice.
                     if (!known(value)) {
-                        combo.value(current);
+                        if (!window.ToolboxSelect.emptied(combo)) {
+                            combo.value(current);
+                        }
                         return;
                     }
                     if (value !== current) {
@@ -627,6 +629,11 @@
                 }
             }).data('kendoComboBox');
             combo.value(current);
+            window.ToolboxSelect.whenLeft(combo, function () {
+                if (combo.value() !== current) {
+                    combo.value(current);
+                }
+            });
             return {
                 value: function () { return current; },
                 set: function (id) {

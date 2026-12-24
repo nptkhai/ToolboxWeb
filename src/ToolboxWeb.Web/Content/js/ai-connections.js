@@ -591,11 +591,12 @@
                 box = boxes.features[feature] = $(input).kendoComboBox({
                     dataTextField: 'text', dataValueField: 'value', filter: 'contains', suggest: true, clearButton: false, autoWidth: true,
                     change() {
-                        // Only one of the list: what fits none goes back to "auto".
-                        if (this.selectedIndex < 0) this.select(0);
+                        // Only one of the list: what fits none goes back to "auto", an emptied box once it is left.
+                        if (this.selectedIndex < 0 && !window.ToolboxSelect.emptied(this)) this.select(0);
                         showDirty();
                     }
                 }).data('kendoComboBox');
+                window.ToolboxSelect.whenLeft(box, () => { if (box.selectedIndex < 0) box.select(0); });
                 box.input.attr('aria-describedby', input.getAttribute('aria-describedby'));
                 document.querySelector(`label[for="${input.id}"]`).addEventListener('click', () => box.input[0].focus());
             }

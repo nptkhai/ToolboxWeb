@@ -7,7 +7,9 @@
 //   ToolboxSelect.set(select, value)   // instead of select.value = value (the box would not follow)
 //   ToolboxSelect.data(select).name    // data-* of the picked option (Kendo draws the options again)
 //
-// The box always holds one of its options: what is typed and fits none goes back to the last pick.
+// The box always holds one of its options: what is typed and fits none goes back to the last pick,
+// and a box that was emptied stays empty until it is left, so another option can be typed.
+// Boxes made elsewhere do the same with ToolboxSelect.emptied(box) and ToolboxSelect.whenLeft(box, restore).
 // The Jira screens build their pickers in the browser: they use mover.list / mover.combo (jira-move.js).
 (function (window, document) {
     'use strict';
@@ -15,6 +17,39 @@
     // Up to this many options, a phone shows the list only, not its keyboard.
     const SHORT_LIST = 10;
     const boxes = new WeakMap();
+
+    /**
+     * True while a ComboBox was emptied and the person is still in it. Kendo reports that as a change
+     * 200 ms after the last key, so putting a value back then would fight the typing.
+     */
+    function emptied(box) {
+        const input = box?.input?.[0];
+        return Boolean(input) && document.activeElement === input && input.value === '';
+    }
+
+    /** An emptied box is marked by Kendo to open its list the next time it is drawn: not when a value is put back. */
+    function keepClosed(box) {
+        box._open = false;
+    }
+
+    /** Calls restore() once the person has left a ComboBox and Kendo has read what was typed. */
+    function whenLeft(box, restore) {
+        const input = box?.input?.[0];
+        if (!input) {
+            return;
+        }
+
+        // Escape would empty the box.
+        box.options.clearOnEscape = false;
+        input.addEventListener('blur', function () {
+            window.setTimeout(function () {
+                if (input.isConnected && document.activeElement !== input) {
+                    keepClosed(box);
+                    restore();
+                }
+            }, 0);
+        });
+    }
 
     function dress(select) {
         const $ = window.jQuery;
@@ -41,6 +76,12 @@
             height: 'auto',
             index: at,
             change: function () {
+                if (emptied(this)) {
+                    // Only the text is gone: the form still holds the last pick.
+                    select.value = items[at]?.value ?? '';
+                    return;
+                }
+
                 const value = String(this.value() ?? '');
                 const text = this.text().trim();
                 const next = items.findIndex(function (item) { return item.value === value && item.text === text; });
@@ -72,13 +113,11 @@
             }
         }
 
-        // What was typed but not picked goes away with the focus, once Kendo has read it.
-        input.addEventListener('blur', function () {
-            window.setTimeout(function () {
-                if (document.activeElement !== input && input.value !== items[at]?.text) {
-                    show();
-                }
-            }, 0);
+        // What was typed but not picked goes away with the focus.
+        whenLeft(box, function () {
+            if (input.value !== items[at]?.text) {
+                show();
+            }
         });
 
         // Escape closes the open list only, not the dialog around it. Kendo closes the list on the
@@ -88,6 +127,12 @@
         box.wrapper[0].addEventListener('keydown', function (event) {
             if (event.key === 'Escape' && wasOpen) {
                 event.stopPropagation();
+            }
+
+            // Enter may post the form: an emptied box goes back to its last pick first.
+            if (event.key === 'Enter' && emptied(box)) {
+                keepClosed(box);
+                show();
             }
         });
 
@@ -120,6 +165,9 @@
     }
 
     window.ToolboxSelect = {
+        emptied: emptied,
+        whenLeft: whenLeft,
+
         /** Dresses every select[data-select-box] inside root (the page itself is done on load). */
         init: function (root) {
             (root || document).querySelectorAll('select[data-select-box]').forEach(dress);

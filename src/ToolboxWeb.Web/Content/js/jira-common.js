@@ -565,7 +565,8 @@
         }
 
         function onInputChange(periodType) {
-            if (!syncing) {
+            // An emptied week box waits for what is typed next; left like that, it goes back (initWidgets).
+            if (!syncing && !(periodType === "week" && window.ToolboxSelect?.emptied(widgets.week))) {
                 commit(periodType, readInput(periodType), "change");
             }
         }
@@ -597,6 +598,11 @@
                     template: "<div class='jira-period-week-option'><strong>#: title #</strong><span>#: range #</span></div>",
                     popup
                 }).data("kendoComboBox");
+                window.ToolboxSelect?.whenLeft(widgets.week, () => {
+                    if (!widgets.week.value()) {
+                        render(current);
+                    }
+                });
             }
 
             if (inputs.month) {

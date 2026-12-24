@@ -3381,8 +3381,6 @@
   "JiraTree.Toolbar": "Pick a project and control the tree",
   "JiraTree.Project": "Project",
   "JiraTree.ProjectPlaceholder": "Type a project key or name",
-  "JiraTree.Recent": "Recent",
-  "JiraTree.AllProjects": "All projects",
   "JiraTree.Reload": "Reload",
   "JiraTree.Expand": "Expand all",
   "JiraTree.Collapse": "Collapse all",
