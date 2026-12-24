@@ -1,6 +1,6 @@
 namespace ToolboxWeb.Web.Constants;
 
-/// <summary>The catalogs Toolkit keeps from Jira, in the order the catalog page lists them.</summary>
+/// <summary>The catalogs Toolkit keeps from Jira.</summary>
 public static class JiraCatalogKinds
 {
     public const string Projects = "projects";
@@ -22,6 +22,14 @@ public static class JiraCatalogKinds
 
     public static readonly IReadOnlyList<string> All =
         [Projects, Statuses, IssueTypes, SubTaskTypes, Priorities, Resolutions, Filters, Users, Versions, Workflows, Config];
+
+    /// <summary>The catalog page's groups (text key JiraCatalog.Group.*) and the catalogs in each, in the order it lists them. Every kind of <see cref="All"/> is in exactly one.</summary>
+    public static readonly IReadOnlyList<(string Key, IReadOnlyList<string> Kinds)> Groups =
+    [
+        ("data", [Projects, Users, Filters, Versions]),
+        ("issue", [Statuses, IssueTypes, SubTaskTypes, Priorities, Resolutions]),
+        ("system", [Workflows, Config])
+    ];
 
     /// <summary>What the first, automatic sync reads: everything but versions (they need chosen projects) and workflows (every project is asked).</summary>
     public static readonly IReadOnlyList<string> FirstSync =

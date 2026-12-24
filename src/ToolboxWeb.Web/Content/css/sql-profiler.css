@@ -154,7 +154,7 @@
 
 .sp-advanced-count {
     background: var(--accent-tint);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-pill);
     color: var(--accent-strong);
     font-size: var(--text-xs);
     padding: 0 var(--space-2);

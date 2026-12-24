@@ -25,7 +25,7 @@
     display: flex;
     gap: var(--space-3);
     justify-content: space-between;
-    min-height: var(--header-height);
+    min-height: var(--panel-header-height);
     padding: 0 var(--space-4);
 }
 
@@ -253,6 +253,11 @@
 }
 
 @media (min-width: 600px) {
+    /* Fields side by side start on one line, also when only one of them has a hint under it. */
+    .tbx-form-grid .tbx-field {
+        align-content: start;
+    }
+
     .tbx-form-grid.is-two {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -378,7 +383,7 @@
         border-bottom: 1px solid var(--line);
         gap: var(--space-2);
         justify-content: space-between;
-        min-height: var(--header-height);
+        min-height: var(--panel-header-height);
     }
 
     .offcanvas.tbx-sidepanel .offcanvas-title {

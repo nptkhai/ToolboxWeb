@@ -115,6 +115,12 @@
     transition: var(--ui-transition);
 }
 
+/* One line of text fills exactly --input-height, so a text box, a select and a Kendo box in one row match. */
+.content-area :not(.form-floating) > input.form-control:not(.k-input-inner):not(.k-input):not([type="file"]),
+.content-area :not(.form-floating) > .form-select {
+    line-height: calc(var(--input-height) - 2 * var(--space-2) - 2px);
+}
+
 .content-area textarea.form-control:not(.k-input-inner):not(.k-input) {
     min-height: 108px;
     resize: vertical;
@@ -604,14 +610,22 @@
     box-shadow: none;
     color: var(--text);
     font-family: inherit;
-    font-size: .95rem;
+    font-size: var(--text-md);
     min-height: 0;
 }
 
-    /* AutoComplete and MaskedTextBox keep the text box's own padding, so they line up with a plain input. */
+    /* The text starts where it does in a plain input, so boxes in one column line up. */
+    .content-area .k-combobox > .k-input-inner,
+    .content-area .k-datepicker > .k-input-inner,
+    .content-area .k-numerictextbox > .k-input-inner,
     .content-area .k-autocomplete .k-input-inner,
     .content-area .k-maskedtextbox .k-input-inner {
         padding: var(--space-2) var(--space-3);
+    }
+
+    /* The arrow button has its own edge: no need for the full inset beside it. */
+    .content-area .k-combobox > .k-input-inner {
+        padding-right: var(--space-1);
     }
 
     .content-area .k-input-inner::placeholder {
@@ -668,13 +682,17 @@
 .content-area .k-chip-solid-base {
     background: var(--ui-accent-soft);
     border-color: color-mix(in srgb, var(--ui-accent) 22%, var(--ui-control-border));
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--ui-accent);
     font-weight: var(--weight-semibold);
 }
 
+/* Kendo measures a new list while it still sits straight on <body>, before its animation container is
+   made. Lists are styled there too (body > .k-popup): otherwise the height it keeps is too small and
+   the last options are cut off from the second opening on. */
 body > .k-animation-container .k-list-container,
 body > .k-animation-container .k-popup,
+body > .k-popup,
 body > .k-animation-container .k-calendar-container,
 body > .k-window,
 body > .k-tooltip,
@@ -691,12 +709,26 @@ body > .k-tooltip,
     color: var(--text);
 }
 
+body > .k-popup .k-list-ul,
 body > .k-animation-container .k-list-ul,
 .content-area .k-list-ul {
     padding: 7px;
 }
 
+/* Scrolling past the end of a list must not scroll the page: Kendo closes the list when it does. */
+.k-list-scroller {
+    overscroll-behavior: contain;
+}
+
+/* A select[data-select-box] (select-box.js): a short list shows whole, a long one scrolls. */
+.tbx-select-list .k-list-content {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+body > .k-popup .k-list-item,
 body > .k-animation-container .k-list-item,
+body > .k-popup .k-list-optionlabel,
 body > .k-animation-container .k-list-optionlabel,
 .content-area .k-list-item,
 .content-area .k-list-optionlabel,
@@ -713,7 +745,9 @@ body > .k-animation-container .k-list-optionlabel,
     transition: var(--ui-transition);
 }
 
+    body > .k-popup .k-list-item:hover,
     body > .k-animation-container .k-list-item:hover,
+    body > .k-popup .k-list-optionlabel:hover,
     body > .k-animation-container .k-list-optionlabel:hover,
     .content-area .k-list-item:hover,
     .content-area .k-list-optionlabel:hover,
@@ -725,7 +759,9 @@ body > .k-animation-container .k-list-optionlabel,
         color: var(--ui-accent);
     }
 
+    body > .k-popup .k-list-item.k-selected,
     body > .k-animation-container .k-list-item.k-selected,
+    body > .k-popup .k-selected.k-list-optionlabel,
     body > .k-animation-container .k-selected.k-list-optionlabel,
     .content-area .k-list-item.k-selected,
     .content-area .k-selected.k-list-optionlabel,
@@ -736,6 +772,7 @@ body > .k-animation-container .k-list-optionlabel,
         color: var(--ui-accent);
     }
 
+    body > .k-popup .k-list-item.k-focus,
     body > .k-animation-container .k-list-item.k-focus,
     .content-area .k-list-item.k-focus,
     .content-area .k-list-optionlabel.k-focus {

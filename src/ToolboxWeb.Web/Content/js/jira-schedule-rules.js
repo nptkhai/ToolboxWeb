@@ -203,22 +203,28 @@
 
     // ---------------------------------------------------------------- the two ways of planning
 
+    /** Open work planned for a week before the one the plan starts in. */
+    const ofEarlierWeek = (task, start) => Boolean(task.open && task.date) && task.date < monday(start);
+
     /**
      * Places every open task that may move on the first day with room, by priority.
-     * options: { settings, today, minute, order, start, weeks, limit, weekHours, keepDated }.
-     * Returns { moves: Map id → date, left: [{ id, reason }], big: [id] }: a task that finds no room is
-     * told ("full"), and keeps the date it has. reason: full | noestimate | nosubtask | waiting.
+     * options: { settings, today, minute, order, start, weeks, limit, weekHours, keepDated, skipEarlier }.
+     * skipEarlier: work of earlier weeks (ofEarlierWeek) keeps its date and is not asked about.
+     * Returns { moves: Map id → date, left: [{ id, reason }], big: [id], skipped: [id] }: a task that finds
+     * no room is told ("full"), and keeps the date it has. reason: full | noestimate | nosubtask | waiting.
      */
     function autoPlan(tasks, options) {
         const { today, order } = options;
         const start = options.start > today ? options.start : today;
         const end = horizon(start, options.weeks);
         const stays = (task) => task.date && ((options.keepDated && task.date >= today) || (task.date >= today && task.date < start) || task.date > end);
-        const going = tasks.filter((task) => movable(task) && !stays(task));
+        const skips = (task) => Boolean(options.skipEarlier) && ofEarlierWeek(task, start);
+        const skipped = tasks.filter((task) => skips(task) && !task.locked).map((task) => task.id);
+        const going = tasks.filter((task) => movable(task) && !stays(task) && !skips(task));
         const goingIds = new Set(going.map((task) => task.id));
         const room = roomFor(tasks.filter((task) => !goingIds.has(task.id)), options);
         const moves = new Map();
-        const left = tasks.filter((task) => task.open && !task.locked && !movable(task) && !(task.date && task.date >= today))
+        const left = tasks.filter((task) => task.open && !task.locked && !movable(task) && !skips(task) && !(task.date && task.date >= today))
             .map((task) => ({ id: task.id, reason: task.waiting ? 'waiting' : task.virtual ? 'nosubtask' : 'noestimate' }));
         const big = [];
         prioritise(going, order, today, options.settings.lateDays).forEach(({ task }) => {
@@ -231,7 +237,7 @@
             if (room.big(task)) big.push(task.id);
             if (date !== task.date) moves.set(task.id, date);
         });
-        return { moves, left, big };
+        return { moves, left, big, skipped };
     }
 
     /**
@@ -328,6 +334,6 @@
     return {
         DEFAULTS, GROUPS, LATE_KINDS, addDays, weekday, monday, daysBetween, weekNumber, isDate, fixedHolidays,
         normalise, hoursPerDay, hoursAfter, isWorkday, columns, dayState, round, inDay, lateKinds, normaliseOrder, prioritise,
-        roomFor, horizon, movable, autoPlan, compactPlan, parentDues, pastParent, writtenHours
+        roomFor, horizon, movable, ofEarlierWeek, autoPlan, compactPlan, parentDues, pastParent, writtenHours
     };
 });

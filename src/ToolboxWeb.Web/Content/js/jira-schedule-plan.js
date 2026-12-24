@@ -3,6 +3,7 @@
 //
 // const planner = window.ToolboxJiraSchedulePlan.create(board);   // board: see jira-schedule.js
 // planner.openAuto(); planner.openCompact(); planner.openSettings();
+// planner.refresh();   // the board changed (a lock, a date): what the open panel says is worked out again
 //
 // Both plans are worked out while the choices change, so the panel says what will happen before the
 // button is pressed. The button puts the plan into the draft as one step of undo; nothing goes to
@@ -63,9 +64,9 @@
         const auto = (function () {
             const panel = document.getElementById('sch-auto');
             const find = (name) => panel.querySelector(`[data-sch-auto-${name}]`);
-            const els = { form: find('form'), groups: find('groups'), extra: find('extra'), preview: find('preview'), ok: find('ok'), keep: document.getElementById('sch-auto-keep'), weeks: find('weeks'), error: find('error') };
+            const els = { form: find('form'), groups: find('groups'), extra: find('extra'), preview: find('preview'), ok: find('ok'), keep: document.getElementById('sch-auto-keep'), skip: document.getElementById('sch-auto-skip'), weeks: find('weeks'), error: find('error') };
             const inputs = { start: document.getElementById('sch-auto-start'), limit: document.getElementById('sch-auto-limit'), budget: document.getElementById('sch-auto-budget') };
-            const start = datePicker(inputs.start, update);
+            const start = datePicker(inputs.start, () => { drawAll(); update(); });
             // id → { on, value }: work without an estimate, and parents without a subtask, to plan too
             let extra = new Map();
             let weeks = 1;
@@ -73,8 +74,10 @@
             let timer = 0;
             const api = () => window.bootstrap?.Offcanvas.getOrCreateInstance(panel);
 
+            /** Work of earlier weeks, while it is left out: it is neither planned nor offered. */
+            const skips = (task) => els.skip.checked && rules.ofEarlierWeek(task, start.get() || board.today());
             const candidates = () => board.tasks().filter((task) => task.open && !task.virtual);
-            const missing = () => board.tasks().filter((task) => task.open && !task.waiting && !task.locked && !task.estimated && !(task.virtual && task.date));
+            const missing = () => board.tasks().filter((task) => !skips(task) && task.open && !task.waiting && !task.locked && !task.estimated && !(task.virtual && task.date));
 
             function open() {
                 const today = board.today();
@@ -84,22 +87,40 @@
                 inputs.budget.value = settings.weekHours;
                 weeks = settings.weeks;
                 els.keep.checked = prefs.keepDated;
-                extra = new Map(missing().map((task) => [task.id, { on: !task.virtual, value: rules.writtenHours(settings.estimate) }]));
-                drawGroups();
-                drawExtra();
+                els.skip.checked = prefs.skipEarlier;
+                extra = new Map();
+                drawAll();
                 update();
                 api()?.show();
             }
 
+            let listed = '';   // the ids drawExtra drew last
+
+            function drawAll() {
+                drawGroups();
+                drawExtra();
+            }
+
+            /** What is asked for now: a row that is not shown (any more) counts for nothing. */
+            const asked = () => { const shown = new Set(missing().map((task) => task.id)); return Array.from(extra).filter(([id, own]) => own.on && shown.has(id)); };
+
+            function refresh() {
+                if (!panel.classList.contains('show') || panel.classList.contains('hiding')) return;
+                if (missing().map((task) => task.id).join(' ') !== listed) drawExtra();
+                update();
+            }
+
             // ---- the priority groups
 
-            function listOf(group) {
+            /** all: also the work that is left out now, to keep what was picked of it. */
+            function listOf(group, whole) {
+                const open = candidates().filter((task) => task.todo && (whole || !skips(task)));
                 if (group.id === 'codes') {
-                    const all = candidates().filter((task) => task.todo && !task.locked && !task.waiting);
-                    return { picked: group.keys.map((key) => all.find((x) => x.id === key)).filter(Boolean).map((x) => ({ value: x.id, name: x.key, title: x.title })), all: all.map((x) => ({ value: x.id, text: `${x.key} · ${x.title}` })) };
+                    const all = open.filter((task) => !task.locked && !task.waiting);
+                    return { picked: group.keys.map((key) => all.find((x) => x.id === key)).filter(Boolean).map((x) => ({ value: x.id, name: x.key, title: x.title, issue: true })), all: all.map((x) => ({ value: x.id, text: `${x.key} · ${x.title}` })) };
                 }
                 const counts = new Map();
-                candidates().filter((task) => task.todo).forEach((task) => counts.set(task.project, (counts.get(task.project) || 0) + 1));
+                open.forEach((task) => counts.set(task.project, (counts.get(task.project) || 0) + 1));
                 const name = (key) => { const long = board.projectName(key); return long && long !== key ? `${key} · ${long}` : key; };
                 return {
                     picked: group.keys.filter((key) => counts.has(key)).map((key) => ({ value: key, name: name(key), title: fmt(text['Auto.ProjectCount'], number(counts.get(key))) })),
@@ -119,7 +140,7 @@
                     } else if (id !== 'rest' && on) {
                         const { picked, all } = listOf(group);
                         const rest = all.filter((x) => !picked.some((y) => y.value === x.value));
-                        body = (picked.length ? `<ol class="sch-picked">${picked.map((x, at) => `<li><span class="sch-picked-no">${at + 1}</span><span class="sch-picked-name"><span class="wf-key">${esc(x.name)}</span> ${esc(x.title)}</span>`
+                        body = (picked.length ? `<ol class="sch-picked">${picked.map((x, at) => `<li><span class="sch-picked-no">${at + 1}</span><span class="sch-picked-name">${x.issue ? J.keyLink(x.name, board.config.browseBase, board.text.OpenInJira) : `<strong>${esc(x.name)}</strong>`} ${esc(x.title)}</span>`
                                 + `<button type="button" class="wf-icon-link" data-sch-pick-up="${id}:${at}"${at ? '' : ' disabled'} aria-label="${esc(fmt(text['Auto.Up'], x.name))}">${icon('chevron-up')}</button>`
                                 + `<button type="button" class="wf-icon-link" data-sch-pick-remove="${id}:${at}" aria-label="${esc(fmt(text['Auto.Remove'], x.name))}">${icon('x')}</button></li>`).join('')}</ol>` : '')
                             + (rest.length ? `<label class="visually-hidden" for="sch-pick-${id}">${esc(text['Auto.Add.' + id])}</label><select class="form-select form-select-sm" id="sch-pick-${id}" data-sch-pick-add="${id}"><option value=""></option>${rest.map((x) => `<option value="${esc(x.value)}">${esc(x.text)}</option>`).join('')}</select>`
@@ -160,6 +181,8 @@
 
             function drawExtra() {
                 const list = missing();
+                listed = list.map((task) => task.id).join(' ');
+                list.filter((task) => !extra.has(task.id)).forEach((task) => extra.set(task.id, { on: !task.virtual, value: rules.writtenHours(prefs.settings.estimate) }));
                 const row = (task) => {
                     const own = extra.get(task.id);
                     const id = 'sch-extra-' + task.key;
@@ -205,8 +228,8 @@
                 const today = board.today();
                 const error = !from ? text['Auto.StartWrong'] : from < today ? text['Auto.StartPast'] : rules.daysBetween(today, from) > 60 ? text['Auto.StartFar']
                     : !(limit >= 0.5 && limit <= 24) ? text['Auto.LimitWrong'] : !(weekHours >= 1 && weekHours <= 100) ? text['Auto.BudgetWrong']
-                        : Array.from(extra.values()).some((x) => x.on && !estimateOf(x.value)) ? text['Auto.EstimateWrong'] : '';
-                return { error, settings: prefs.settings, today, minute: board.minute(), order: prefs.order, start: from, weeks, limit, weekHours, keepDated: els.keep.checked };
+                        : asked().some(([, x]) => !estimateOf(x.value)) ? text['Auto.EstimateWrong'] : '';
+                return { error, settings: prefs.settings, today, minute: board.minute(), order: prefs.order, start: from, weeks, limit, weekHours, keepDated: els.keep.checked, skipEarlier: els.skip.checked };
             }
 
             function work() {
@@ -216,9 +239,10 @@
                 els.ok.disabled = Boolean(with_.error);
                 els.preview.hidden = Boolean(with_.error);
                 if (with_.error) return;
+                const wanted = new Map(asked());
                 const tasks = board.tasks().map((task) => {
-                    const own = extra.get(task.id);
-                    const estimate = own?.on ? estimateOf(own.value) : null;
+                    const own = wanted.get(task.id);
+                    const estimate = own ? estimateOf(own.value) : null;
                     return estimate ? Object.assign({}, task, { estimate, estimated: true, need: Math.max(0, estimate - task.logged), load: Math.max(0, estimate - task.logged) }) : task;
                 });
                 plan = rules.autoPlan(tasks, with_);
@@ -228,8 +252,9 @@
                 const made = Array.from(plan.moves.keys()).filter((id) => tasks.find((x) => x.id === id).virtual).length;
                 els.preview.innerHTML = `<p><strong>${esc(plan.moves.size ? fmt(text['Auto.Preview'], number(plan.moves.size)) : text['Plan.Nothing'])}</strong></p>`
                     + (made ? `<p>${esc(fmt(text['Auto.PreviewMade'], number(made)))}</p>` : '')
-                    + (full ? `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(fmt(text['Auto.PreviewFull'], number(full), number(weeks)))}</span></p>` : '');
-                els.ok.disabled = !plan.moves.size && !Array.from(extra.values()).some((x) => x.on);
+                    + (full ? `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(fmt(text['Auto.PreviewFull'], number(full), number(weeks)))}</span></p>` : '')
+                    + (plan.skipped.length ? `<p class="wf-muted">${esc(fmt(text['Auto.PreviewSkipped'], number(plan.skipped.length)))}</p>` : '');
+                els.ok.disabled = !plan.moves.size && !wanted.size;
             }
 
             function update() {
@@ -245,8 +270,7 @@
                 if (!plan || els.ok.disabled) return;
                 const patches = new Map();
                 plan.moves.forEach((date, id) => patches.set(id, { date }));
-                extra.forEach((own, id) => {
-                    if (!own.on) return;
+                asked().forEach(([id, own]) => {
                     const task = board.tasks().find((x) => x.id === id);
                     // A parent that found no day is not planned; an estimate is worth keeping anyway.
                     if (task && (!task.virtual || patches.has(id))) patches.set(id, Object.assign({}, patches.get(id), { estimate: estimateOf(own.value) }));
@@ -282,9 +306,10 @@
                     const [id, at] = (schPickUp || schPickRemove).split(':');
                     // What is shown can be fewer than what is kept: finished work stays out of sight.
                     const keys = listOf(groupOf(id)).picked.map((x) => x.value);
+                    const hidden = listOf(groupOf(id), true).picked.map((x) => x.value).filter((x) => !keys.includes(x));
                     if (schPickRemove) keys.splice(Number(at), 1);
                     else [keys[at - 1], keys[at]] = [keys[at], keys[at - 1]];
-                    groupOf(id).keys = keys;
+                    groupOf(id).keys = keys.concat(hidden);
                     changed();
                     els.groups.querySelector(`[data-sch-pick-remove^="${id}:"]`)?.focus();
                 }
@@ -316,7 +341,13 @@
                 board.savePrefs();
                 update();
             });
-            return { open };
+            els.skip.addEventListener('change', () => {
+                prefs.skipEarlier = els.skip.checked;
+                board.savePrefs();
+                drawAll();
+                update();
+            });
+            return { open, refresh };
         })();
 
         // -------------------------------------------------------------- make room again
@@ -489,7 +520,7 @@
             };
         })();
 
-        return { openAuto: auto.open, openCompact: compact.open, openSettings: settings.open };
+        return { openAuto: auto.open, openCompact: compact.open, openSettings: settings.open, refresh: auto.refresh };
     }
 
     window.ToolboxJiraSchedulePlan = { create };

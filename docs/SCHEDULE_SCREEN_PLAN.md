@@ -21,6 +21,13 @@ Ngày của một subtask **chính là hạn (Due date) trên Jira**; không có
 - Việc còn mở mà hạn đã qua nằm **đúng ngày đã xếp** trên lưới khi đang xem tuần đó, có nhãn đỏ "Trễ N ngày", vẫn kéo sang ngày khác được. Việc trễ của tuần khác nằm ở nhóm "Quá hạn" bên trái (chủ dự án góp ý ngày 23/12/2026; bản đầu gom hết sang trái nên ngày đã qua trông như trống).
 - Khóa ngày và cài đặt chỉ nằm trong trình duyệt (`toolbox.jiraSchedule.prefs.v1:<hash>`), không theo sang máy khác.
 
+Hiển thị thẻ và khóa (chủ dự án góp ý ngày 24/12/2026):
+
+- Việc trễ và việc khóa có nhãn kèm icon, màu nhạt theo giao diện chung; vừa trễ vừa khóa thì giữ nền đỏ nhạt và hiện cả hai nhãn. Việc xong còn một dòng, vẫn đủ menu và ô chọn.
+- Nút khóa trên thẻ **lún xuống** khi đã khóa, không đổi màu (`--shadow-pressed`).
+- Mỗi ngày chỉ có một nút: "Khóa tất cả" khi còn việc chưa xong chưa khóa, khóa hết rồi thì là "Mở khóa tất cả". Cột hẹp chỉ còn icon.
+- "Hủy tất cả khóa" xóa khóa của **mọi tuần**, có hỏi lại, chỉ hiện khi đang có khóa. Ngày đã xếp không đổi. Khóa không nằm trong các bước hoàn tác.
+
 ## 3. Khác với mô tả và mockup
 
 | Mô tả / mockup | Bản thật | Lý do |
@@ -36,6 +43,9 @@ Ngày của một subtask **chính là hạn (Due date) trên Jira**; không có
 | Không nói thứ tự trong một nhóm ưu tiên | Việc đang làm → hạn issue cha → độ ưu tiên → hạn cũ → mã | Không để việc mới chen lên việc đang dở |
 
 ## 4. Quy tắc (`Content/js/jira-schedule-rules.js`)
+
+- Việc đã khóa không đổi ngày ở cả hai cách xếp, kể cả khi được chọn riêng, và vẫn chiếm giờ của ngày đó. Khóa hoặc mở khóa khi ngăn Xếp tự động đang mở thì phần xem trước được tính lại (`planner.refresh`).
+- "Không lấy việc của các tuần trước" (24/12/2026, chủ dự án yêu cầu; `skipEarlier`): bỏ qua việc chưa xong có ngày trước **tuần của ngày bắt đầu xếp**. Mặc định tắt.
 
 - **Tải một ngày:** việc xong tính giờ đã log, việc mở tính ước tính trừ đã log.
 - **Ngày đã qua:** ghi riêng giờ đã xong và giờ còn trễ ("Xong 0h · Trễ 9h"). Giờ của tuần tính cả việc trễ thuộc tuần đó.

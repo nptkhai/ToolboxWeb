@@ -113,7 +113,7 @@
                     <input type="hidden" name="filter" value="@(query.Filter == ChecklistFilters.All ? null : query.Filter)" />
                     <input type="hidden" name="search" value="@query.Search" />
                     <label class="tbx-field-label" for="todo-sort">@T["Checklist.Sort.Label"]</label>
-                    <select class="form-select form-select-sm" id="todo-sort" name="sort">
+                    <select class="form-select form-select-sm" id="todo-sort" name="sort" data-select-box>
                         <option value="@ChecklistSorts.Due" selected="@(query.Sort == ChecklistSorts.Due)">@T["Checklist.Sort.Due"]</option>
                         <option value="@ChecklistSorts.Created" selected="@(query.Sort == ChecklistSorts.Created)">@T["Checklist.Sort.Created"]</option>
                         <option value="@ChecklistSorts.Priority" selected="@(query.Sort == ChecklistSorts.Priority)">@T["Checklist.Sort.Priority"]</option>
@@ -320,7 +320,7 @@
                     </div>
                     <div class="tbx-field">
                         <label class="tbx-field-label" for="todo-priority">@T["Checklist.Priority.Label"]</label>
-                        <select class="form-select" id="todo-priority" name="Priority" data-todo-field="priority">
+                        <select class="form-select" id="todo-priority" name="Priority" data-todo-field="priority" data-select-box>
                             @foreach (var priority in new[] { ChecklistPriority.High, ChecklistPriority.Normal, ChecklistPriority.Low })
                             {
                                 <option value="@((int)priority)" selected="@(Model.Form.Priority == priority)">@PriorityLabel(priority)</option>

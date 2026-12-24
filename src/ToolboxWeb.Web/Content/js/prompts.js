@@ -313,7 +313,7 @@
     function fillForm(prompt) {
         field('id').value = prompt ? prompt.id : '';
         field('name').value = prompt ? prompt.name : '';
-        field('category').value = prompt ? prompt.category : field('category').options[0].value;
+        window.ToolboxSelect.set(field('category'), prompt ? prompt.category : field('category').options[0].value);
         field('description').value = prompt ? (prompt.description || '') : '';
         field('inputVariables').value = prompt ? (prompt.inputVariables || '') : '';
         field('outputFormat').value = prompt ? (prompt.outputFormat || '') : '';

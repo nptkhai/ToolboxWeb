@@ -586,7 +586,7 @@ a.wf-key {
     align-items: center;
     background: var(--surface-2);
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--muted);
     display: inline-flex;
     font-size: var(--text-xs);

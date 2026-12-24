@@ -844,7 +844,7 @@ a {
 
 .chip {
     background: var(--surface-2);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--muted);
     display: inline-flex;
     font-size: .78rem;
@@ -1475,7 +1475,7 @@ a {
 .jira-dashboard-table-card {
     background: var(--jira-panel);
     border: 1px solid var(--jira-border);
-    border-radius: 18px;
+    border-radius: var(--radius-panel);
     box-shadow: var(--shadow);
 }
 
@@ -2042,7 +2042,7 @@ a.jira-key {
 
 .jira-meter {
     background: var(--surface-2);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-round);
     height: 6px;
     overflow: hidden;
 }
@@ -2526,7 +2526,7 @@ a.jira-key {
 .jira-tabs-shell {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 18px;
+    border-radius: var(--radius-panel);
     overflow: hidden;
 }
 
@@ -2783,7 +2783,7 @@ a.jira-key {
 
 .jira-load-bar {
     background: var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     display: flex;
     height: 4px;
     overflow: hidden;

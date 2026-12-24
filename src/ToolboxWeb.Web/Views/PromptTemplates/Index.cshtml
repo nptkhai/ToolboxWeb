@@ -87,6 +87,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/prompts.css" asp-append-version="true" />
 }
 
@@ -116,7 +117,7 @@
                     <input type="hidden" name="category" value="@categoryKey" />
                     <input type="hidden" name="search" value="@query.Search" />
                     <label class="tbx-field-label" for="prompt-sort">@T["PromptTemplates.Sort.Label"]</label>
-                    <select class="form-select form-select-sm" id="prompt-sort" name="sort">
+                    <select class="form-select form-select-sm" id="prompt-sort" name="sort" data-select-box>
                         <option value="@PromptSorts.Name" selected="@(query.Sort == PromptSorts.Name)">@T["PromptTemplates.Sort.Name"]</option>
                         <option value="@PromptSorts.MostUsed" selected="@(query.Sort == PromptSorts.MostUsed)">@T["PromptTemplates.Sort.MostUsed"]</option>
                         <option value="@PromptSorts.RecentlyUsed" selected="@(query.Sort == PromptSorts.RecentlyUsed)">@T["PromptTemplates.Sort.RecentlyUsed"]</option>
@@ -275,7 +276,7 @@
                     </div>
                     <div class="tbx-field">
                         <label class="tbx-field-label" for="prompt-category">@T["PromptTemplates.Field.Category"]</label>
-                        <select class="form-select" id="prompt-category" name="Category" data-field="category">
+                        <select class="form-select" id="prompt-category" name="Category" data-field="category" data-select-box>
                             @foreach (var category in Enum.GetValues<PromptCategory>())
                             {
                                 <option value="@category" selected="@(Model.Form.Category == category)">@T[$"PromptCategory.{category}"]</option>
@@ -441,6 +442,7 @@
 }, json))</script>
 
 @section Scripts {
+    <partial name="_KendoScripts" />
     <script src="~/js/list-page.js" asp-append-version="true"></script>
     <script src="~/js/prompts.js" asp-append-version="true"></script>
 }

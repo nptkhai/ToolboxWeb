@@ -38,6 +38,7 @@
     --hover: color-mix(in srgb, var(--text) 5%, transparent);
     --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
     --shadow: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent);
+    --shadow-pressed: inset 0 1px 2px color-mix(in srgb, var(--text) 22%, transparent);
     --shadow-popup: 0 12px 32px -12px color-mix(in srgb, var(--text) 28%, transparent);
     --backdrop: color-mix(in srgb, var(--text) 45%, transparent);
 
@@ -67,14 +68,16 @@
     --radius-pill: 4px;
     --radius-control: 6px;
     --radius-panel: 8px;
-    --radius-chip: 999px;
+    --radius-chip: 6px;
+    --radius-round: 999px;  /* progress bars and dots only, never a block that holds text */
 
     /* Sizes */
     --row-height: 36px;
     --row-height-comfortable: 44px;
     --input-height: 38px;
     --button-height: 34px;
-    --header-height: 48px;
+    --header-height: 48px;         /* the app's top bar; 0 inside a kept screen's frame */
+    --panel-header-height: 48px;
     --sidebar-width: 232px;
     --sidebar-width-collapsed: 56px;
 
@@ -132,6 +135,7 @@
 
     --hover: color-mix(in srgb, var(--text) 6%, transparent);
     --shadow: none;
+    --shadow-pressed: inset 0 1px 3px color-mix(in srgb, #000000 60%, transparent);
     --shadow-popup: 0 12px 32px -12px color-mix(in srgb, #000000 70%, transparent);
     --backdrop: color-mix(in srgb, #000000 60%, transparent);
 

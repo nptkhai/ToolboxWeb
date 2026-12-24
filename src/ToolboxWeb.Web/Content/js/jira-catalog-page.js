@@ -1,7 +1,9 @@
 // Catalogs page (/catalogs.html, Views/JiraCatalog/Index.cshtml). Reads and syncs through
-// window.ToolboxJiraCatalog (Content/js/jira-catalog.js): one row per catalog with its count and
-// last sync, "Sync" per row and "Sync all", a dialog to look through the items, and the settings
-// (waiting statuses, projects for Versions) in Kendo MultiSelects.
+// window.ToolboxJiraCatalog (Content/js/jira-catalog.js). Tab "Catalogs": one row per catalog with
+// its count and last sync, "Sync" per row and "Sync all", a dialog to look through the items.
+// Tab "Settings": waiting statuses, parent issue types and projects for Versions in Kendo
+// MultiSelects; a change stays in its box until it is saved or cancelled, also when a sync or
+// another page brings a new state meanwhile.
 (function (window, document) {
     'use strict';
 
@@ -20,6 +22,12 @@
         summary: root.querySelector('[data-jc-summary]'),
         note: root.querySelector('[data-jc-note]'),
         syncAll: root.querySelector('[data-jc-sync-all]'),
+        about: root.querySelector('[data-jc-about]'),
+        pickProjects: root.querySelector('[data-jc-pick-projects]'),
+        settingsTab: root.querySelector('#jc-tab-settings'),
+        dirtyMark: root.querySelector('[data-jc-dirty-mark]'),
+        saveBar: root.querySelector('[data-jc-save-bar]'),
+        cancel: root.querySelector('[data-jc-cancel-settings]'),
         settings: root.querySelector('[data-jc-settings]'),
         waiting: root.querySelector('[data-jc-waiting]'),
         versionProjects: root.querySelector('[data-jc-version-projects]'),
@@ -34,9 +42,11 @@
     };
     let busy = false;
     let viewing = null;
-    let waitingBox = null;
-    let parentTypesBox = null;
-    let projectsBox = null;
+    // The settings boxes by name, and what each holds when nothing is changed.
+    const boxes = {};
+    const savedValues = {};
+    // What a running save sent: a box that still shows it takes the saved value.
+    let submitted = null;
 
     // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
     if (els.modal) {
@@ -73,6 +83,20 @@
         return window.Toolbox?.format ? window.Toolbox.format.dateTime(date) : date.toLocaleString();
     }
 
+    /** Shows "18 days ago" with the date and time as the tooltip. */
+    function showTime(el, iso) {
+        const full = when(iso);
+        if (full) {
+            el.dateTime = iso;
+            el.title = full;
+            el.textContent = window.Toolbox?.format?.relative(iso) || full;
+        } else {
+            el.removeAttribute('datetime');
+            el.removeAttribute('title');
+            el.textContent = text.NotSynced;
+        }
+    }
+
     function notify(message, type) {
         if (window.Toolbox?.notify) window.Toolbox.notify(message, type);
     }
@@ -83,13 +107,32 @@
 
     // ------------------------------------------------------------------ rows and summary
 
+    function hasData(entry) {
+        return Boolean(entry) && entry.data !== undefined && entry.data !== null;
+    }
+
+    function renderSummary(state) {
+        const catalogs = state?.catalogs || {};
+        const have = kinds.filter((kind) => hasData(catalogs[kind]));
+        // The oldest sync, not the latest: it says how far behind the catalogs can be.
+        const oldest = have.map((kind) => catalogs[kind].syncedAt).filter((iso) => when(iso))
+            .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+        els.summary.textContent = have.length
+            ? fmt(text.Summary, number(have.length), number(kinds.length), window.Toolbox?.format?.relative(oldest) || when(oldest))
+            : text.SummaryEmpty;
+    }
+
+    function renderTimes(state) {
+        kinds.forEach((kind) => {
+            const entry = state?.catalogs?.[kind];
+            showTime(root.querySelector(`[data-jc-kind="${kind}"] [data-jc-time]`), hasData(entry) ? entry.syncedAt : null);
+        });
+    }
+
     function render(state) {
         const catalogs = state?.catalogs || {};
-        const have = kinds.filter((kind) => catalogs[kind]?.data !== undefined && catalogs[kind]?.data !== null);
-        const latest = have.map((kind) => catalogs[kind].syncedAt).filter(Boolean).sort().pop();
-        els.summary.textContent = have.length
-            ? fmt(text.Summary, number(have.length), number(kinds.length), when(latest))
-            : text.SummaryEmpty;
+        renderSummary(state);
+        renderTimes(state);
 
         if (state?.storedInBrowser) {
             const kb = Math.max(1, Math.round(catalog.storedBytes() / 1024));
@@ -101,16 +144,20 @@
         kinds.forEach((kind) => {
             const row = root.querySelector(`[data-jc-kind="${kind}"]`);
             const entry = catalogs[kind];
-            const hasData = entry && entry.data !== undefined && entry.data !== null;
-            row.querySelector('[data-jc-count]').textContent = hasData ? fmt(text.Count, number(entry.count || 0)) : '–';
-            row.querySelector('[data-jc-time]').textContent = hasData ? fmt(text.SyncedAt, when(entry.syncedAt)) : text.NotSynced;
+            const filled = hasData(entry);
+            row.querySelector('[data-jc-count]').textContent = filled ? number(entry.count || 0) : '–';
             const error = row.querySelector('[data-jc-error]');
             error.hidden = !entry?.error;
             error.textContent = entry?.error || '';
-            row.querySelector('[data-jc-view]').disabled = !hasData;
+            row.querySelector('[data-jc-view]').disabled = !filled;
             row.querySelector('[data-jc-sync]').disabled = busy;
-            row.classList.toggle('is-empty', !hasData);
+            row.classList.toggle('is-empty', !filled);
         });
+
+        // Versions come only from chosen projects: with none chosen, the row leads to the setting.
+        const noProjects = !(state?.settings?.versionProjects || []).length;
+        els.pickProjects.hidden = !noProjects;
+        els.pickProjects.parentElement.querySelector('[data-jc-hint]').hidden = noProjects;
         els.syncAll.disabled = busy;
         renderSettings(state);
     }
@@ -163,7 +210,7 @@
 
     // ------------------------------------------------------------------ settings
 
-    function multiSelect(select, items, value, placeholder) {
+    function multiSelect(select, items, value) {
         if ($?.fn?.kendoMultiSelect) {
             let box = $(select).data('kendoMultiSelect');
             if (!box) {
@@ -173,7 +220,7 @@
                     dataValueField: 'value',
                     filter: 'contains',
                     autoClose: false,
-                    placeholder: placeholder || ''
+                    change: showDirty
                 }).data('kendoMultiSelect');
             } else {
                 box.setDataSource(new window.kendo.data.DataSource({ data: items }));
@@ -188,54 +235,117 @@
         return { value: () => Array.from(select.selectedOptions).map((x) => x.value), enable: (on) => { select.disabled = !on; } };
     }
 
-    function renderSettings(state) {
+    function sameValues(a, b) {
+        const key = (list) => JSON.stringify(Array.from(list || []).sort());
+        return key(a) === key(b);
+    }
+
+    function isDirty(name) {
+        return Boolean(boxes[name]) && !sameValues(boxes[name].value(), savedValues[name]);
+    }
+
+    function dirtyCount() {
+        return Object.keys(boxes).filter(isDirty).length;
+    }
+
+    function showDirty() {
+        const dirty = dirtyCount() > 0;
+        els.saveBar.hidden = !dirty;
+        els.dirtyMark.hidden = !dirty;
+    }
+
+    // The value typed in a box and not saved yet, or null when the box may take the saved one.
+    function unsaved(name) {
+        if (!isDirty(name)) return null;
+        const value = Array.from(boxes[name].value());
+        return submitted && sameValues(value, submitted[name]) ? null : value;
+    }
+
+    function setBox(name, select, items, saved, kept) {
+        savedValues[name] = saved;
+        boxes[name] = multiSelect(select, items, kept || saved);
+    }
+
+    /** Fills the boxes from the state; changes not saved yet stay, unless `discard`. */
+    function renderSettings(state, discard) {
         const settings = state?.settings || {};
+        const kept = (name) => (discard ? null : unsaved(name));
+
         const statusNames = catalog.items(state, 'statuses').map((x) => x.name);
         const waiting = settings.waitingStatuses || [];
-        const names = Array.from(new Set([].concat(statusNames, config.defaultWaiting || [], waiting)))
+        const keptWaiting = kept('waiting');
+        const names = Array.from(new Set([].concat(statusNames, config.defaultWaiting || [], waiting, keptWaiting || [])))
             .sort((a, b) => a.localeCompare(b));
-        waitingBox = multiSelect(els.waiting, names.map((x) => ({ text: x, value: x })), waiting);
+        setBox('waiting', els.waiting, names.map((x) => ({ text: x, value: x })), waiting, keptWaiting);
 
         const projects = catalog.items(state, 'projects');
         const chosen = settings.versionProjects || [];
+        const keptProjects = kept('projects');
         const projectItems = projects.map((x) => ({ text: x.key + ' · ' + x.name, value: x.key }));
-        chosen.filter((key) => !projects.some((x) => x.key === key)).forEach((key) => projectItems.push({ text: key, value: key }));
-        projectsBox = multiSelect(els.versionProjects, projectItems, chosen);
-        projectsBox.enable?.(projectItems.length > 0);
+        Array.from(new Set(chosen.concat(keptProjects || []))).filter((key) => !projects.some((x) => x.key === key))
+            .forEach((key) => projectItems.push({ text: key, value: key }));
+        setBox('projects', els.versionProjects, projectItems, chosen, keptProjects);
+        boxes.projects.enable?.(projectItems.length > 0);
 
         const types = settings.parentSyncTypes || [];
+        const keptTypes = kept('parentTypes');
         const typeNames = Array.from(new Map(catalog.items(state, 'issuetypes').filter((x) => !x.subtask).map((x) => x.name.trim())
-            .concat(config.defaultParentTypes || [], types).map((x) => [x.toLowerCase(), x])).values()).sort((a, b) => a.localeCompare(b));
-        const same = (x) => typeNames.find((name) => name.toLowerCase() === x.trim().toLowerCase());
-        parentTypesBox = multiSelect(els.parentTypes, typeNames.map((x) => ({ text: x, value: x })), types.map(same));
+            .concat(config.defaultParentTypes || [], types, keptTypes || []).map((x) => [x.trim().toLowerCase(), x])).values()).sort((a, b) => a.localeCompare(b));
+        const same = (x) => typeNames.find((name) => name.trim().toLowerCase() === x.trim().toLowerCase());
+        setBox('parentTypes', els.parentTypes, typeNames.map((x) => ({ text: x, value: x })), types.map(same), keptTypes && keptTypes.map(same));
+
         els.versionHint.textContent = projectItems.length ? els.versionHint.dataset.hint : text['Settings.NeedProjects'];
-        els.save.disabled = false;
+        showDirty();
     }
 
     els.versionHint.dataset.hint = els.versionHint.textContent.trim();
 
+    // Leaving or closing the screen asks first while a change is not saved (screens.js).
+    window.Toolbox?.pendingChanges?.add(dirtyCount);
+
     els.settings.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (!dirtyCount() || submitted) return;
+        submitted = {
+            waiting: Array.from(boxes.waiting.value()),
+            projects: Array.from(boxes.projects.value()),
+            parentTypes: Array.from(boxes.parentTypes.value())
+        };
         els.save.disabled = true;
+        els.cancel.disabled = true;
         try {
+            // Saving publishes the new state, which fills the boxes (renderSettings).
             await catalog.saveSettings({
-                waitingStatuses: waitingBox ? waitingBox.value() : [],
-                versionProjects: projectsBox ? projectsBox.value() : [],
-                parentSyncTypes: parentTypesBox ? parentTypesBox.value() : null
+                waitingStatuses: submitted.waiting,
+                versionProjects: submitted.projects,
+                parentSyncTypes: submitted.parentTypes
             });
             notify(text['Settings.Saved'], 'success');
         } catch (error) {
             notify(error?.message || text['Settings.SaveFailed'], 'error');
         } finally {
+            submitted = null;
             els.save.disabled = false;
+            els.cancel.disabled = false;
+            if (els.saveBar.hidden) els.settingsTab.focus();
         }
     });
 
+    els.cancel.addEventListener('click', () => {
+        renderSettings(catalog.state, true);
+        els.settingsTab.focus();
+    });
+
+    // Without Kendo the boxes are plain selects, which report their changes here.
+    els.settings.addEventListener('change', showDirty);
+
     root.querySelector('[data-jc-reset-waiting]').addEventListener('click', () => {
-        waitingBox?.value(config.defaultWaiting || []);
+        boxes.waiting?.value(config.defaultWaiting || []);
+        showDirty();
     });
     root.querySelector('[data-jc-reset-parent-types]').addEventListener('click', () => {
-        parentTypesBox?.value(config.defaultParentTypes || []);
+        boxes.parentTypes?.value(config.defaultParentTypes || []);
+        showDirty();
     });
 
     // ------------------------------------------------------------------ view dialog
@@ -648,6 +758,25 @@
     // ------------------------------------------------------------------ wiring
 
     els.syncAll.addEventListener('click', () => run(kinds));
+
+    els.about.addEventListener('click', () => {
+        els.note.hidden = !els.note.hidden;
+        els.about.setAttribute('aria-expanded', String(!els.note.hidden));
+    });
+
+    els.pickProjects.addEventListener('click', () => {
+        window.bootstrap?.Tab.getOrCreateInstance(els.settingsTab).show();
+        if (boxes.projects?.focus) boxes.projects.focus();
+        else els.versionProjects.focus();
+    });
+
+    // "5 minutes ago" moves on while the page stays open.
+    window.setInterval(() => {
+        if (!catalog.state) return;
+        renderTimes(catalog.state);
+        if (!busy) renderSummary(catalog.state);
+    }, 60000);
+
     root.querySelectorAll('[data-jc-kind]').forEach((row) => {
         const kind = row.dataset.jcKind;
         row.querySelector('[data-jc-sync]').addEventListener('click', () => run([kind]));

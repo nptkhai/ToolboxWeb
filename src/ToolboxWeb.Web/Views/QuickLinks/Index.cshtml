@@ -125,7 +125,7 @@
                     <input type="hidden" name="group" value="@query.Group" />
                     <input type="hidden" name="search" value="@query.Search" />
                     <label class="tbx-field-label" for="link-sort">@T["QuickLinks.Sort.Label"]</label>
-                    <select class="form-select form-select-sm" id="link-sort" name="sort">
+                    <select class="form-select form-select-sm" id="link-sort" name="sort" data-select-box>
                         <option value="@QuickLinkSorts.Manual" selected="@(query.Sort == QuickLinkSorts.Manual)">@T["QuickLinks.Sort.Manual"]</option>
                         <option value="@QuickLinkSorts.Name" selected="@(query.Sort == QuickLinkSorts.Name)">@T["QuickLinks.Sort.Name"]</option>
                         <option value="@QuickLinkSorts.MostOpened" selected="@(query.Sort == QuickLinkSorts.MostOpened)">@T["QuickLinks.Sort.MostOpened"]</option>

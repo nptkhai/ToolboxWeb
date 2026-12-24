@@ -40,7 +40,7 @@
 
 .todo-week-meter {
     background: var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     display: inline-block;
     height: 4px;
     overflow: hidden;
@@ -65,8 +65,8 @@
         white-space: nowrap;
     }
 
-    .todo-sort .form-select {
-        width: auto;
+    .todo-sort :is(.form-select, .k-combobox) {
+        width: 190px;
     }
 
 /* Groups */
@@ -93,7 +93,7 @@
 
 .todo-group-count {
     background: var(--surface-2);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     padding: 0 var(--space-2);

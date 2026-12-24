@@ -22,8 +22,8 @@
         white-space: nowrap;
     }
 
-    .link-sort .form-select {
-        min-width: 160px;
+    .link-sort :is(.form-select, .k-combobox) {
+        width: 170px;
     }
 
 .link-bar .dropdown-item {
@@ -58,7 +58,7 @@
 
 .link-group-count {
     background: var(--surface-2);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-pill);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
     padding: 0 var(--space-2);

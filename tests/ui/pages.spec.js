@@ -59,6 +59,7 @@ const JIRA_PAGES = [
   { name: 'jira-worklist-search', path: '/tasks.html' },
   { name: 'jira-worklist-board', path: '/tasks.html', click: '#jira-tab-board' },
   { name: 'jira-catalogs', path: '/catalogs.html' },
+  { name: 'jira-catalogs-settings', path: '/catalogs.html', click: '#jc-tab-settings' },
   { name: 'jira-requests', path: '/requests.html' },
   { name: 'jira-schedule', path: '/schedule.html' },
   { name: 'jira-tree', path: '/project-tree.html?project=NTTM' },

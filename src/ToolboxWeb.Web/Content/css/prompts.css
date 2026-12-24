@@ -22,8 +22,8 @@
         white-space: nowrap;
     }
 
-    .prompt-sort .form-select {
-        min-width: 170px;
+    .prompt-sort :is(.form-select, .k-combobox) {
+        width: 170px;
     }
 
 .prompt-bar .dropdown-item {

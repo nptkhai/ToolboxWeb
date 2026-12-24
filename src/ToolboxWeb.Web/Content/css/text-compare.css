@@ -123,7 +123,7 @@
 .tc-file {
     align-items: center;
     background: var(--accent-tint);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-pill);
     color: var(--accent-strong);
     display: inline-flex;
     font-size: var(--text-xs);

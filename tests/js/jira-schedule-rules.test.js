@@ -128,6 +128,31 @@ test('auto: a later start leaves the days before it alone', () => {
     assert.deepEqual(plain(plan.moves), { b: '2026-12-28' });
 });
 
+test('auto: a locked task never moves, whatever puts it first', () => {
+    const list = [
+        task({ id: 'lock', need: 3, date: '2026-12-25', locked: true, priority: 'Blocker', parentDue: '2026-12-01' }), task({ id: 'oldlock', need: 2, date: '2026-12-15', locked: true }),
+        task({ id: 'a', need: 8 }), task({ id: 'b', need: 8 }), task({ id: 'c', need: 5 })
+    ];
+    const order = rules.normaliseOrder([{ id: 'codes', on: true, keys: ['lock', 'oldlock'] }, { id: 'projects', on: true, keys: ['T'] }]);
+    [{}, { keepDated: true }, { skipEarlier: true }].forEach((over) => {
+        // Its hours stay taken too: only the five hours left on its day are used.
+        assert.deepEqual(plain(auto(list, { order, ...over }).moves), { a: '2026-12-23', b: '2026-12-24', c: '2026-12-25' });
+    });
+    assert.deepEqual(plain(compact(list).moves), {});
+});
+
+test('auto: work of earlier weeks can be left out', () => {
+    const list = [
+        task({ id: 'lastweek', date: '2026-12-18' }), task({ id: 'bare', date: '2026-12-17', estimated: false, need: 0 }), task({ id: 'monday', date: '2026-12-21' }), task({ id: 'new' })
+    ];
+    assert.deepEqual(Object.keys(plain(auto(list).moves)).sort(), ['lastweek', 'monday', 'new']);
+    const plan = auto(list, { skipEarlier: true });
+    assert.deepEqual(Object.keys(plain(plan.moves)).sort(), ['monday', 'new']);
+    assert.deepEqual([plan.skipped, plan.left], [['lastweek', 'bare'], []]);
+    // Counted from the week the plan starts in.
+    assert.deepEqual(Object.keys(plain(auto(list, { skipEarlier: true, start: '2026-12-28' }).moves)), ['new']);
+});
+
 test('compact all: later only, in the order of the calendar, into the next week', () => {
     const list = [
         task({ id: 'a', need: 6, date: '2026-12-23', doing: true, todo: false }), task({ id: 'b', need: 4, date: '2026-12-23' }),

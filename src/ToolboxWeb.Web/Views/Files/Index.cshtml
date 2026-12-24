@@ -116,6 +116,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/tabulator/css/tabulator.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/codemirror/lib/codemirror.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/codemirror/addon/dialog/dialog.css" asp-append-version="true" />
@@ -162,7 +163,7 @@
                 </div>
                 <div class="tbx-field">
                     <label class="tbx-field-label" for="fx-filter">@T["Files.Options.Filter"]</label>
-                    <select class="form-select form-select-sm" id="fx-filter" data-fx-filter>
+                    <select class="form-select form-select-sm" id="fx-filter" data-fx-filter data-select-box>
                         <option value="">@T["Files.Options.All"]</option>
                         <option value="markdown">@T["Files.Kind.markdown"]</option>
                         <option value="json">@T["Files.Kind.json"]</option>
@@ -444,6 +445,7 @@
 <script id="files-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
 
 @section Scripts {
+    <partial name="_KendoScripts" />
     <script src="~/vendor/highlightjs/js/highlight.min.js" asp-append-version="true"></script>
     <script src="~/vendor/markdown-it/markdown-it.min.js" asp-append-version="true"></script>
     <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>

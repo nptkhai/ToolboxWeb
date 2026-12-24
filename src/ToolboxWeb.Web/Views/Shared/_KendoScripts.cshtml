@@ -9,6 +9,8 @@
     registering TextBox, ListView, Window and others. An empty placeholder lets it finish; features
     that need drawing (ColorPicker, PDF export) stay unavailable.
 
+    select-box.js comes with it: it turns every <select data-select-box> of the page into a ComboBox.
+
     Rendered at most once per request, so the layout and a page can both ask for it.
 *@
 @{
@@ -26,4 +28,5 @@
         <script src="~/vendor/kendo/cultures/kendo.culture.vi-VN.min.js" asp-append-version="true"></script>
         <script src="~/vendor/kendo/messages/kendo.messages.vi-VN.min.js" asp-append-version="true"></script>
     }
+    <script src="~/js/select-box.js" asp-append-version="true"></script>
 }

@@ -80,6 +80,7 @@ list-ordered
 list-tree
 loader-circle
 lock
+lock-open
 log-out
 mail
 maximize

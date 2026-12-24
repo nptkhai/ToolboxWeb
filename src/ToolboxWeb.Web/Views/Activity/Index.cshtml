@@ -18,6 +18,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
 }
 
@@ -27,7 +28,7 @@
         <form method="get" action="@allUrl" class="activity-filter">
             <div class="tbx-field">
                 <label class="tbx-field-label" for="activity-type">@T["Activity.FilterLabel"]</label>
-                <select class="form-select" id="activity-type" name="type">
+                <select class="form-select" id="activity-type" name="type" data-select-box>
                     <option value="">@T["Activity.FilterAll"]</option>
                     @foreach (var type in Model.EntityTypes)
                     {
@@ -85,3 +86,7 @@
         }
     }
 </div>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+}

@@ -37,6 +37,17 @@
         return new Intl.NumberFormat(locale, { maximumFractionDigits: maxDecimals ?? 2 }).format(Number(value) || 0);
     }
 
+    const relativeTime = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }) : null;
+    const relativeUnits = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]];
+
+    function relative(value) {
+        const at = value ? toDate(value).getTime() : NaN;
+        if (!relativeTime || Number.isNaN(at)) return '';
+        const seconds = Math.round((at - Date.now()) / 1000);
+        const unit = relativeUnits.find((entry) => Math.abs(seconds) >= entry[1]);
+        return unit ? relativeTime.format(Math.round(seconds / unit[1]), unit[0]) : relativeTime.format(0, 'minute');
+    }
+
     window.Toolbox = window.Toolbox || {};
     window.Toolbox.format = {
         locale: locale,
@@ -51,6 +62,8 @@
         time: function (value) { return zonedTime.format(toDate(value)); },
         dateTime: function (value) { return zonedDate.format(toDate(value)) + ' ' + zonedTime.format(toDate(value)); },
         weekdayDate: function (value) { return zonedWeekdayDate.format(toDate(value)); },
+        /** How long ago an instant was: "18 ngày trước"; '' when there is none. Show the full time as a tooltip. */
+        relative: relative,
         number: number,
         /** Hours with up to two decimals and an "h" suffix: 17,5h. */
         hours: function (value) { return number(value, 2) + 'h'; }

@@ -92,7 +92,7 @@ Riêng `#4B87BB` (3,8:1 trên nền trắng) và `#8ED3F2` (1,65:1 trên nền t
   Không có chữ nhỏ hơn 12px.
 - **Độ đậm:** 400 / 500 / 600; 700 chỉ cho logo.
 - **Khoảng cách:** `--space-1…6` = 4 / 8 / 12 / 16 / 24 / 32px.
-- **Bo góc:** 4px (nhãn), 6px (nút, ô nhập), 8px (panel), 999px (chip).
+- **Bo góc:** 4px (nhãn, số đếm, khối đã chọn nằm trong ô), 6px (nút, ô nhập, chip lọc), 8px (panel). Chủ dự án đổi ngày 24/12/2026: khối có chữ không bo tròn hết cỡ nữa (trước đây chip là 999px); 999px chỉ còn cho thanh tiến độ và chấm tròn (`--radius-round`).
 - **Kích thước:**
   - dòng danh sách 36px (gọn) hoặc 44px (thoáng), xem 2.H;
   - ô nhập trong form 38px; nút 34px;
@@ -117,6 +117,7 @@ Riêng `#4B87BB` (3,8:1 trên nền trắng) và `#8ED3F2` (1,65:1 trên nền t
   - Bootstrap (nền, grid, modal).
   - Tabulator (bảng).
   - Kendo UI Core, chỉ dùng DatePicker, ComboBox, MultiSelect, AutoComplete, NumericTextBox, Notification. Giao diện chỉnh qua `vendor-sync.css` theo token.
+  - Ô chọn trong view dùng Kendo ComboBox qua `data-select-box` (24/12/2026). Giữ `<select>` thường ở ô trạng thái từng dòng checklist trong Ghi chú và ô Hạn của dòng thêm nhanh (chỉ có 2 lựa chọn).
 - **Không dùng:** ColorPicker và mọi thứ cần `@progress/kendo-drawing`; các widget Kendo thương mại.
 - **Để dành, chỉ nối khi có màn hình cần:** ECharts (biểu đồ giờ log ở 5.1), FullCalendar, Quill, SheetJS.
 - **Trạng thái:** Đã duyệt 21/10/2026.

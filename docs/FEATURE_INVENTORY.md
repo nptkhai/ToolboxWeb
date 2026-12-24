@@ -632,6 +632,7 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JSCH-05 | Menu chuột phải (Shift+F10, nút "…"): chuyển trạng thái, log giờ, khóa ngày, sửa ngày và ước tính, chuyển sang ngày khác kèm giờ của ngày đó, đưa về chưa phân bổ | | |
 | JSCH-06 | Bấm thẻ mở chi tiết bên phải: subtask, issue cha, mô tả của cả hai | | |
 | JSCH-07 | **Xếp tự động** theo 4 nhóm ưu tiên (bật tắt, đổi thứ tự), từ ngày, số tuần, giờ mỗi ngày, quỹ tuần; nhập nhanh ước tính còn thiếu và chọn issue muốn tiếp nhận. Cho biết trước sẽ xếp được bao nhiêu việc; việc không có chỗ được liệt kê kèm lý do | | |
+| JSCH-07A | Xếp tự động: tùy chọn **Không lấy việc của các tuần trước** (được nhớ): việc chưa xong có ngày trước tuần bắt đầu xếp giữ nguyên ngày, không được hỏi ước tính và được đếm ở phần xem trước. Ngăn rộng hai cột từ 992px, tiêu đề dài xuống dòng, mã subtask và issue mở Jira | | |
 | JSCH-08 | **Dồn lịch**: đẩy lịch về sau, hoặc chỉ dời phần dư; có thể kèm việc quá hạn. Hết chỗ thì sang tuần sau | | |
 | JSCH-09 | Bản nháp: số thay đổi, hoàn tác từng bước, bỏ hết, hỏi lại khi rời trang | | |
 | JSCH-10 | **Ghi lên Jira**: liệt kê subtask sẽ tạo, hạn cũ → mới, ước tính, hạn issue cha (chọn từng issue); báo kết quả từng dòng, không ghi đè hạn vừa bị người khác đổi, dòng lỗi giữ trong nháp | | |
@@ -639,6 +640,8 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JSCH-12 | Phím: J/K thẻ sau/trước, Shift+←/→ dời ngày, `[` `]` đổi tuần, T menu, E sửa ngày, L log giờ, P khóa, Ctrl+Z hoàn tác, `/` tìm; các lệnh trong Ctrl+K | | |
 | JSCH-13 | Điện thoại: xem từng ngày, chuyển ngày bằng menu | | |
 | JSCH-14 | **Chọn nhiều thẻ** ở nhiều ngày (ô chọn, Ctrl+bấm, phím X, nút chọn cả ngày; đang chọn thì bấm thẻ là chọn thêm, Esc bỏ chọn) rồi log hoặc chuyển trạng thái một lần; mỗi log vào đúng ngày của thẻ, ngày chưa tới thì vào hôm nay | | |
+| JSCH-15 | **Nhận ra trạng thái ngay trên thẻ**: việc trễ nền đỏ nhạt và nhãn "Trễ N ngày", việc khóa có nhãn "Đã khóa", việc xong thu còn một dòng dưới "Đã xong N"; trạng thái "To Do" không ghi | | |
+| JSCH-16 | **Khóa nhanh**: nút khóa trên từng thẻ (lún xuống khi đã khóa), "Khóa tất cả" / "Mở khóa tất cả" cho từng ngày, khóa các thẻ đang chọn, "Hủy tất cả khóa" cho mọi tuần (có hỏi lại) | | |
 
 ### Đã biết / chưa kiểm tra
 
@@ -683,7 +686,7 @@ Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/
 | JCAT-01 | 11 danh mục: Dự án (tất cả dự án tài khoản xem được), Trạng thái + nhóm trạng thái, Loại issue, Sub-task Type, Độ ưu tiên, Kết quả xử lý, Bộ lọc yêu thích, Người dùng, Version (chỉ các dự án chọn trong Thiết lập, tối đa 50), Workflow, Cấu hình Jira (giờ/ngày, phiên bản, mã trường Sub-task Type) | | |
 | JCAT-02 | Chỉ đồng bộ khi bấm "Đồng bộ" (từng dòng hoặc tất cả). Lần đầu, khi chưa có danh mục nào, Toolkit tự lấy một lần (trừ Version), mỗi phiên trình duyệt thử một lần; không đồng bộ khi đăng nhập hay tải lại trang | | |
 | JCAT-03 | Nơi lưu: site IIS và máy tính lưu trong cơ sở dữ liệu theo tài khoản và địa chỉ Jira (bảng `JiraCatalogs`); bản Web lưu trên trình duyệt (localStorage, khoảng 100–250 KB với dữ liệu thật), trạng thái chờ và giờ/ngày trong cookie | | |
-| JCAT-04 | Xem từng danh mục trong hộp thoại có ô tìm | | |
+| JCAT-04 | Hai tab. **Danh mục**: bảng một dòng mỗi danh mục, chia ba nhóm (Dữ liệu Jira, Thuộc tính issue, Hệ thống), có số mục, lần đồng bộ ("18 ngày trước", rê chuột thấy ngày giờ), nút Xem và Đồng bộ luôn hiện; dòng tóm tắt báo lần đồng bộ cũ nhất; chưa chọn dự án lấy Version thì dòng Version có liên kết sang Thiết lập. Xem từng danh mục trong hộp thoại có ô tìm. **Thiết lập**: thanh Hủy / Lưu chỉ hiện khi có thay đổi; thay đổi chưa lưu được giữ khi đồng bộ và được hỏi lại khi đóng màn hình | | |
 | JCAT-05 | Thiết lập: danh sách **trạng thái chờ** (tính là đang làm, không tính trễ hạn; mặc định Pending, Waiting for support / customer / approval, Escalated, In Following Up, Work in progress) và dự án lấy Version; danh sách **loại issue cha tự đánh dấu "Đồng bộ issue cha"** khi log giờ (JREQ-15E; mặc định Story, Task, Bug, Bug after release, Enhancement, Improvement, New Feature, Support; bản Web lưu trên trình duyệt) | | |
 | JCAT-06 | Các màn Jira dùng danh mục: ô Dự án / Trạng thái / Sub-task Type / Người thực hiện / Người báo cáo ở tab Tìm kiếm (Kendo ComboBox, vẫn gõ được giá trị khác), danh sách dự án ở Sắp xếp tự động, cột Sub-task Type, bảng "Giờ đã log theo loại công việc" ở Thống kê | | |
 | JCAT-07 | Cách tính dùng chung (`JiraRules`): trạng thái lấy theo nhóm trạng thái của Jira (Cancelled, Rejected là xong), trạng thái chờ không trễ hạn, giờ tính từ giây, "1d" theo số giờ/ngày của Jira, ngày giờ đổi sang giờ Việt Nam | | |

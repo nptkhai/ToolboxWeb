@@ -76,7 +76,7 @@
 
 .pg-badge {
     background: var(--accent-tint);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-pill);
     color: var(--accent-strong);
     font-size: var(--text-xs);
     font-weight: var(--weight-semibold);
@@ -144,7 +144,7 @@
 
     .pg-splitter::after {
         background: var(--line-strong);
-        border-radius: var(--radius-chip);
+        border-radius: var(--radius-round);
         content: "";
         inset: 50% auto auto 50%;
         position: absolute;
@@ -244,7 +244,7 @@
 
 .pg-tab-error {
     background: var(--danger);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-pill);
     color: var(--on-danger);
     font-size: var(--text-xs);
     line-height: 16px;

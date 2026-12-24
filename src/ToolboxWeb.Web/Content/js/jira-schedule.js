@@ -24,7 +24,7 @@
     const text = config.text || {};
     const find = (name) => document.querySelector(`[data-sch-${name}]`);
     const els = {
-        week: find('week'), load: find('week-load'), prev: find('prev'), next: find('next'), today: find('today'), weeks: find('weeks'), refresh: find('refresh'), settings: find('settings'),
+        week: find('week'), load: find('week-load'), prev: find('prev'), next: find('next'), today: find('today'), weeks: find('weeks'), refresh: find('refresh'), settings: find('settings'), unlockAll: find('unlock-all'),
         compact: find('compact'), auto: find('auto'), notes: find('notes'), summary: find('summary'), body: find('body'), search: find('search'), pool: find('pool'), poolCount: find('pool-count'),
         poolToggle: find('pool-toggle'), days: find('days'), board: find('board'), bar: find('bar'), barText: find('bar-text'), undo: find('undo'), discard: find('discard'), save: find('save'),
         drawer: document.getElementById('sch-drawer'), drawerTitle: find('drawer-title'), drawerBody: find('drawer-body'), live: find('live'), bulk: find('bulk')
@@ -102,6 +102,7 @@
             locks: Array.isArray(saved.locks) ? saved.locks.filter((x) => typeof x === 'string') : [],
             closed: Array.isArray(saved.closed) ? saved.closed.filter((x) => POOL.includes(x)) : [],
             keepDated: Boolean(saved.keepDated),
+            skipEarlier: Boolean(saved.skipEarlier),
             compact: saved.compact === 'over' ? 'over' : 'all',
             withLate: saved.withLate !== false
         };
@@ -276,6 +277,37 @@
         say(fmt(text[task.locked ? 'Said.unlocked' : 'Said.locked'], task.key));
     }
 
+    /** Work that can be locked: open, on Jira, and with a day to hold on to. */
+    const lockable = (list) => list.filter((task) => task.open && !task.virtual && task.date);
+    const allLocked = (list) => list.length > 0 && list.every((task) => task.locked);
+
+    /** Locks every task of the list, or unlocks them all when each one is locked already. */
+    function toggleLocks(list) {
+        const own = lockable(list);
+        if (!own.length) return false;
+        const ids = own.map((task) => task.id);
+        const unlock = allLocked(own);
+        const others = state.prefs.locks.filter((x) => !ids.includes(x));
+        state.prefs.locks = unlock ? others : others.concat(ids);
+        savePrefs();
+        cached = null;
+        render();
+        say(fmt(text[unlock ? 'Said.unlockedMany' : 'Said.lockedMany'], number(ids.length)));
+        return true;
+    }
+
+    /** Every lock of every week; the days themselves stay as they are. */
+    async function unlockAll() {
+        const count = state.prefs.locks.length;
+        if (!count) return;
+        if (!await window.Toolbox.confirm({ title: text['UnlockAll.Title'], message: fmt(text['UnlockAll.Message'], number(count)), okText: text['UnlockAll.Ok'], tone: 'primary' })) return;
+        state.prefs.locks = [];
+        savePrefs();
+        cached = null;
+        render();
+        notify(fmt(text['Said.unlockedMany'], number(count)), 'success');
+    }
+
     function toggleOff(iso) {
         const { off } = state.prefs.settings;
         state.prefs.settings.off = off.includes(iso) ? off.filter((x) => x !== iso) : off.concat(iso).sort();
@@ -428,7 +460,10 @@
     function tagsOf(task) {
         const tags = [];
         const add = (kind, label, title) => tags.push(`<span class="sch-tag ${kind}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>`);
-        if (isLate(task)) add('is-danger', fmt(text['Tag.late'], number(rules.daysBetween(task.date, state.today))), J.displayDate(task.date));
+        // What must be seen at a glance is a pill with its icon; the rest stays plain text.
+        const flag = (kind, glyph, label, title) => tags.push(`<span class="tbx-pill sch-flag ${kind}" title="${esc(title)}">${icon(glyph, 12)}${esc(label)}</span>`);
+        if (isLate(task)) flag('is-danger', 'triangle-alert', fmt(text['Tag.late'], number(rules.daysBetween(task.date, state.today))), J.displayDate(task.date));
+        if (task.locked) flag('is-accent', 'lock', text['Tag.locked'], text['Card.locked']);
         if (task.changed && task.virtual) add('is-accent', text['Tag.create'], text['Tag.createHint']);
         else if (task.changed && task.date !== task.jiraDate) {
             const from = task.jiraDate;
@@ -441,19 +476,37 @@
         return tags.join('');
     }
 
+    // Nearly every open card is "To Do": only another status is worth a pill.
+    const isPlainStatus = (name) => /^to ?do$/i.test(name || '');
+
+    function lockButton(task) {
+        if (!lockable([task]).length) return '';
+        const label = text[task.locked ? 'Menu.unlock' : 'Menu.lock'];
+        return `<button type="button" class="wf-icon-link sch-lock" tabindex="-1" data-sch-lock="${esc(task.id)}" aria-pressed="${task.locked}" aria-label="${esc(`${text['Menu.lock']}: ${task.key}`)}" title="${esc(label)}">${icon(task.locked ? 'lock' : 'lock-open', 14)}</button>`;
+    }
+
     function cardHtml(task) {
         const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', isLate(task) ? 'is-late' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : '', state.checked.has(task.id) ? 'is-checked' : ''].filter(Boolean).join(' ');
         const time = !task.open ? hours(task.logged)
             : task.estimated ? hours(task.need) : null;
         const timeHint = !task.open ? text['Card.logged'] : fmt(text['Card.need'], hours(task.need), hours(task.estimate || 0));
         const urgent = J.priorityTone(task.priority);
+        const tick = task.virtual ? '' : `<input class="form-check-input wf-check" type="checkbox" tabindex="-1" data-sch-check="${esc(task.id)}" aria-label="${esc(fmt(text['Move.Select'], task.key))}"${state.checked.has(task.id) ? ' checked' : ''}>`;
+        const more = `<button type="button" class="wf-icon-link sch-more" data-sch-menu="${esc(task.id)}" aria-label="${esc(fmt(text['Card.menu'], task.key))}" title="${esc(text['Card.menuHint'])}">${icon('ellipsis', 14)}</button>`;
+        // Finished work takes one line, so that what is left to do stands out.
+        if (!task.open) {
+            return `<article class="${classes}" data-sch-card="${esc(task.id)}" draggable="true" tabindex="-1" aria-label="${esc(`${task.key}: ${task.title}. ${task.issue.status}`)}">`
+                + `<div class="wf-card-top">${tick}<span class="sch-done-mark" title="${esc(task.issue.status)}">${icon('circle-check', 14)}</span>${keyLink(task.key, true)}`
+                + `<p class="wf-card-title" title="${esc(task.title)}">${esc(task.title)}</p>`
+                + `<span class="sch-hours" title="${esc(timeHint)}">${esc(time)}</span>${more}</div></article>`;
+        }
         return `<article class="${classes}" data-sch-card="${esc(task.id)}" draggable="true" tabindex="-1" aria-label="${esc(`${task.key}: ${task.title}`)}">`
-            + `<div class="wf-card-top">${task.virtual ? '' : `<input class="form-check-input wf-check" type="checkbox" tabindex="-1" data-sch-check="${esc(task.id)}" aria-label="${esc(fmt(text['Move.Select'], task.key))}"${state.checked.has(task.id) ? ' checked' : ''}>`}${task.locked ? `<span class="sch-lock" title="${esc(text['Card.locked'])}">${icon('lock', 14)}</span>` : ''}${keyLink(task.key, true)}`
+            + `<div class="wf-card-top">${tick}${keyLink(task.key, true)}`
             + (time ? `<span class="sch-hours" title="${esc(timeHint)}">${esc(time)}</span>`
                 : `<button type="button" class="sch-hours is-missing" data-sch-edit="${esc(task.id)}" title="${esc(text['Card.addEstimate'])}">${esc(text['Card.noEstimate'])}</button>`)
-            + `<button type="button" class="wf-icon-link sch-more" data-sch-menu="${esc(task.id)}" aria-label="${esc(fmt(text['Card.menu'], task.key))}" title="${esc(text['Card.menuHint'])}">${icon('ellipsis', 14)}</button></div>`
+            + `${lockButton(task)}${more}</div>`
             + `<p class="wf-card-title" title="${esc(task.title)}">${esc(task.title)}</p>`
-            + `<div class="sch-card-meta">${task.virtual ? '' : pill(task.issue.status, task.issue.statusCategory)}`
+            + `<div class="sch-card-meta">${task.virtual || isPlainStatus(task.issue.status) ? '' : pill(task.issue.status, task.issue.statusCategory)}`
             + (task.waiting ? `<span class="wf-waiting" title="${esc(text['Card.waiting'])}">${icon('pause', 14)}</span>` : '')
             + (urgent !== 'is-neutral' && task.open ? `<span class="wf-prio ${urgent}">${esc(task.priority)}</span>` : '')
             + tagsOf(task) + '</div></article>';
@@ -520,6 +573,26 @@
     const dayTicked = (list) => tickable(list).length > 0 && tickable(list).every((task) => state.checked.has(task.id));
 
     /** noted: another day has a line under its hours, so every head keeps the room for one and the cards start level. */
+    /** One button for the whole day: lock what is still open, or unlock it once all of it is locked. */
+    function dayLock(iso, list) {
+        const own = lockable(list);
+        if (!own.length) return '';
+        const unlock = allLocked(own);
+        const label = text[unlock ? 'Day.unlockAll' : 'Day.lockAll'];
+        const hint = fmt(text[unlock ? 'Day.unlockAllHint' : 'Day.lockAllHint'], dayName(iso));
+        // With its words the icon says what the press does; alone, in a narrow day, how things stand, as on a card.
+        const glyphs = `<i class="sch-lock-act">${icon(unlock ? 'lock-open' : 'lock', 12)}</i><i class="sch-lock-now">${icon(unlock ? 'lock' : 'lock-open', 14)}</i>`;
+        return `<button type="button" class="wf-icon-link sch-lock-day${unlock ? ' is-all' : ''}" data-sch-lock-day="${iso}" aria-label="${esc(`${label}: ${dayName(iso)}`)}" title="${esc(hint)}">${glyphs}<span>${esc(label)}</span></button>`;
+    }
+
+    function cardsHtml(list) {
+        const open = list.filter((task) => task.open);
+        const done = list.filter((task) => !task.open);
+        return open.map(cardHtml).join('')
+            + (open.length && done.length ? `<p class="sch-done-head">${esc(fmt(text['Day.finished'], number(done.length)))}</p>` : '')
+            + (done.length ? `<div class="sch-done-list">${done.map(cardHtml).join('')}</div>` : '');
+    }
+
     function columnHtml(iso, noted) {
         const list = onDay(iso);
         const load = loadOf(list);
@@ -537,11 +610,12 @@
             + (today ? `<span class="sch-today">${esc(text.Today)}</span>` : '')
             + (past ? '' : `<button type="button" class="wf-icon-link sch-off" data-sch-off="${iso}" aria-pressed="${off}" aria-label="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}" title="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}">${icon('ban', 14)}</button>`)
             + (list.some((task) => !task.virtual) ? `<button type="button" class="wf-icon-link sch-tick-day" data-sch-tick-day="${iso}" aria-pressed="${dayTicked(list)}" aria-label="${esc(fmt(text['Bulk.Day'], dayName(iso)))}" title="${esc(fmt(text['Bulk.Day'], dayName(iso)))}">${icon('list-checks', 14)}</button>` : '')
+            + dayLock(iso, list)
             + `</div>${past ? pastMeter(list, limit) : meter(load, limit)}<div class="sch-col-load">`
             + (past ? `<span>${esc(was.done)}</span>${was.late ? `<span class="sch-col-late" title="${esc(was.count)}">${esc(was.late)}</span>` : ''}`
                 : `<span>${limit > 0 ? esc(fmt(text['Day.load'], hours(load), hours(limit))) : ''}</span><span class="sch-col-state">${esc(dayText(iso, load))}</span>`) + '</div>'
             + (todayNote ? `<p class="sch-col-note${need > left + 0.005 ? ' is-warning' : ''}">${esc(fmt(text['Day.leftToday'], rules.writtenHours(left) || hours(0)))}</p>` : noted ? '<p class="sch-col-note" aria-hidden="true">&nbsp;</p>' : '')
-            + `</header><div class="sch-col-body">${list.map(cardHtml).join('')}<p class="sch-drop">${esc(past ? text['Why.past'] : off ? text['Why.off'] : text['Day.drop'])}</p></div></section>`;
+            + `</header><div class="sch-col-body">${cardsHtml(list)}<p class="sch-drop">${esc(past ? text['Why.past'] : off ? text['Why.off'] : text['Day.drop'])}</p></div></section>`;
     }
 
     function renderBoard() {
@@ -568,13 +642,14 @@
         els.bar.hidden = !count;
         els.barText.textContent = fmt(text['Bar.Text'], number(count));
         els.undo.disabled = !state.history.length;
+        els.unlockAll.hidden = state.status !== 'ready' || !state.prefs.locks.length;
         root.classList.toggle('has-draft', count > 0);
     }
 
     function render() {
         const active = document.activeElement;
         const focus = active?.closest?.('[data-sch-card]')?.dataset.schCard;
-        const again = ['data-sch-group', 'data-sch-off', 'data-sch-week', 'data-sch-pick'].map((name) => (active?.hasAttribute?.(name) ? `[${name}="${active.getAttribute(name)}"]` : null)).find(Boolean);
+        const again = ['data-sch-group', 'data-sch-off', 'data-sch-lock-day', 'data-sch-week', 'data-sch-pick'].map((name) => (active?.hasAttribute?.(name) ? `[${name}="${active.getAttribute(name)}"]` : null)).find(Boolean);
         renderWeeks();
         renderNotes();
         renderSummary();
@@ -583,6 +658,7 @@
         renderBar();
         renderBulk();
         renderDetail();
+        planner.refresh();
         // Each list is one Tab stop: the picked card, or its first one.
         [els.pool, els.board].forEach((box) => (box.querySelector('.sch-card.is-selected') || box.querySelector('.sch-card'))?.setAttribute('tabindex', '0'));
         if (focus) cardOf(focus)?.focus({ preventScroll: true });
@@ -701,8 +777,10 @@
         const days = new Set(list.map((task) => task.date).filter(Boolean)).size;
         const elsewhere = list.filter((task) => !cardOf(task.id)).length;
         const choices = choicesOf(list.map((task) => task.issue));
+        const own = lockable(list);
         els.bulk.innerHTML = `<span class="wf-bulk-count" role="status">${esc(fmt(text['Bulk.Count'], number(list.length), number(days)) + (elsewhere ? ' ' + fmt(text['Bulk.Hidden'], number(elsewhere)) : ''))}</span>`
             + `<button type="button" class="btn btn-primary btn-sm" data-sch-bulk-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>`
+            + (own.length ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-bulk-lock>${icon(allLocked(own) ? 'lock-open' : 'lock', 14)}${esc(text[allLocked(own) ? 'Menu.unlock' : 'Menu.lock'])}</button>` : '')
             + (choices && choices.length ? `<label class="visually-hidden" for="sch-bulk-select">${esc(text['Move.Label'])}</label>${mover.picker('sch-bulk-select', choices, true)}`
                 : `<span class="wf-muted">${esc(choices ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
             + `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`
@@ -762,7 +840,7 @@
             return;
         }
         if (!task.virtual) extra.push({ label: text['Menu.log'], icon: 'clock', run: () => startLog(task) });
-        if (task.open && !task.virtual) extra.push({ label: text[task.locked ? 'Menu.unlock' : 'Menu.lock'], icon: 'lock', run: () => toggleLock(task.id) });
+        if (task.open && !task.virtual) extra.push({ label: text[task.locked ? 'Menu.unlock' : 'Menu.lock'], icon: task.locked ? 'lock-open' : 'lock', run: () => toggleLock(task.id) });
         if (task.open && !task.locked) {
             extra.push({ label: text[task.estimated && !task.virtual ? 'Menu.date' : 'Menu.dateEstimate'], icon: 'calendar', run: () => edit.open(task) });
             if (onBoard(task)) extra.push({ label: text['Menu.unplan'], icon: 'undo-2', run: () => unplan(task.id) });
@@ -909,7 +987,7 @@
             + '<div class="sch-detail-actions">'
             + (task.open && !task.locked ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-edit="${esc(task.id)}">${icon('calendar', 14)}${esc(text[task.estimated && !virtual ? 'Menu.date' : 'Menu.dateEstimate'])}</button>` : '')
             + (virtual ? '' : `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-log="${esc(task.id)}">${icon('clock', 14)}${esc(text['Menu.log'])}</button>`)
-            + (task.open && !virtual ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-lock="${esc(task.id)}" aria-pressed="${task.locked}">${icon('lock', 14)}${esc(text[task.locked ? 'Menu.unlock' : 'Menu.lock'])}</button>` : '') + '</div>'
+            + (task.open && !virtual ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-lock="${esc(task.id)}" aria-pressed="${task.locked}">${icon(task.locked ? 'lock-open' : 'lock', 14)}${esc(text[task.locked ? 'Menu.unlock' : 'Menu.lock'])}</button>` : '') + '</div>'
             + (virtual ? '' : mover.block(issue))
             + '<dl class="wf-fields">'
             + field(text['Detail.day'], task.date ? esc(fullDay(task.date)) : `<span class="wf-muted">${esc(text['Detail.noDay'])}</span>`)
@@ -1064,6 +1142,7 @@
     els.settings.addEventListener('click', () => planner.openSettings());
     els.auto.addEventListener('click', () => planner.openAuto());
     els.compact.addEventListener('click', () => planner.openCompact());
+    els.unlockAll.addEventListener('click', unlockAll);
     els.undo.addEventListener('click', undo);
     els.discard.addEventListener('click', discard);
     els.save.addEventListener('click', () => saver.open());
@@ -1107,6 +1186,9 @@
             check(list.map((task) => task.id), !dayTicked(list));
             return;
         }
+        if (at('lock')) return void toggleLock(at('lock').dataset.schLock);
+        if (at('lock-day')) return void toggleLocks(onDay(at('lock-day').dataset.schLockDay));
+        if (at('bulk-lock')) return void toggleLocks(checkedTasks());
         if (at('bulk-log')) return void startLogOf(checkedTasks());
         if (at('bulk-clear')) {
             state.checked.clear();

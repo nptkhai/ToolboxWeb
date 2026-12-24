@@ -592,7 +592,7 @@
     });
 
     savedSelect?.addEventListener("change", () => {
-        const saved = savedSelect.selectedOptions[0]?.dataset.jql;
+        const saved = window.ToolboxSelect.data(savedSelect).jql;
         if (saved) {
             fields.jql.value = jira.jql.format(saved);
         }

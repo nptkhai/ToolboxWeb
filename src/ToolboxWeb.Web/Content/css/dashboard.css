@@ -93,7 +93,7 @@
 
 .dash-stat-meter {
     background: var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     display: block;
     height: 4px;
     margin-top: var(--space-1);
@@ -202,7 +202,7 @@
 
 .dash-group-count {
     background: var(--surface-2);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     padding: 0 var(--space-2);
@@ -355,7 +355,7 @@
 }
 
     .activity-filter .tbx-field {
-        min-width: 200px;
+        width: 200px;
     }
 
 .activity-pages {

@@ -238,7 +238,7 @@
 
 .focus-goal-bar {
     background: var(--surface-2);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-round);
     height: 8px;
     overflow: hidden;
 }
@@ -280,7 +280,7 @@
 
 .focus-day-total {
     background: var(--surface-2);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-pill);
     letter-spacing: 0;
     padding: 0 var(--space-2);
     text-transform: none;

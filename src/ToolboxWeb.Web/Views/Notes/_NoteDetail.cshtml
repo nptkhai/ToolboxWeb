@@ -73,7 +73,7 @@
     <div class="nv-meta-row">
         <div class="tbx-field nv-field-format">
             <label class="tbx-field-label" for="nv-format-@note.Id">@T["Notes.Format.Label"]</label>
-            <select class="form-select" id="nv-format-@note.Id" name="Format">
+            <select class="form-select" id="nv-format-@note.Id" name="Format" data-select-box>
                 @foreach (var option in NoteFormatCatalog.All)
                 {
                     <option value="@((int)option.Format)" selected="@(option.Format == format.Format)">@T[option.LabelKey] (@option.Badge)</option>
@@ -163,7 +163,7 @@
                         {
                             <div class="tbx-field nv-field-format">
                                 <label class="tbx-field-label" for="nv-child-format-@child.Id">@T["Notes.Format.Label"]</label>
-                                <select class="form-select" id="nv-child-format-@child.Id" name="Format" data-format-switch>
+                                <select class="form-select" id="nv-child-format-@child.Id" name="Format" data-format-switch data-select-box>
                                     @foreach (var option in NoteFormatCatalog.ChildFormats)
                                     {
                                         <option value="@((int)option.Format)" selected="@(option.Format == child.Format.Format)">@T[option.LabelKey] (@option.Badge)</option>
@@ -251,7 +251,7 @@
             {
                 <div class="tbx-field nv-field-format">
                     <label class="tbx-field-label" for="nv-add-format-@note.Id">@T["Notes.Format.Label"]</label>
-                    <select class="form-select" id="nv-add-format-@note.Id" name="Format" data-format-switch>
+                    <select class="form-select" id="nv-add-format-@note.Id" name="Format" data-format-switch data-select-box>
                         @foreach (var option in NoteFormatCatalog.ChildFormats)
                         {
                             <option value="@((int)option.Format)" data-slug="@option.Slug">@T[option.LabelKey] (@option.Badge)</option>

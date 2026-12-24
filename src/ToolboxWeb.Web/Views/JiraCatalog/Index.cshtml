@@ -3,10 +3,11 @@
 @using ToolboxWeb.Web.Services
 @model string
 @*
-    Catalogs (Jira group): one row per catalog with its count and last sync, "Sync" per row and
-    for all, a dialog to look through the items, and the user's settings (waiting statuses,
-    projects for Versions). The rows are filled by Content/js/jira-catalog-page.js from
-    window.ToolboxJiraCatalog, so the web copy (catalogs in the browser) shares the page.
+    Catalogs (Jira group), two tabs. "Catalogs": one line per catalog in three groups with its
+    count, last sync, "View" (a dialog to look through the items) and "Sync", plus "Sync all".
+    "Settings": waiting statuses, parent issue types, projects for Versions; its Cancel/Save bar
+    shows only while something is changed. The rows are filled by Content/js/jira-catalog-page.js
+    from window.ToolboxJiraCatalog, so the web copy (catalogs in the browser) shares the page.
 *@
 @{
     ViewData["Title"] = T["JiraCatalog.Title"];
@@ -20,7 +21,7 @@
         [JiraCatalogKinds.SubTaskTypes] = "list-checks",
         [JiraCatalogKinds.Priorities] = "arrow-up",
         [JiraCatalogKinds.Resolutions] = "check",
-        [JiraCatalogKinds.Filters] = "search",
+        [JiraCatalogKinds.Filters] = "star",
         [JiraCatalogKinds.Users] = "user",
         [JiraCatalogKinds.Versions] = "history",
         [JiraCatalogKinds.Workflows] = "workflow",
@@ -28,7 +29,7 @@
     };
     string[] keys =
     [
-        "Summary", "SummaryEmpty", "NoteServer", "NoteBrowser", "Count", "SyncedAt", "NotSynced", "Syncing", "SyncDone", "SyncPartial",
+        "Summary", "SummaryEmpty", "NoteServer", "NoteBrowser", "NotSynced", "Syncing", "SyncDone", "SyncPartial",
         "SyncFailed", "ViewTitle", "SearchEmpty", "ShowingFirst", "LoadFailed", "Settings.Saved", "Settings.SaveFailed",
         "Settings.NeedProjects", "Col.Key", "Col.Name", "Col.Category", "Col.Lead", "Col.Group", "Col.Subtask", "Col.Jql",
         "Col.Username", "Col.Project", "Col.Released", "Col.ReleaseDate", "Col.Item", "Col.Value", "Category.new",
@@ -54,79 +55,125 @@
 }
 
 <div class="jc-page" data-jira-catalog-page>
-    <div class="tbx-toolbar tbx-list-toolbar" role="toolbar" aria-label="@T["JiraCatalog.Toolbar"]">
-        <p class="tbx-toolbar-summary" data-jc-summary aria-live="polite">@T["JiraCatalog.Loading"]</p>
-        <span class="tbx-toolbar-spacer"></span>
-        <button type="button" class="btn btn-primary" data-jc-sync-all disabled>
-            <tbx-icon name="refresh-cw" />@T["JiraCatalog.SyncAll"]
-        </button>
-    </div>
-
-    <p class="jc-note" data-jc-note></p>
-
-    <section class="tbx-panel jc-list-panel" aria-labelledby="jc-list-title">
-        <h2 class="visually-hidden" id="jc-list-title">@T["JiraCatalog.Title"]</h2>
-        <ul class="tbx-list jc-list">
-            @foreach (var kind in kinds)
-            {
-                <li class="tbx-row tbx-row--two-line jc-row" data-jc-kind="@kind">
-                    <span class="jc-icon" aria-hidden="true"><tbx-icon name="@icons[kind]" /></span>
-                    <span class="tbx-row-main">
-                        <span class="tbx-row-title">@T[$"JiraCatalog.Kind.{kind}"]</span>
-                        <span class="tbx-row-sub">@T[$"JiraCatalog.Hint.{kind}"]</span>
-                        <span class="jc-error" data-jc-error hidden></span>
-                    </span>
-                    <span class="jc-meta">
-                        <span class="jc-count" data-jc-count>–</span>
-                        <span class="jc-time" data-jc-time></span>
-                    </span>
-                    <span class="tbx-row-actions jc-actions">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" data-jc-view disabled
-                                aria-label="@T["JiraCatalog.ViewOne", T[$"JiraCatalog.Kind.{kind}"]]">
-                            <tbx-icon name="eye" /><span class="jc-btn-text">@T["JiraCatalog.View"]</span>
-                        </button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" data-jc-sync disabled
-                                aria-label="@T["JiraCatalog.SyncOne", T[$"JiraCatalog.Kind.{kind}"]]">
-                            <tbx-icon name="refresh-cw" /><span class="jc-btn-text">@T["JiraCatalog.Sync"]</span>
-                        </button>
-                    </span>
-                </li>
-            }
+    <section class="tbx-panel jc-panel" aria-label="@T["JiraCatalog.Title"]">
+        <ul class="nav nav-tabs jc-tabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="jc-tab-list" data-bs-toggle="tab" data-bs-target="#jc-list-pane" type="button" role="tab" aria-controls="jc-list-pane" aria-selected="true">@T["JiraCatalog.Title"]</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="jc-tab-settings" data-bs-toggle="tab" data-bs-target="#jc-settings-pane" type="button" role="tab" aria-controls="jc-settings-pane" aria-selected="false">@T["JiraCatalog.Settings.Title"]<span class="jc-tab-dirty" data-jc-dirty-mark hidden><span class="visually-hidden">@T["JiraCatalog.Settings.Unsaved"]</span></span></button>
+            </li>
         </ul>
-    </section>
 
-    <section class="tbx-panel jc-settings" aria-labelledby="jc-settings-title">
-        <div class="tbx-panel-header">
-            <h2 class="tbx-panel-title" id="jc-settings-title">@T["JiraCatalog.Settings.Title"]</h2>
+        <div class="tab-content">
+            <div class="tab-pane show active" id="jc-list-pane" role="tabpanel" aria-labelledby="jc-tab-list">
+                <div class="tbx-toolbar jc-bar" role="toolbar" aria-label="@T["JiraCatalog.Toolbar"]">
+                    <p class="tbx-toolbar-summary" data-jc-summary aria-live="polite">@T["JiraCatalog.Loading"]</p>
+                    <button type="button" class="btn tbx-icon-button" aria-expanded="false" aria-controls="jc-note"
+                            title="@T["JiraCatalog.About"]" aria-label="@T["JiraCatalog.About"]" data-jc-about>
+                        <tbx-icon name="info" />
+                    </button>
+                    <span class="tbx-toolbar-spacer"></span>
+                    <button type="button" class="btn btn-primary" data-jc-sync-all disabled>
+                        <tbx-icon name="refresh-cw" />@T["JiraCatalog.SyncAll"]
+                    </button>
+                </div>
+                <p class="jc-note jc-about" id="jc-note" data-jc-note hidden></p>
+
+                <table class="jc-list">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="jc-col-name">@T["JiraCatalog.Col.Name"]</th>
+                            <th scope="col" class="jc-col-count">@T["JiraCatalog.Col.Count"]</th>
+                            <th scope="col" class="jc-col-time">@T["JiraCatalog.Col.Synced"]</th>
+                            <th scope="col" class="jc-col-actions"><span class="visually-hidden">@T["JiraCatalog.Col.Actions"]</span></th>
+                        </tr>
+                    </thead>
+                    @foreach (var (group, groupKinds) in JiraCatalogKinds.Groups)
+                    {
+                        <tbody>
+                            <tr class="jc-group">
+                                <th scope="rowgroup" colspan="4">@T[$"JiraCatalog.Group.{group}"]</th>
+                            </tr>
+                            @foreach (var kind in groupKinds)
+                            {
+                                var name = T[$"JiraCatalog.Kind.{kind}"];
+                                <tr class="jc-row" data-jc-kind="@kind">
+                                    <th scope="row" class="jc-col-name">
+                                        <span class="jc-name">
+                                            <tbx-icon name="@icons[kind]" />
+                                            <span class="jc-title">@name</span>
+                                            <span class="jc-hint" title="@T[$"JiraCatalog.Hint.{kind}"]" data-jc-hint>@T[$"JiraCatalog.Hint.{kind}"]</span>
+                                            @if (kind == JiraCatalogKinds.Versions)
+                                            {
+                                                <button type="button" class="btn btn-link jc-link" data-jc-pick-projects hidden>@T["JiraCatalog.PickVersionProjects"]</button>
+                                            }
+                                        </span>
+                                        <span class="jc-error" data-jc-error hidden></span>
+                                    </th>
+                                    <td class="jc-col-count"><span data-jc-count>–</span><span class="jc-unit"> @T["JiraCatalog.Unit"]</span></td>
+                                    <td class="jc-col-time"><time data-jc-time></time></td>
+                                    <td class="jc-col-actions">
+                                        <span class="jc-actions">
+                                            <button type="button" class="btn tbx-icon-button" data-jc-view disabled
+                                                    title="@T["JiraCatalog.View"]" aria-label="@T["JiraCatalog.ViewOne", name]">
+                                                <tbx-icon name="eye" />
+                                            </button>
+                                            <button type="button" class="btn tbx-icon-button" data-jc-sync disabled
+                                                    title="@T["JiraCatalog.Sync"]" aria-label="@T["JiraCatalog.SyncOne", name]">
+                                                <tbx-icon name="refresh-cw" />
+                                            </button>
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    }
+                </table>
+            </div>
+
+            <div class="tab-pane" id="jc-settings-pane" role="tabpanel" aria-labelledby="jc-tab-settings">
+                @* data-no-unsaved: the page script counts the changes itself (Toolbox.pendingChanges). *@
+                <form class="jc-settings" novalidate data-jc-settings data-no-unsaved>
+                    <div class="jc-setting">
+                        <div class="jc-setting-text">
+                            <label class="tbx-field-label" for="jc-waiting">@T["JiraCatalog.Settings.Waiting"]</label>
+                            <p class="tbx-field-hint" id="jc-waiting-hint">@T["JiraCatalog.Settings.WaitingHint"]</p>
+                            <button type="button" class="btn btn-link jc-link" aria-describedby="jc-waiting-hint" data-jc-reset-waiting>@T["JiraCatalog.Settings.ResetWaiting"]</button>
+                        </div>
+                        <div class="jc-setting-control">
+                            <select id="jc-waiting" multiple aria-describedby="jc-waiting-hint" data-jc-waiting></select>
+                        </div>
+                    </div>
+                    <div class="jc-setting">
+                        <div class="jc-setting-text">
+                            <label class="tbx-field-label" for="jc-parent-types">@T["JiraCatalog.Settings.ParentTypes"]</label>
+                            <p class="tbx-field-hint" id="jc-parent-types-hint">@T["JiraCatalog.Settings.ParentTypesHint"]</p>
+                            <button type="button" class="btn btn-link jc-link" aria-describedby="jc-parent-types-hint" data-jc-reset-parent-types>@T["JiraCatalog.Settings.ResetWaiting"]</button>
+                        </div>
+                        <div class="jc-setting-control">
+                            <select id="jc-parent-types" multiple aria-describedby="jc-parent-types-hint" data-jc-parent-types></select>
+                        </div>
+                    </div>
+                    <div class="jc-setting">
+                        <div class="jc-setting-text">
+                            <label class="tbx-field-label" for="jc-version-projects">@T["JiraCatalog.Settings.VersionProjects"]</label>
+                            <p class="tbx-field-hint" id="jc-version-projects-hint" data-jc-version-hint>@T["JiraCatalog.Settings.VersionProjectsHint"]</p>
+                        </div>
+                        <div class="jc-setting-control">
+                            <select id="jc-version-projects" multiple aria-describedby="jc-version-projects-hint" data-jc-version-projects></select>
+                        </div>
+                    </div>
+                    <div class="jc-save-bar" data-jc-save-bar hidden>
+                        <span class="jc-save-text">@T["JiraCatalog.Settings.Unsaved"]</span>
+                        <button type="button" class="btn btn-outline-secondary" data-jc-cancel-settings>@T["Action.Cancel"]</button>
+                        <button type="submit" class="btn btn-primary" data-jc-save-settings>
+                            <tbx-icon name="save" />@T["JiraCatalog.Settings.Save"]
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
-        <form class="tbx-panel-body tbx-form-grid" novalidate data-jc-settings data-unsaved>
-            <div class="tbx-field">
-                <label class="tbx-field-label" for="jc-waiting">@T["JiraCatalog.Settings.Waiting"]</label>
-                <select id="jc-waiting" multiple aria-describedby="jc-waiting-hint" data-jc-waiting></select>
-                <span class="tbx-field-hint" id="jc-waiting-hint">
-                    @T["JiraCatalog.Settings.WaitingHint"]
-                    <button type="button" class="btn btn-link btn-sm jc-reset" data-jc-reset-waiting>@T["JiraCatalog.Settings.ResetWaiting"]</button>
-                </span>
-            </div>
-            <div class="tbx-field">
-                <label class="tbx-field-label" for="jc-parent-types">@T["JiraCatalog.Settings.ParentTypes"]</label>
-                <select id="jc-parent-types" multiple aria-describedby="jc-parent-types-hint" data-jc-parent-types></select>
-                <span class="tbx-field-hint" id="jc-parent-types-hint">
-                    @T["JiraCatalog.Settings.ParentTypesHint"]
-                    <button type="button" class="btn btn-link btn-sm jc-reset" data-jc-reset-parent-types>@T["JiraCatalog.Settings.ResetWaiting"]</button>
-                </span>
-            </div>
-            <div class="tbx-field">
-                <label class="tbx-field-label" for="jc-version-projects">@T["JiraCatalog.Settings.VersionProjects"]</label>
-                <select id="jc-version-projects" multiple aria-describedby="jc-version-projects-hint" data-jc-version-projects></select>
-                <span class="tbx-field-hint" id="jc-version-projects-hint" data-jc-version-hint>@T["JiraCatalog.Settings.VersionProjectsHint"]</span>
-            </div>
-            <div class="jc-settings-actions">
-                <button type="submit" class="btn btn-primary" data-jc-save-settings disabled>
-                    <tbx-icon name="save" />@T["JiraCatalog.Settings.Save"]
-                </button>
-            </div>
-        </form>
     </section>
 
     <p class="tbx-shortcuts" data-shortcuts-line></p>

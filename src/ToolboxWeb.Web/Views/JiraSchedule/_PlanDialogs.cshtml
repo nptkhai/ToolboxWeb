@@ -43,12 +43,7 @@
     </div>
     <form class="sch-auto-form" data-sch-auto-form data-no-unsaved novalidate>
         <div class="offcanvas-body">
-            <section>
-                <h3 class="sch-part">@T["JiraSchedule.Auto.Order"]</h3>
-                <p class="wf-muted">@T["JiraSchedule.Auto.OrderHint"]</p>
-                <ol class="sch-rules" data-sch-auto-groups></ol>
-            </section>
-            <section>
+            <section class="sch-auto-scope">
                 <h3 class="sch-part">@T["JiraSchedule.Auto.Params"]</h3>
                 <div class="sch-params">
                     <div class="tbx-field">
@@ -73,13 +68,25 @@
                         <input class="form-control" id="sch-auto-budget" type="number" min="1" max="100" step="1" inputmode="numeric" />
                     </div>
                 </div>
-                <div class="form-check sch-keep">
-                    <input class="form-check-input" type="checkbox" id="sch-auto-keep" />
-                    <label class="form-check-label" for="sch-auto-keep">@T["JiraSchedule.Auto.Keep"]</label>
+                <div class="sch-auto-checks">
+                    <div class="form-check sch-keep">
+                        <input class="form-check-input" type="checkbox" id="sch-auto-keep" />
+                        <label class="form-check-label" for="sch-auto-keep">@T["JiraSchedule.Auto.Keep"]</label>
+                    </div>
+                    <div class="form-check sch-keep">
+                        <input class="form-check-input" type="checkbox" id="sch-auto-skip" aria-describedby="sch-auto-skip-hint" />
+                        <label class="form-check-label" for="sch-auto-skip">@T["JiraSchedule.Auto.Skip"]</label>
+                        <p class="wf-muted" id="sch-auto-skip-hint">@T["JiraSchedule.Auto.SkipHint"]</p>
+                    </div>
                 </div>
                 <p class="wf-muted">@T["JiraSchedule.Auto.LockHint"]</p>
             </section>
-            <section data-sch-auto-extra></section>
+            <section class="sch-auto-order">
+                <h3 class="sch-part">@T["JiraSchedule.Auto.Order"]</h3>
+                <p class="wf-muted">@T["JiraSchedule.Auto.OrderHint"]</p>
+                <ol class="sch-rules" data-sch-auto-groups></ol>
+            </section>
+            <section class="sch-auto-extra" data-sch-auto-extra></section>
         </div>
         <div class="tbx-sidepanel-footer sch-auto-footer">
             <div class="sch-auto-preview">

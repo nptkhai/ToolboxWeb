@@ -180,9 +180,8 @@
         white-space: nowrap;
     }
 
-    .nv-page .nv-sort .form-select {
-        min-width: 170px;
-        width: auto;
+    .nv-page .nv-sort :is(.form-select, .k-combobox) {
+        width: 180px;
     }
 
 /* Phones: the sort goes under the chips. */
@@ -307,7 +306,7 @@
 
 .nv-page .nv-count-pill {
     background: var(--surface-2);
-    border-radius: var(--radius-chip);
+    border-radius: var(--radius-pill);
     color: var(--muted);
     flex: none;
     font-size: var(--text-xs);

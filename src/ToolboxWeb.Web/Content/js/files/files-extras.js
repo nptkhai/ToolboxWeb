@@ -430,7 +430,9 @@ ${article.outerHTML}
         if (!options.hidden) hiddenBox?.focus();
     });
     // Closed on click (not mousedown): closing moves the controls below it, which must not eat the click.
+    // The list of the file type box hangs on <body>: a pick there is not a click outside.
     document.addEventListener('click', (event) => {
+        if (event.composedPath().some((node) => node.classList?.contains('k-animation-container'))) return;
         if (options && !options.hidden && !options.contains(event.target) && !optionsToggle.contains(event.target)) {
             options.hidden = true;
             optionsToggle.setAttribute('aria-expanded', 'false');
@@ -448,7 +450,7 @@ ${article.outerHTML}
     });
     filterChip?.querySelector('button')?.addEventListener('click', () => {
         state.filter = '';
-        if (filterSelect) filterSelect.value = '';
+        window.ToolboxSelect.set(filterSelect, '');
         P.applyFilter();
         if (state.showHidden) {
             if (hiddenBox) hiddenBox.checked = false;

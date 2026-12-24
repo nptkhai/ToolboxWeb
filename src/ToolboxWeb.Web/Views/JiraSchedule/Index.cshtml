@@ -17,19 +17,19 @@
     [
         "Week.Label", "Week.Short", "Week.Load", "Note.Guessed",
         "Pool.late", "Pool.nodate", "Pool.waiting", "Pool.Empty", "Pool.EmptySearch",
-        "Day.load", "Day.free", "Day.full", "Day.over", "Day.off", "Day.offLoad", "Day.leftToday", "Day.done", "Day.late", "Day.lateCount", "Day.markOff", "Day.unmarkOff", "Day.drop",
+        "Day.load", "Day.free", "Day.full", "Day.over", "Day.off", "Day.offLoad", "Day.leftToday", "Day.done", "Day.late", "Day.lateCount", "Day.markOff", "Day.unmarkOff", "Day.drop", "Day.lockAll", "Day.unlockAll", "Day.lockAllHint", "Day.unlockAllHint", "Day.finished",
         "Card.need", "Card.logged", "Card.noEstimate", "Card.addEstimate", "Card.menu", "Card.menuHint", "Card.locked", "Card.waiting",
-        "Tag.late", "Tag.wasLate", "Tag.create", "Tag.createHint", "Tag.planned", "Tag.from", "Tag.pastParent", "Tag.pastParentHint",
+        "Tag.late", "Tag.locked", "Tag.wasLate", "Tag.create", "Tag.createHint", "Tag.planned", "Tag.from", "Tag.pastParent", "Tag.pastParentHint",
         "Why.done", "Why.locked", "Why.past", "Why.off", "Why.nothingToLock", "Why.weekEdge",
         "Menu.log", "Menu.lock", "Menu.unlock", "Menu.date", "Menu.dateEstimate", "Menu.unplan", "Menu.days", "Menu.jiraDay",
-        "Said.moved", "Said.unplanned", "Said.undone", "Said.locked", "Said.unlocked", "Said.otherWeek", "Said.nothing",
+        "Said.moved", "Said.unplanned", "Said.undone", "Said.locked", "Said.unlocked", "Said.lockedMany", "Said.unlockedMany", "Said.otherWeek", "Said.nothing",
         "Edit.DateWrong", "Edit.DateNeeded", "Edit.EstimateWrong",
         "Detail.virtual", "Detail.day", "Detail.noDay", "Detail.jiraDay", "Detail.logged", "Detail.priority", "Detail.status", "Detail.type", "Detail.assignee",
-        "Bar.Text", "Discard.Title", "Discard.Message", "Discard.Ok", "Summary.Undo", "Summary.Close", "Summary.Left", "Left.full", "Left.noestimate", "Left.nosubtask", "Left.waiting",
+        "Bar.Text", "Discard.Title", "Discard.Message", "Discard.Ok", "UnlockAll.Title", "UnlockAll.Message", "UnlockAll.Ok", "Summary.Undo", "Summary.Close", "Summary.Left", "Left.full", "Left.noestimate", "Left.nosubtask", "Left.waiting",
         "Plan.Done", "Plan.Nothing", "Plan.OtherWeeks", "Plan.Big", "Plan.PastParent",
         "Auto.Group.codes", "Auto.Group.projects", "Auto.Group.late", "Auto.Group.rest", "Auto.Last", "Auto.Up", "Auto.Down", "Auto.Remove", "Auto.Add.codes", "Auto.Add.projects",
         "Auto.ProjectCount", "Auto.NoneToPick", "Auto.Late.subtask", "Auto.Late.issue", "Auto.Extra.noestimate", "Auto.Extra.nosubtask", "Auto.ExtraHint.noestimate", "Auto.ExtraHint.nosubtask",
-        "Auto.EstimateOf", "Auto.EstimateWrong", "Auto.StartWrong", "Auto.StartPast", "Auto.StartFar", "Auto.LimitWrong", "Auto.BudgetWrong", "Auto.Preview", "Auto.PreviewMade", "Auto.PreviewFull",
+        "Auto.EstimateOf", "Auto.EstimateWrong", "Auto.StartWrong", "Auto.StartPast", "Auto.StartFar", "Auto.LimitWrong", "Auto.BudgetWrong", "Auto.Preview", "Auto.PreviewMade", "Auto.PreviewFull", "Auto.PreviewSkipped",
         "Compact.Count", "Compact.None", "Compact.Left", "Compact.WithLate",
         "Set.TimeWrong", "Set.TimeOrder", "Set.TimeOverlap", "Set.TimeNone", "Set.PerDay", "Set.Shift.morning", "Set.Break", "Set.Shift.afternoon", "Set.Suggest", "Set.OffNone", "Set.OffRemove", "Set.OneDay", "Set.LateWrong", "Set.Saved",
         "Save.Intro", "Save.Part.creates", "Save.Part.changes", "Save.Part.parents", "Save.PartHint.creates", "Save.PartHint.parents", "Save.Reading", "Save.Submit", "Save.Running", "Save.Progress", "Save.Done", "Save.Partial",
@@ -95,6 +95,7 @@
         <span class="tbx-toolbar-spacer"></span>
         <button type="button" class="btn btn-outline-secondary btn-sm sch-icon-btn" data-sch-refresh title="@T["JiraRequests.Refresh"]" aria-label="@T["JiraRequests.Refresh"]"><tbx-icon name="refresh-cw" /></button>
         <button type="button" class="btn btn-outline-secondary btn-sm sch-icon-btn" data-sch-settings title="@T["JiraSchedule.Settings"]" aria-label="@T["JiraSchedule.Settings"]"><tbx-icon name="settings" /></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-sch-unlock-all hidden title="@T["JiraSchedule.UnlockAll"]: @T["JiraSchedule.UnlockAllHint"]" aria-label="@T["JiraSchedule.UnlockAll"]"><tbx-icon name="lock-open" /><span class="sch-btn-text">@T["JiraSchedule.UnlockAll"]</span></button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sch-compact disabled title="@T["JiraSchedule.CompactHint"]"><tbx-icon name="arrow-left-right" />@T["JiraSchedule.Compact"]</button>
         <button type="button" class="btn btn-primary btn-sm" data-sch-auto disabled title="@T["JiraSchedule.AutoHint"]"><tbx-icon name="wand-sparkles" />@T["JiraSchedule.Auto"]</button>
     </div>

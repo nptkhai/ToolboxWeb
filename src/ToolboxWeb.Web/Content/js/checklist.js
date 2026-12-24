@@ -39,7 +39,7 @@
         field('id').value = editing ? data.id : '';
         field('title').value = editing ? data.title : '';
         field('description').value = editing ? (data.description || '') : '';
-        field('priority').value = editing ? String(data.priority) : '2';
+        window.ToolboxSelect.set(field('priority'), editing ? data.priority : 2);
         setDue(editing ? data.due : '');
         form.querySelector('#todo-title-error').textContent = '';
         field('title').removeAttribute('aria-invalid');
