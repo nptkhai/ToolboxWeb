@@ -3,7 +3,7 @@
 // - optionally a Jira session, which needs the app to run with Jira__UseFakeData=true.
 const fs = require('fs');
 const { chromium } = require('@playwright/test');
-const { OUT, LOCAL_STATE, JIRA_STATE, EMAIL, PASSWORD, INCLUDE_JIRA, WEB_MODE, FILES_ROOT } = require('./settings');
+const { OUT, LOCAL_STATE, JIRA_STATE, EMAIL, PASSWORD, INCLUDE_JIRA, WEB_MODE, DESKTOP_MODE, FILES_ROOT } = require('./settings');
 
 async function signInLocal(page, baseURL) {
   await page.goto(`${baseURL}/Identity/Account/Login`);
@@ -88,13 +88,44 @@ async function signInJira(page, baseURL) {
   }
 }
 
+// A desktop signs its owner in by itself: only its Jira connection is saved (Settings), and one AI
+// connection added so the tab has content. Both need the fake data flags of README.md.
+async function prepareDesktop(page, baseURL) {
+  await page.goto(`${baseURL}/settings.html`, { waitUntil: 'networkidle' });
+  await page.fill('#jira-base-url', 'https://jira.fake.local');
+  await page.fill('#jira-username', 'ui.check');
+  await page.fill('#jira-secret', 'not-used');
+  await Promise.all([page.waitForNavigation(), page.click('[data-settings-jira] button[type="submit"]')]);
+  await page.goto(`${baseURL}/catalogs.html`, { waitUntil: 'networkidle' });
+  const added = await page.evaluate(async () => {
+    const config = JSON.parse(document.getElementById('ai-connections-config')?.textContent || 'null');
+    if (!config) return 'no AI tab';
+    const post = async (url, body) => (await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', RequestVerificationToken: config.token },
+      body: JSON.stringify(body)
+    })).json();
+    const state = await (await fetch(config.urls.state)).json();
+    if (!state.data.connections.length) {
+      const answer = await post(config.urls.connection, { name: 'Claude', kind: 'anthropic', model: 'claude-opus-5-6', effort: 'medium', secret: 'made-up-key' });
+      if (!answer.success) return answer.message;
+    }
+    // On, so the Jira screens show their AI buttons.
+    const on = await post(config.urls.enabled, { enabled: true });
+    return on.success ? '' : on.message;
+  });
+  if (added) {
+    throw new Error(`Desktop preparation failed: ${added}. Start the app with --desktop, Jira__UseFakeData=true and Ai__UseFakeData=true.`);
+  }
+}
+
 module.exports = async (config) => {
   const baseURL = config.projects[0].use.baseURL;
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
   try {
     // The web copy has no local accounts (App__Mode=Web): only the Jira sign-in is prepared.
-    if (!WEB_MODE) {
+    if (!WEB_MODE && !DESKTOP_MODE) {
       const local = await browser.newContext({ locale: 'vi-VN' });
       // Sample data is entered on plain pages, not inside the kept-screens shell.
       await local.addCookies([{ name: 'toolbox.keepAlive', value: 'off', url: baseURL }]);
@@ -112,7 +143,7 @@ module.exports = async (config) => {
     if (INCLUDE_JIRA) {
       const jira = await browser.newContext({ locale: 'vi-VN' });
       await jira.addCookies([{ name: 'toolbox.keepAlive', value: 'off', url: baseURL }]);
-      await signInJira(await jira.newPage(), baseURL);
+      await (DESKTOP_MODE ? prepareDesktop : signInJira)(await jira.newPage(), baseURL);
       await jira.storageState({ path: JIRA_STATE });
     }
   } finally {

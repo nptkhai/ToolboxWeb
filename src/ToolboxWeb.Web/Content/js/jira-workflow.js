@@ -637,12 +637,13 @@
             + (issue.parent ? field(text['Field.Parent'], `${keyLink(issue.parent)} ${esc(issue.parentSummary)}`) : '')
             + field(text['Field.Assignee'], esc(issue.assignee || text.Unassigned))
             + field(text['Field.Updated'], esc(updated))
-            + '</dl>'
+            + '</dl><div class="ai-slot wf-ai" data-ai-summary-slot></div>'
             + `<div class="wf-detail-tabs" role="tablist" aria-label="${esc(text.DetailTabs)}">`
             + tabs.map(([id, label, n]) => `<button type="button" role="tab" class="wf-detail-tab" aria-selected="${state.detailTab === id}" data-wf-detail-tab="${id}">${esc(label)}${n !== null ? ` <span class="wf-detail-tab-count">(${number(n)})</span>` : ''}</button>`).join('')
             + '</div>'
             + `<div class="wf-detail-body" role="tabpanel">${body}</div>`
             + '</div>';
+        window.ToolboxAi?.mountSummary(box.querySelector('[data-ai-summary-slot]'), issue.key);
         mover.bindBlock(box, issue, (route) => startMove([issue], route));
     }
 

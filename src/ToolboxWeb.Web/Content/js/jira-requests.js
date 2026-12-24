@@ -631,10 +631,11 @@
             + field(text['Field.Estimate'], esc(estimate(issue)))
             + field(text['Field.Created'], esc(wallDateTime(issue.created)))
             + field(text['Field.Updated'], esc(wallDateTime(issue.updated)))
-            + '</dl>'
+            + '</dl><div class="ai-slot wf-ai" data-ai-summary-slot></div>'
             + `<div class="wf-detail-tabs" role="tablist" aria-label="${esc(text.DetailTabs)}">`
             + DETAIL_TABS.map((tab) => `<button type="button" role="tab" class="wf-detail-tab" aria-selected="${state.detailTab === tab}" data-rq-detail-tab="${tab}">${esc(text['DetailTab.' + tab])}</button>`).join('')
             + `</div><div class="wf-detail-body" role="tabpanel">${PANES[state.detailTab](item)}</div></div>`;
+        window.ToolboxAi?.mountSummary(els.detail.querySelector('[data-ai-summary-slot]'), issue.key);
         if (!virtual) mover.bindBlock(els.detail, issue, (route) => startChoice({ name: route.to.name, category: route.to.category, rows: [{ issue, route }], skipped: [] }));
     }
 

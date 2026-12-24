@@ -1,0 +1,42 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Services.Ai
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
+@inject IAiConnectionService Connections
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Loads Content/js/ai-assist.js (window.ToolboxAi) where AI is allowed (AiAccess); elsewhere
+    nothing is loaded and the page scripts draw no AI button. Goes before the page's own scripts,
+    after jira-common.js and jira-request-rules.js; the page also links css/ai.css.
+*@
+@if (AiAccess.IsAllowed)
+{
+    string[] keys =
+    [
+        "RequestFailed", "Preview.Title", "Preview.Send", "Preview.Preparing", "Preview.Sending", "Preview.Cancelled", "Preview.Nothing", "Preview.Instructions", "Preview.Content",
+        "Preview.Next", "Preview.Again", "Preview.Close", "Preview.Cancel", "Preview.Meta", "Preview.MetaCost", "Preview.Used", "Preview.Undo",
+        "Mask.connection", "Mask.secret", "Mask.email", "Mask.phone",
+        "Estimate.Open", "Estimate.Range", "Estimate.Use", "Estimate.Similar", "Estimate.Confidence.low", "Estimate.Confidence.medium", "Estimate.Confidence.high",
+        "Estimate.All", "Estimate.AllPreparing", "Estimate.AllSend", "Estimate.AllSending", "Estimate.AllUse",
+        "Summary.Open", "Summary.Decided", "Summary.OpenPoints", "Summary.Next", "Summary.None", "Worklog.Open", "Worklog.Use"
+    ];
+    var ready = await Connections.GetReadyAsync(Context.RequestAborted);
+    var config = new
+    {
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        ready,
+        loginUrl = Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.SettingsHtml),
+        urls = new
+        {
+            run = Url.Action("Run", "Ai"),
+            estimate = Url.Action("Estimate", "AiJira"),
+            summary = Url.Action("Summary", "AiJira"),
+            worklog = Url.Action("Worklog", "AiJira"),
+            used = Url.Action("Used", "AiJira"),
+            check = Url.Action("Trial", "AiJira"),
+            checkResult = Url.Action("TrialResult", "AiJira")
+        },
+        text = keys.ToDictionary(k => k, k => T["Ai." + k].Value)
+    };
+    <script id="ai-assist-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config, new JsonSerializerOptions(JsonSerializerDefaults.Web) { DictionaryKeyPolicy = null }))</script>
+    <script src="~/js/ai-assist.js" asp-append-version="true"></script>
+}

@@ -21,6 +21,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<TabulatorTask> TabulatorTasks => Set<TabulatorTask>();
     public DbSet<JiraCatalog> JiraCatalogs => Set<JiraCatalog>();
     public DbSet<FileRoot> FileRoots => Set<FileRoot>();
+    public DbSet<AiConnection> AiConnections => Set<AiConnection>();
+    public DbSet<AiSettings> AiSettings => Set<AiSettings>();
+    public DbSet<AiRun> AiRuns => Set<AiRun>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -81,6 +84,36 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
             entity.Property(x => x.Path).HasMaxLength(1024).IsRequired();
             entity.HasIndex(x => new { x.UserId, x.SortOrder });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiConnection>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.BaseUrl).HasMaxLength(300);
+            entity.Property(x => x.Model).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Effort).HasMaxLength(20);
+            entity.Property(x => x.CheckResult).HasMaxLength(40);
+            entity.HasIndex(x => new { x.UserId, x.SortOrder });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiSettings>(entity =>
+        {
+            entity.Property(x => x.Data).IsRequired();
+            entity.HasIndex(x => x.UserId).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiRun>(entity =>
+        {
+            entity.Property(x => x.Feature).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.ConnectionName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Model).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.IssueKey).HasMaxLength(60);
+            entity.Property(x => x.Outcome).HasMaxLength(40).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt });
             entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

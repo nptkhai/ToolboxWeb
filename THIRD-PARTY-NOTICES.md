@@ -43,6 +43,8 @@ Last verified: 2026-10-21, by reading each package's `LICENSE` file or SPDX expr
 | Microsoft.EntityFrameworkCore.Sqlite | 9.0.6 | MIT | In use |
 | Microsoft.EntityFrameworkCore.Tools | 9.0.6 | MIT | Design-time |
 | Velopack | 1.2.161 | MIT (LICENSE read on github.com/velopack/velopack; © Caelan Sayler, Velopack Ltd.) | In use: installer hooks and in-app updates of the desktop copy (`Program.cs`, `Services/DesktopUpdateService.cs`). No dependencies on net9.0. The installer (Setup.exe, Update.exe) that `vpk` adds to the package is part of the same MIT project |
+| Anthropic | 13.25.0 | Apache-2.0 (LICENSE read in the package; © Anthropic, PBC; versions before 13.0.0 were MIT, kept in its `LICENSE-MIT`) | In use: AI connections, Claude (`Infrastructure/Ai/AnthropicConnector.cs`). Brings Microsoft.Extensions.AI.Abstractions 10.5.1, System.Net.ServerSentEvents 10.0.1 and System.Text.Json 10.0.16 (all MIT) |
+| OpenAI | 2.8.0 | MIT (SPDX expression of the package) | In use: AI connections, OpenAI and compatible servers (`Infrastructure/Ai/OpenAiConnector.cs`). Brings System.ClientModel 1.8.1 (MIT). Pinned: later versions need Microsoft.Extensions.* 10, which breaks the build on .NET 9 |
 | Microsoft.Data.SqlClient | 6.1.5 | MIT | In use (Schema Compare, SQL Profiler) |
 | Microsoft.SqlServer.DacFx | 170.4.83 | **Microsoft Software License Terms** (free, proprietary, redistributable with conditions) | In use (Schema Compare). **Approved by the owner on 2026-10-21**, see below |
 
@@ -54,7 +56,7 @@ No new dependency. It references three packages already listed above, at the sam
 
 ## Transitive NuGet packages
 
-All 138 packages in the restore graph were checked:
+All 138 packages in the restore graph were checked. The two AI packages added on 2026-12-24 brought three new ones (Microsoft.Extensions.AI.Abstractions, System.Net.ServerSentEvents, System.Text.Encodings.Web) and newer versions of System.Text.Json, System.IO.Pipelines and System.ClientModel, all MIT and not in the counts below:
 
 | Group | Count | License |
 |---|---|---|
@@ -98,6 +100,8 @@ The background for each decision:
 
 | Component | License | Used by |
 |---|---|---|
+| xunit 2.9.3, xunit.runner.visualstudio 2.8.2 | Apache-2.0 | `tests/ToolboxWeb.Tests` |
+| Microsoft.NET.Test.Sdk 17.12.0 | MIT | `tests/ToolboxWeb.Tests` |
 | Playwright (`@playwright/test`) | Apache-2.0 | `tests/ui/` |
 | vpk (Velopack CLI, .NET tool) 1.2.161 | MIT | `tools/release/` (builds the desktop installer and update packages) |
 | zstd (system tool, only for `publish-desktop.sh` on Linux/macOS) | BSD-3-Clause | delta packages when packaging outside Windows |

@@ -15,5 +15,6 @@ public enum ActivityEntityType
     License = 11,
     JiraCatalog = 12,
     FileRoot = 13,
-    File = 14
+    File = 14,
+    AiConnection = 15
 }

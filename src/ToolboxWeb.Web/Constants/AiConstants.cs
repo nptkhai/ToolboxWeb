@@ -1,0 +1,44 @@
+namespace ToolboxWeb.Web.Constants;
+
+/// <summary>The kinds of AI service Toolkit can talk to (Infrastructure/Ai).</summary>
+public static class AiConnectionKinds
+{
+    public const string Anthropic = "anthropic";
+
+    /// <summary>OpenAI itself, or any server with the same API at another address.</summary>
+    public const string OpenAi = "openai";
+
+    public static readonly IReadOnlyList<string> All = [Anthropic, OpenAi];
+
+    public static bool IsKnown(string? kind) => kind is not null && All.Contains(kind);
+}
+
+/// <summary>How hard a model should think. Not every model takes every level; null leaves it to the model.</summary>
+public static class AiEfforts
+{
+    public static readonly IReadOnlyList<string> All = ["low", "medium", "high", "xhigh", "max"];
+
+    public static bool IsKnown(string? effort) => effort is not null && All.Contains(effort);
+}
+
+/// <summary>What AI is used for. A feature is added here together with its screen.</summary>
+public static class AiFeatures
+{
+    /// <summary>The "Try it" box of the AI connections tab.</summary>
+    public const string Trial = "trial";
+
+    /// <summary>Hours for a new subtask (Requests).</summary>
+    public const string Estimate = "estimate";
+
+    /// <summary>A summary of an issue (Requests, Workflow).</summary>
+    public const string Summary = "summary";
+
+    /// <summary>The text of a work log (the log dialog).</summary>
+    public const string Worklog = "worklog";
+
+    /// <summary>The estimate asked for finished subtasks, to see how good it is; uses the connection of <see cref="Estimate"/>.</summary>
+    public const string EstimateTrial = "estimate-trial";
+
+    /// <summary>The ones a connection can be picked for.</summary>
+    public static readonly IReadOnlyList<string> Selectable = [Estimate, Summary, Worklog];
+}

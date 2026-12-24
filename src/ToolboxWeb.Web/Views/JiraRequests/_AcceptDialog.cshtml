@@ -14,6 +14,11 @@
                 <div data-rq-accept-state></div>
                 <div data-rq-accept-fields>
                     <p class="wf-muted rq-accept-intro">@T["JiraRequests.Accept.Intro"]</p>
+                    @* Shown while AI is on and passed the estimate check (ai-assist.js, docs/AI_PLAN.md). *@
+                    <div class="ai-actions ai-bulk-only" data-rq-accept-ai-bar>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-rq-accept-ai-all></button>
+                        <span class="ai-muted" role="status" data-rq-accept-ai-state></span>
+                    </div>
                     <div class="rq-accept-head" aria-hidden="true">
                         <span>@T["JiraRequests.Field.Parent"]</span>
                         <span>@T["JiraRequests.Create.Titles"]</span>

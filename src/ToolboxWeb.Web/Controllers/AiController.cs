@@ -1,0 +1,122 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Localization;
+using ToolboxWeb.Web.Constants;
+using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Hosting;
+using ToolboxWeb.Web.Services.Ai;
+using ToolboxWeb.Web.ViewModels.Ai;
+using ToolboxWeb.Web.ViewModels.Jira;
+
+namespace ToolboxWeb.Web.Controllers;
+
+/// <summary>
+/// AI connections (the "AI connections" tab of Catalogs, Views/JiraCatalog/_AiConnections.cshtml)
+/// and requests to them. Every change answers with the whole state, which the page draws again.
+/// Nothing here carries [AllowWhenUnlicensed]: an ended desktop license stops AI too.
+/// </summary>
+[NotInWebMode]
+[Authorize]
+[AiAccessRequired]
+[AutoValidateAntiforgeryToken]
+public class AiController(IAiConnectionService connections, IAiTaskService tasks, IStringLocalizer<SharedResource> localizer) : Controller
+{
+    [HttpGet("/Ai/State")]
+    public Task<IActionResult> State() => AnswerAsync(StateAsync);
+
+    [HttpPost("/Ai/Enabled")]
+    public Task<IActionResult> Enabled([FromBody] AiEnableRequest? request) =>
+        ChangeAsync(request, x => connections.SetEnabledAsync(x.Enabled, HttpContext.RequestAborted));
+
+    [HttpPost("/Ai/Rules")]
+    public Task<IActionResult> Rules([FromBody] AiRules? request) =>
+        ChangeAsync(request, async x =>
+        {
+            // The switch has its own request, and only the server says how the estimate check went.
+            var saved = await connections.GetRulesAsync(HttpContext.RequestAborted);
+            x.Enabled = saved.Enabled;
+            x.EstimateTrial = saved.EstimateTrial;
+            await connections.SaveRulesAsync(x, HttpContext.RequestAborted);
+        });
+
+    [HttpPost("/Ai/Connection")]
+    public Task<IActionResult> Connection([FromBody] AiConnectionInput? request) =>
+        AnswerAsync(async () =>
+        {
+            var id = await connections.SaveAsync(Need(request), HttpContext.RequestAborted);
+            return new { id, state = await StateAsync() };
+        });
+
+    /// <summary>Tries the form's values without saving them.</summary>
+    [HttpPost("/Ai/Try")]
+    public Task<IActionResult> Try([FromBody] AiConnectionInput? request) =>
+        AnswerAsync(async () => await connections.TryAsync(Need(request), HttpContext.RequestAborted));
+
+    [HttpPost("/Ai/Check")]
+    public Task<IActionResult> Check([FromBody] AiIdRequest? request) =>
+        AnswerAsync(async () =>
+        {
+            var result = await connections.CheckAsync(Need(request).Id, HttpContext.RequestAborted);
+            return new { ok = result.Ok, message = result.Message, state = await StateAsync() };
+        });
+
+    [HttpPost("/Ai/ConnectionEnabled")]
+    public Task<IActionResult> ConnectionEnabled([FromBody] AiEnableRequest? request) =>
+        ChangeAsync(request, x => connections.SetConnectionEnabledAsync(x.Id, x.Enabled, HttpContext.RequestAborted));
+
+    [HttpPost("/Ai/Order")]
+    public Task<IActionResult> Order([FromBody] AiOrderRequest? request) =>
+        ChangeAsync(request, x => connections.ReorderAsync(x.Ids ?? [], HttpContext.RequestAborted));
+
+    [HttpPost("/Ai/Delete")]
+    public Task<IActionResult> Delete([FromBody] AiIdRequest? request) =>
+        ChangeAsync(request, x => connections.DeleteAsync(x.Id, HttpContext.RequestAborted));
+
+    /// <summary>"Try it": masks the typed text and shows what would be sent. Sends nothing.</summary>
+    [HttpPost("/Ai/Trial")]
+    public Task<IActionResult> Trial([FromBody] AiTrialRequest? request) =>
+        AnswerAsync(async () =>
+        {
+            var trial = Need(request);
+            var draft = new AiDraft(AiFeatures.Trial, localizer["Ai.Trial.Instructions"].Value, trial.Text ?? string.Empty);
+            return await tasks.PrepareAsync(draft, trial.ConnectionId, HttpContext.RequestAborted);
+        });
+
+    /// <summary>Sends a preview the person has seen. Closing the request (Cancel) stops it.</summary>
+    [HttpPost("/Ai/Run")]
+    public Task<IActionResult> Run([FromBody] AiRunRequest? request) =>
+        AnswerAsync(async () =>
+        {
+            var run = Need(request);
+            return await tasks.RunAsync(run.PreviewId, run.ConnectionId, HttpContext.RequestAborted);
+        });
+
+    private async Task<object> StateAsync() => await connections.GetStateAsync(HttpContext.RequestAborted);
+
+    private Task<IActionResult> ChangeAsync<T>(T? request, Func<T, Task> change) where T : class =>
+        AnswerAsync(async () =>
+        {
+            await change(Need(request));
+            return await StateAsync();
+        });
+
+    private T Need<T>(T? request) where T : class =>
+        request ?? throw new AiUserException(localizer["Ai.InvalidRequest"].Value);
+
+    private async Task<IActionResult> AnswerAsync(Func<Task<object>> work)
+    {
+        try
+        {
+            return Json(JiraApiResponse<object>.Ok(await work()));
+        }
+        catch (AiUserException ex)
+        {
+            return Json(JiraApiResponse<object>.Fail(ex.Message));
+        }
+        catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            // The page has gone or the person pressed Cancel: nobody reads this answer.
+            return new EmptyResult();
+        }
+    }
+}

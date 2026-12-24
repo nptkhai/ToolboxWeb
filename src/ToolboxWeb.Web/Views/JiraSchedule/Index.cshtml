@@ -3,6 +3,7 @@
 @using ToolboxWeb.Web.Infrastructure.Web
 @using ToolboxWeb.Web.Services
 @model string
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
 @inject ICurrentUserService CurrentUser
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @*
@@ -80,6 +81,10 @@
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-schedule.css" asp-append-version="true" />
+    @if (AiAccess.IsAllowed)
+    {
+        <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    }
 }
 
 <div class="wf-page sch-page" data-sch-page>
@@ -160,6 +165,7 @@
     <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
     <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
     <script src="~/js/jira-schedule-rules.js" asp-append-version="true"></script>
+    <partial name="_AiAssist" />
     <script src="~/js/jira-move.js" asp-append-version="true"></script>
     <script src="~/js/jira-subtask.js" asp-append-version="true"></script>
     <script src="~/js/jira-worklog.js" asp-append-version="true"></script>

@@ -13,6 +13,7 @@ using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Extensions;
+using ToolboxWeb.Web.Infrastructure.Ai;
 using ToolboxWeb.Web.Infrastructure.DacFx;
 using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Infrastructure.Jira;
@@ -232,6 +233,13 @@ if (useFakeJiraData)
     builder.Services.Replace(ServiceDescriptor.Singleton<IJiraClientFactory, FakeJiraClientFactory>());
 }
 
+// The same for AI: answers made up on this computer, no service is called (FakeAiConnector). Development only.
+var useFakeAiData = builder.Configuration.GetValue<bool>("Ai:UseFakeData") && builder.Environment.IsDevelopment();
+if (useFakeAiData)
+{
+    builder.Services.Replace(ServiceDescriptor.Singleton<IAiConnectorFactory, FakeAiConnector>());
+}
+
 builder.Services.AddStaticAssetCompression();
 
 var app = builder.Build();
@@ -243,6 +251,11 @@ else if (jiraFakeDataRequested)
 {
     app.Logger.LogWarning("Jira:UseFakeData is ignored outside the Development environment.");
 }
+if (useFakeAiData)
+{
+    app.Logger.LogWarning("Ai:UseFakeData is on. AI answers are made up and no AI service is called.");
+}
+
 var localizationOptions = app.Services.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value;
 
 using (var scope = app.Services.CreateScope())

@@ -411,7 +411,7 @@
                 + `<span class="tbx-field-error" id="${esc(id)}-start-error" data-rq-log-error="start"></span></div>${target}`
                 + `<div class="tbx-field rq-log-comment"><label class="tbx-field-label" for="${esc(id)}-comment">${esc(text['Log.Comment'])}${now.form.commentRequired ? '<span class="tbx-required" aria-hidden="true">*</span>' : ''}</label>`
                 + `<textarea class="form-control" id="${esc(id)}-comment" data-rq-log-input="comment" rows="2" maxlength="${config.maxLogComment}"${now.form.commentRequired ? ' aria-required="true"' : ''} aria-describedby="${esc(id)}-comment-error">${esc(row.comment)}</textarea>`
-                + `<span class="tbx-field-error" id="${esc(id)}-comment-error" data-rq-log-error="comment"></span></div>` + '</div></li>';
+                + `<span class="tbx-field-error" id="${esc(id)}-comment-error" data-rq-log-error="comment"></span><div class="ai-slot" data-rq-log-ai></div></div>` + '</div></li>';
         }
 
         // -------------------------------------------------------------- the start: typed, or picked from a list
@@ -464,6 +464,28 @@
             };
         }
 
+        /** "Write with AI" under a row's text; the panel outlives the drawing of the rows. Fills nothing by itself. */
+        function dressAi(row) {
+            const slot = boxOf(row).querySelector('[data-rq-log-ai]');
+            if (!slot || !window.ToolboxAi) return;
+            row.ai ||= window.ToolboxAi.worklog({
+                request: () => ({ key: row.issue.key, date: dateOf(row), spent: row.spent, text: row.comment }),
+                onUse(written) {
+                    const before = row.comment;
+                    const put = (value) => {
+                        row.comment = value.slice(0, config.maxLogComment);
+                        const input = inputOf(row, 'comment');
+                        if (input) input.value = row.comment;
+                        setRowError(row, 'comment', '');
+                        update();
+                    };
+                    put(written);
+                    return () => put(before);
+                }
+            });
+            slot.replaceChildren(row.ai.el);
+        }
+
         /** Dresses the rows just drawn. */
         function dressRows() {
             boxes.clear();
@@ -476,6 +498,7 @@
                     update();
                 }, true);
                 boxes.set(row.issue.key, { start: startBox(row), target: goal });
+                dressAi(row);
             });
         }
 
@@ -1095,6 +1118,7 @@
             const row = rowAt(event.target);
             if (row && event.target.closest('[data-rq-log-remove]')) {
                 now.rows = now.rows.filter((x) => x !== row);
+                row.ai?.close();
                 render();
                 checkSteps();
                 focus();
@@ -1154,6 +1178,7 @@
             parentsBox.reset();
             mover.unwidget(els.rows);
             boxes.clear();
+            current.rows.forEach((row) => row.ai?.close());
             els.rows.innerHTML = '';
             els.state.innerHTML = '';
             if (current.phase === 'edit') {

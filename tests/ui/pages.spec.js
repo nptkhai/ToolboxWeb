@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { OUT, LOCAL_STATE, JIRA_STATE, INCLUDE_JIRA, WEB_MODE, FILES_ROOT } = require('./settings');
+const { OUT, LOCAL_STATE, JIRA_STATE, INCLUDE_JIRA, WEB_MODE, DESKTOP_MODE, FILES_ROOT } = require('./settings');
 
 const ANONYMOUS_PAGES = [
   { name: 'login', path: '/Identity/Account/Login' },
@@ -52,6 +52,15 @@ const WEB_EXTRA_PAGES = [
   { name: 'focus-timer', path: '/focus-timer.html' },
   { name: 'text-compare', path: '/text-compare.html' },
   { name: 'code-playground', path: '/code-playground.html' }
+];
+
+// The desktop (TBX_UI_MODE=desktop): its Settings page, the AI connections tab of Catalogs and an AI preview on two Jira screens.
+const DESKTOP_EXTRA_PAGES = [
+  { name: 'settings', path: '/settings.html' },
+  { name: 'jira-catalogs-ai', path: '/catalogs.html', click: '#jc-tab-ai' },
+  { name: 'jira-catalogs-ai-dialog', path: '/catalogs.html', click: ['#jc-tab-ai', '[data-ai-add]:not([disabled])'] },
+  { name: 'jira-requests-ai', path: '/requests.html', click: ['[data-rq-id]', '[data-ai-summary-slot] .ai-only'] },
+  { name: 'jira-workflow-ai', path: '/workflow.html', click: ['[data-wf-list] [data-wf-key]', '[data-ai-summary-slot] .ai-only'] }
 ];
 
 const JIRA_PAGES = [
@@ -152,8 +161,10 @@ function definePages(pages, storageState) {
       await page.context().addCookies([{ name: 'toolbox.keepAlive', value: target.screens ? 'on' : 'off', url: baseURL }]);
       await page.goto(target.path, { waitUntil: 'networkidle' });
       if (target.click) {
-        await page.click(target.click);
-        await page.waitForLoadState('networkidle');
+        for (const selector of [].concat(target.click)) {
+          await page.click(selector);
+          await page.waitForLoadState('networkidle');
+        }
       }
       await page.waitForTimeout(800);
 
@@ -187,19 +198,20 @@ function definePages(pages, storageState) {
 }
 
 test.describe('anonymous', () => {
+  test.skip(DESKTOP_MODE, 'A desktop has no sign-in pages.');
   test.use({ storageState: { cookies: [], origins: [] } });
   // The web copy has no registration page.
   definePages(WEB_MODE ? ANONYMOUS_PAGES.filter((x) => x.name !== 'register') : ANONYMOUS_PAGES);
 });
 
 test.describe('local account', () => {
-  test.skip(WEB_MODE, 'The web copy has no local accounts.');
-  test.use({ storageState: WEB_MODE ? { cookies: [], origins: [] } : LOCAL_STATE });
+  test.skip(WEB_MODE || DESKTOP_MODE, 'The web copy and a desktop have no local accounts.');
+  test.use({ storageState: WEB_MODE || DESKTOP_MODE ? { cookies: [], origins: [] } : LOCAL_STATE });
   definePages(FILES_ROOT ? [...LOCAL_PAGES, ...FILES_PAGES] : LOCAL_PAGES);
 });
 
 test.describe('jira account (fake data)', () => {
   test.skip(!INCLUDE_JIRA, 'Set TBX_UI_JIRA=1 and run the app with Jira__UseFakeData=true to include Jira screens.');
   test.use({ storageState: INCLUDE_JIRA ? JIRA_STATE : { cookies: [], origins: [] } });
-  definePages(WEB_MODE ? [...JIRA_PAGES, ...WEB_EXTRA_PAGES] : JIRA_PAGES);
+  definePages([...JIRA_PAGES, ...(WEB_MODE ? WEB_EXTRA_PAGES : []), ...(DESKTOP_MODE ? DESKTOP_EXTRA_PAGES : [])]);
 });

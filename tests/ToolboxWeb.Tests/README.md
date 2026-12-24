@@ -1,10 +1,15 @@
 # ToolboxWeb.Tests
 
-Test project placeholder.
+C# tests (xUnit). Run from the repository root:
 
-Recommended test coverage:
+```powershell
+dotnet test tests\ToolboxWeb.Tests\ToolboxWeb.Tests.csproj
+```
 
-- Service tests for user isolation and CRUD behavior.
-- Controller tests for redirect/model validation paths.
-- Excel service tests for generated report bytes.
-- UI smoke tests for dashboard, notes, checklist, quick links, prompts, and focus timer.
+- `AiRedactorTests`: what is masked before a text goes to an AI service, what stays readable, Jira's HTML as text, accepted server addresses.
+- `AiServiceTests`: AI connections, rules and requests on an in-memory SQLite database built by the real migrations: key encryption, previews, blocked projects, limits, other people's rows.
+- `AiJiraTests`: the text sent about an issue, reading the answers of the three features, similar finished work, judging estimates.
+- `AiEstimateCheckTests`: the check on finished subtasks from end to end, over made-up issues and a made-up AI.
+- `AiConnectorTests`: the Anthropic and OpenAI SDKs against a small server on this computer. No test calls a real service.
+
+Still worth adding: user isolation and CRUD of the other services, controller redirects and validation.

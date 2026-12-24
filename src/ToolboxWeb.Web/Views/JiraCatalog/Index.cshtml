@@ -2,12 +2,14 @@
 @using ToolboxWeb.Web.Constants
 @using ToolboxWeb.Web.Services
 @model string
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
 @*
-    Catalogs (Jira group), two tabs. "Catalogs": one line per catalog in three groups with its
+    Catalogs (Jira group), two or three tabs. "Catalogs": one line per catalog in three groups with its
     count, last sync, "View" (a dialog to look through the items) and "Sync", plus "Sync all".
     "Settings": waiting statuses, parent issue types, projects for Versions; its Cancel/Save bar
     shows only while something is changed. The rows are filled by Content/js/jira-catalog-page.js
     from window.ToolboxJiraCatalog, so the web copy (catalogs in the browser) shares the page.
+    "AI connections" (_AiConnections.cshtml): only where AiAccess allows AI, the desktop for now.
 *@
 @{
     ViewData["Title"] = T["JiraCatalog.Title"];
@@ -52,6 +54,10 @@
 @section Styles {
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-catalog.css" asp-append-version="true" />
+    @if (AiAccess.IsAllowed)
+    {
+        <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    }
 }
 
 <div class="jc-page" data-jira-catalog-page>
@@ -63,6 +69,12 @@
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="jc-tab-settings" data-bs-toggle="tab" data-bs-target="#jc-settings-pane" type="button" role="tab" aria-controls="jc-settings-pane" aria-selected="false">@T["JiraCatalog.Settings.Title"]<span class="jc-tab-dirty" data-jc-dirty-mark hidden><span class="visually-hidden">@T["JiraCatalog.Settings.Unsaved"]</span></span></button>
             </li>
+            @if (AiAccess.IsAllowed)
+            {
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="jc-tab-ai" data-bs-toggle="tab" data-bs-target="#jc-ai-pane" type="button" role="tab" aria-controls="jc-ai-pane" aria-selected="false">@T["Ai.Tab"]</button>
+                </li>
+            }
         </ul>
 
         <div class="tab-content">
@@ -173,6 +185,13 @@
                     </div>
                 </form>
             </div>
+
+            @if (AiAccess.IsAllowed)
+            {
+                <div class="tab-pane" id="jc-ai-pane" role="tabpanel" aria-labelledby="jc-tab-ai">
+                    <partial name="_AiConnections" />
+                </div>
+            }
         </div>
     </section>
 
@@ -206,4 +225,10 @@
     @* ECharts itself loads only when a workflow diagram is shown (jira-catalog-page.js). *@
     <script src="~/js/charts.js" asp-append-version="true"></script>
     <script src="~/js/jira-catalog-page.js" asp-append-version="true"></script>
+    @if (AiAccess.IsAllowed)
+    {
+        <partial name="_AiAssist" />
+        <script src="~/js/ai-estimate-check.js" asp-append-version="true"></script>
+        <script src="~/js/ai-connections.js" asp-append-version="true"></script>
+    }
 }

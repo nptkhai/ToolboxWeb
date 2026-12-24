@@ -1,0 +1,292 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Services.Ai
+@using ToolboxWeb.Web.ViewModels.Ai
+@model string
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    "AI connections", the third tab of Catalogs (docs/AI_PLAN.md). Rendered only where AiAccess
+    allows AI. Content/js/ai-connections.js reads GET /Ai/State the first time the tab is shown and
+    draws the connections, the rules and what was used; keys never come back to this page.
+*@
+@{
+    string Text(string key) => T["Ai." + key].Value;
+    string[] keys =
+    [
+        "Summary.On", "Summary.Off", "Summary.None", "LoadFailed", "Saved", "Deleted", "Kind.anthropic", "Kind.openai",
+        "Effort.default", "Effort.low", "Effort.medium", "Effort.high", "Effort.xhigh", "Effort.max",
+        "Status.ok", "Status.unchecked", "Status.error", "Checked", "Row.Up", "Row.Down", "Row.Enable", "Row.Try", "Row.Check", "Row.Edit", "Row.Delete", "Row.Drag",
+        "Dialog.AddTitle", "Dialog.EditTitle", "Dialog.SecretKeep", "Dialog.SecretHint", "Dialog.SecretOptional", "Dialog.ModelHintAnthropic", "Dialog.ModelHintOpenAi", "Dialog.Checking",
+        "Delete.Title", "Delete.Text", "Delete.Ok", "Rules.Saved", "RequestFailed",
+        "Trial.To", "Trial.NeedConnection", "Trial.Preparing", "Trial.Sending", "Trial.Send", "Trial.Cancelled", "Trial.TryNext", "Trial.Meta", "Trial.MetaCost", "Trial.NothingMasked",
+        "Mask.connection", "Mask.secret", "Mask.email", "Mask.phone",
+        "Rules.FeatureAuto",
+        "Check20.Passed", "Check20.OtherModel", "Check20.Failed", "Check20.Numbers", "Check20.Weak", "Check20.Content", "Check20.Send", "Check20.Preparing", "Check20.Ready",
+        "Check20.Sending", "Check20.Cancelled", "Check20.TooFewAnswers",
+        "Usage.Runs", "Usage.RunsFailed", "Usage.Seconds", "Usage.CostUnknown", "Usage.Today"
+    ];
+    var config = new
+    {
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        urls = new
+        {
+            state = Url.Action("State", "Ai"),
+            enabled = Url.Action("Enabled", "Ai"),
+            rules = Url.Action("Rules", "Ai"),
+            connection = Url.Action("Connection", "Ai"),
+            tryForm = Url.Action("Try", "Ai"),
+            check = Url.Action("Check", "Ai"),
+            connectionEnabled = Url.Action("ConnectionEnabled", "Ai"),
+            order = Url.Action("Order", "Ai"),
+            remove = Url.Action("Delete", "Ai"),
+            trial = Url.Action("Trial", "Ai"),
+            run = Url.Action("Run", "Ai")
+        },
+        minCheck = AiJiraRules.MinTrial,
+        features = AiFeatures.Selectable,
+        defaults = new { model = "claude-opus-5-6", effort = "medium", maxDaily = AiRules.MaxDailyLimit, maxParallel = AiRules.MaxParallelLimit },
+        text = keys.ToDictionary(k => k, Text)
+    };
+}
+<div class="ai-pane" data-ai>
+    <div class="tbx-toolbar ai-bar" role="toolbar" aria-label="@T["Ai.Toolbar"]">
+        <div class="form-check form-switch ai-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="ai-enabled" data-ai-enabled disabled />
+            <label class="form-check-label" for="ai-enabled">@T["Ai.Enable"]</label>
+        </div>
+        <p class="tbx-toolbar-summary" data-ai-summary aria-live="polite">@T["Ai.Loading"]</p>
+        <span class="tbx-toolbar-spacer"></span>
+        <button type="button" class="btn btn-primary" data-ai-add disabled><tbx-icon name="plus" />@T["Ai.Add"]</button>
+    </div>
+    <p class="ai-note"><tbx-icon name="shield-check" /><span>@T["Ai.Note"]</span></p>
+    <div class="ai-load-error" data-ai-load-error hidden>
+        <div class="tbx-error-state" role="alert"><tbx-icon name="circle-alert" /><span data-ai-load-error-text></span></div>
+        <button type="button" class="btn btn-outline-secondary" data-ai-reload><tbx-icon name="refresh-cw" />@T["Ai.Reload"]</button>
+    </div>
+    <div class="ai-skeleton" data-ai-skeleton aria-hidden="true"><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span><span class="tbx-skeleton"></span></div>
+
+    <div data-ai-content hidden>
+        <section class="ai-section" aria-labelledby="ai-list-title">
+            <h2 class="ai-title" id="ai-list-title">@T["Ai.List.Title"]</h2>
+            <p class="tbx-field-hint">@T["Ai.List.Hint"]</p>
+            <div data-ai-empty hidden>
+                <partial name="_EmptyState" model="@(new EmptyStateViewModel(T["Ai.List.Empty"].Value, "plug"))" />
+            </div>
+            <table class="ai-list" data-ai-table hidden>
+                <thead>
+                    <tr>
+                        <th scope="col" class="ai-col-order">@T["Ai.Col.Order"]</th>
+                        <th scope="col" class="ai-col-on">@T["Ai.Col.On"]</th>
+                        <th scope="col">@T["Ai.Col.Name"]</th>
+                        <th scope="col" class="ai-col-model">@T["Ai.Col.Model"]</th>
+                        <th scope="col" class="ai-col-status">@T["Ai.Col.Status"]</th>
+                        <th scope="col" class="ai-col-actions"><span class="visually-hidden">@T["Ai.Col.Actions"]</span></th>
+                    </tr>
+                </thead>
+                <tbody data-ai-rows></tbody>
+            </table>
+        </section>
+
+        <section class="ai-section" aria-labelledby="ai-trial-title">
+            <h2 class="ai-title" id="ai-trial-title">@T["Ai.Trial.Title"]</h2>
+            <div class="tbx-field">
+                <label class="tbx-field-label" for="ai-trial-text">@T["Ai.Trial.Text"]</label>
+                <textarea class="form-control" id="ai-trial-text" rows="3" aria-describedby="ai-trial-hint" data-ai-trial-text data-no-unsaved></textarea>
+                <span class="tbx-field-hint" id="ai-trial-hint">@T["Ai.Trial.Hint"]</span>
+            </div>
+            <div class="ai-actions">
+                <button type="button" class="btn btn-outline-secondary" data-ai-trial-preview><tbx-icon name="eye" />@T["Ai.Trial.Preview"]</button>
+                <span class="ai-muted" data-ai-trial-target></span>
+            </div>
+            <div class="ai-preview" data-ai-preview hidden>
+                <h3 class="ai-preview-title" data-ai-preview-title tabindex="-1"></h3>
+                <p class="ai-masks" data-ai-preview-masks></p>
+                <pre class="ai-text" data-ai-preview-content tabindex="0" aria-label="@T["Ai.Trial.Content"]"></pre>
+                <details class="ai-details">
+                    <summary>@T["Ai.Trial.InstructionsTitle"]</summary>
+                    <pre class="ai-text" data-ai-preview-instructions></pre>
+                </details>
+                <div class="ai-actions">
+                    <button type="button" class="btn btn-outline-primary" data-ai-send><tbx-icon name="wand-sparkles" /><span data-ai-send-text></span></button>
+                    <button type="button" class="btn btn-outline-secondary" data-ai-cancel hidden><tbx-icon name="x" />@T["Action.Cancel"]</button>
+                    <span class="ai-muted" role="status" data-ai-run-state></span>
+                </div>
+                <div class="ai-answer" data-ai-answer hidden>
+                    <h3 class="ai-preview-title">@T["Ai.Trial.Answer"]</h3>
+                    <pre class="ai-text" data-ai-answer-text tabindex="0"></pre>
+                    <p class="ai-muted" data-ai-answer-meta></p>
+                </div>
+                <div class="ai-failure" data-ai-failure hidden>
+                    <div class="tbx-error-state" role="alert"><tbx-icon name="circle-alert" /><span data-ai-failure-text></span></div>
+                    <button type="button" class="btn btn-outline-secondary" data-ai-next hidden></button>
+                </div>
+            </div>
+        </section>
+
+        @* data-no-unsaved: the script counts the changes itself (Toolbox.pendingChanges). *@
+        <form class="ai-section" novalidate data-ai-rules data-no-unsaved aria-labelledby="ai-rules-title">
+            <h2 class="ai-title" id="ai-rules-title">@T["Ai.Rules.Title"]</h2>
+            @foreach (var feature in AiFeatures.Selectable)
+            {
+                <div class="jc-setting ai-setting">
+                    <div class="jc-setting-text">
+                        <label class="tbx-field-label" for="ai-feature-@feature">@T[$"Ai.Feature.{feature}"]</label>
+                        <p class="tbx-field-hint" id="ai-feature-@feature-hint">@T[$"Ai.Feature.{feature}.Hint"]</p>
+                    </div>
+                    <div class="jc-setting-control ai-feature"><input id="ai-feature-@feature" class="form-control" aria-describedby="ai-feature-@feature-hint" data-ai-feature="@feature" /></div>
+                </div>
+            }
+            <div class="jc-setting ai-setting">
+                <div class="jc-setting-text">
+                    <label class="tbx-field-label" for="ai-blocked">@T["Ai.Rules.Blocked"]</label>
+                    <p class="tbx-field-hint" id="ai-blocked-hint">@T["Ai.Rules.BlockedHint"]</p>
+                </div>
+                <div class="jc-setting-control"><select id="ai-blocked" multiple aria-describedby="ai-blocked-hint" data-ai-blocked></select></div>
+            </div>
+            <div class="jc-setting ai-setting">
+                <div class="jc-setting-text">
+                    <label class="tbx-field-label" for="ai-daily">@T["Ai.Rules.Daily"]</label>
+                    <p class="tbx-field-hint" id="ai-daily-hint">@T["Ai.Rules.DailyHint"]</p>
+                </div>
+                <div class="jc-setting-control"><input id="ai-daily" class="form-control ai-number" type="number" min="1" max="@AiRules.MaxDailyLimit" aria-describedby="ai-daily-hint" data-ai-daily /></div>
+            </div>
+            <div class="jc-setting ai-setting">
+                <div class="jc-setting-text">
+                    <label class="tbx-field-label" for="ai-parallel">@T["Ai.Rules.Parallel"]</label>
+                    <p class="tbx-field-hint" id="ai-parallel-hint">@T["Ai.Rules.ParallelHint", AiRules.MaxParallelLimit]</p>
+                </div>
+                <div class="jc-setting-control"><input id="ai-parallel" class="form-control ai-number" type="number" min="1" max="@AiRules.MaxParallelLimit" aria-describedby="ai-parallel-hint" data-ai-parallel /></div>
+            </div>
+            <div class="jc-setting ai-setting">
+                <div class="jc-setting-text"><span class="tbx-field-label">@T["Ai.Rules.Masked"]</span></div>
+                <div class="jc-setting-control"><p class="ai-plain">@T["Ai.Rules.MaskedText"]</p></div>
+            </div>
+            <div class="jc-save-bar ai-save-bar" data-ai-save-bar hidden>
+                <span class="jc-save-text">@T["JiraCatalog.Settings.Unsaved"]</span>
+                <button type="button" class="btn btn-outline-secondary" data-ai-rules-cancel>@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary" data-ai-rules-save><tbx-icon name="save" />@T["JiraCatalog.Settings.Save"]</button>
+            </div>
+        </form>
+
+        <section class="ai-section" aria-labelledby="ai-check-title" data-ai-check>
+            <h2 class="ai-title" id="ai-check-title">@T["Ai.Check20.Title"]</h2>
+            <p class="tbx-field-hint">@T["Ai.Check20.Hint", AiJiraRules.TrialSize]</p>
+            <div class="ai-check-result" data-ai-check-result hidden>
+                <span data-ai-check-verdict></span>
+                <p class="ai-plain" data-ai-check-numbers></p>
+                <p class="ai-muted" data-ai-check-weak hidden></p>
+            </div>
+            <div class="ai-actions">
+                <button type="button" class="btn btn-outline-secondary" data-ai-check-start disabled><tbx-icon name="eye" />@T["Ai.Check20.Start", AiJiraRules.TrialSize]</button>
+                <button type="button" class="btn btn-outline-secondary" data-ai-check-cancel hidden><tbx-icon name="x" />@T["Action.Cancel"]</button>
+                <span class="ai-muted" role="status" data-ai-check-state></span>
+            </div>
+            <div data-ai-check-list hidden>
+                <div class="jc-table-wrap">
+                    <table class="jc-table ai-check-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">@T["Ai.Check20.Col.Issue"]</th>
+                                <th scope="col">@T["Ai.Check20.Col.Mine"]</th>
+                                <th scope="col">@T["Ai.Check20.Col.Ai"]</th>
+                                <th scope="col">@T["Ai.Check20.Col.Logged"]</th>
+                            </tr>
+                        </thead>
+                        <tbody data-ai-check-rows></tbody>
+                    </table>
+                </div>
+                <div data-ai-check-instructions></div>
+                <div class="ai-actions"><button type="button" class="btn btn-outline-primary" data-ai-check-send></button></div>
+            </div>
+        </section>
+
+        <section class="ai-section" aria-labelledby="ai-usage-title">
+            <h2 class="ai-title" id="ai-usage-title">@T["Ai.Usage.Title", AiConnectionService.UsageDays]</h2>
+            <p class="tbx-field-hint" data-ai-usage-today></p>
+            <p class="ai-plain" data-ai-usage-empty hidden>@T["Ai.Usage.Empty"]</p>
+            <div class="jc-table-wrap" data-ai-usage-wrap hidden>
+                <table class="jc-table ai-usage">
+                    <thead>
+                        <tr>
+                            <th scope="col">@T["Ai.Col.Name"]</th>
+                            <th scope="col">@T["Ai.Col.Model"]</th>
+                            <th scope="col">@T["Ai.Usage.Col.Runs"]</th>
+                            <th scope="col">@T["Ai.Usage.Col.Input"]</th>
+                            <th scope="col">@T["Ai.Usage.Col.Output"]</th>
+                            <th scope="col">@T["Ai.Usage.Col.Time"]</th>
+                            <th scope="col">@T["Ai.Usage.Col.Cost"]</th>
+                        </tr>
+                    </thead>
+                    <tbody data-ai-usage></tbody>
+                </table>
+            </div>
+            <p class="tbx-field-hint">@T["Ai.Usage.Note"]</p>
+        </section>
+    </div>
+</div>
+
+<div class="modal fade" id="ai-connection-modal" tabindex="-1" aria-labelledby="ai-connection-title" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" novalidate autocomplete="off" data-ai-form data-unsaved>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="ai-connection-title"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="tbx-form-grid is-two">
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="ai-kind">@T["Ai.Dialog.Kind"]</label>
+                        <select class="form-select" id="ai-kind" data-select-box data-ai-field="kind">
+                            @foreach (var kind in AiConnectionKinds.All)
+                            {
+                                <option value="@kind">@T[$"Ai.Kind.{kind}"]</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="ai-name">@T["Ai.Dialog.Name"]<span class="tbx-required" aria-hidden="true">*</span></label>
+                        <input class="form-control" id="ai-name" maxlength="@AiConnectionService.MaxNameLength" required data-ai-field="name" />
+                    </div>
+                    <div class="tbx-field ai-wide" data-ai-address hidden>
+                        <label class="tbx-field-label" for="ai-address">@T["Ai.Dialog.BaseUrl"]</label>
+                        <input class="form-control" id="ai-address" type="url" inputmode="url" maxlength="300" placeholder="@T["Ai.Dialog.BaseUrlExample"]" aria-describedby="ai-address-hint" data-ai-field="baseUrl" />
+                        <span class="tbx-field-hint" id="ai-address-hint">@T["Ai.Dialog.BaseUrlHint"]</span>
+                    </div>
+                    <div class="tbx-field ai-wide">
+                        <label class="tbx-field-label" for="ai-secret">@T["Ai.Dialog.Secret"]</label>
+                        <div class="tbx-password">
+                            @* new-password: browsers must not offer or save a sign-in here. *@
+                            <input class="form-control" id="ai-secret" type="password" autocomplete="new-password" spellcheck="false" maxlength="500" aria-describedby="ai-secret-hint" data-ai-field="secret" />
+                            <partial name="_PasswordToggle" />
+                        </div>
+                        <span class="tbx-field-hint" id="ai-secret-hint" data-ai-secret-hint></span>
+                    </div>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="ai-model">@T["Ai.Dialog.Model"]<span class="tbx-required" aria-hidden="true">*</span></label>
+                        <input class="form-control" id="ai-model" maxlength="@AiConnectionService.MaxModelLength" required aria-describedby="ai-model-hint" data-ai-field="model" />
+                        <span class="tbx-field-hint" id="ai-model-hint" data-ai-model-hint></span>
+                    </div>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="ai-effort">@T["Ai.Dialog.Effort"]</label>
+                        <select class="form-select" id="ai-effort" data-select-box aria-describedby="ai-effort-hint" data-ai-field="effort">
+                            <option value="">@T["Ai.Effort.default"]</option>
+                            @foreach (var effort in AiEfforts.All)
+                            {
+                                <option value="@effort">@T[$"Ai.Effort.{effort}"]</option>
+                            }
+                        </select>
+                        <span class="tbx-field-hint" id="ai-effort-hint">@T["Ai.Dialog.EffortHint"]</span>
+                    </div>
+                </div>
+                <p class="ai-result" role="status" aria-live="polite" data-ai-result></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary me-auto" data-ai-try><tbx-icon name="refresh-cw" />@T["Ai.Dialog.Check"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary" data-ai-save><tbx-icon name="save" />@T["Ai.Dialog.Save"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script id="ai-connections-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>

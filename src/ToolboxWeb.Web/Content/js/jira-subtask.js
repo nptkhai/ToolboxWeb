@@ -85,7 +85,7 @@
         const field = (name) => document.getElementById('rq-new-' + name);
         const els = {
             title: field('title'), form: find('form'), parent: find('parent'), state: find('state'), fields: find('fields'), warnings: find('warnings'),
-            moveBox: find('parent-move'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
+            moveBox: find('parent-move'), ai: find('ai'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
         };
         const inputs = {
             titles: field('titles'), type: mover.list(field('type')), start: mover.list(field('start'), null, true), estimate: field('estimate'), due: field('due'),
@@ -98,7 +98,7 @@
         host.appendChild(modal);
         document.body.appendChild(host);
 
-        // { parent, kind, form, phase: 'loading'|'error'|'edit'|'running'|'done', error, rows, move }
+        // { parent, kind, form, phase: 'loading'|'error'|'edit'|'running'|'done', error, rows, move, ai }   ai: the panel that suggests hours
         // rows: [{ title, state, key, issue, message, startError }]; state: wait | running | created | failed | missing | unknown
         let now = null;
         const drafts = new Map();   // "kind:parent" → what was typed in a dialog that was closed
@@ -185,10 +185,29 @@
                 setDue(draft.due);
                 inputs.move.checked = draft.move;
             }
+            dressAi();
             now.initial = JSON.stringify(typed());
             find('copy').disabled = !form.parentDescription.trim();
             field('description-hint').textContent = '';
             clearErrors();
+        }
+
+        /** "Suggest hours": fills the estimate only when the person says so. */
+        function dressAi() {
+            els.ai.replaceChildren();
+            if (!window.ToolboxAi || !now.form.fields.includes('timetracking')) return;
+            const { parent } = now;
+            now.ai = window.ToolboxAi.estimate({
+                browseBase: config.browseBase,
+                request: () => ({ key: parent.key, title: inputs.titles.value.split('\n')[0].trim() }),
+                onUse(written) {
+                    const before = inputs.estimate.value;
+                    const put = (value) => { inputs.estimate.value = value; setError('estimate', ''); };
+                    put(written);
+                    return () => put(before);
+                }
+            });
+            els.ai.appendChild(now.ai.el);
         }
 
         const typed = () => ({
@@ -309,6 +328,7 @@
             fresh.forEach((r) => { r.fresh = false; });
             current.phase = 'done';
             if (current.rows.every(made)) drafts.delete(draftId());
+            if (fresh.length) window.ToolboxAi?.used(current.ai?.runId, current.fields.estimate);
             if (fresh.length) onCreated(fresh.map((r) => r.issue), current.parent.key);
             render();
             focus();
@@ -449,6 +469,7 @@
         modal.addEventListener('hidden.bs.modal', () => {
             const current = now;
             if (!current) return;
+            current.ai?.close();
             const left = JSON.stringify(typed());
             if (current.phase === 'edit' && left !== current.initial) drafts.set(draftId(), JSON.parse(left));
             now = null;

@@ -59,6 +59,21 @@ Tên trạng thái lấy từ Jira ("To Do", "In Progress", "Done"…) giữ ngu
 
 Người dùng là lập trình viên, nên tên đối tượng của SQL Server **giữ nguyên tiếng Anh**: Database, Schema, Table, View, Stored procedure, Function, Trigger, Index, Collation, Identity, Full-text, Script, User, Role. Phần còn lại của câu viết tiếng Việt.
 
+## AI
+
+Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
+
+| Tiếng Anh | Tiếng Việt |
+|---|---|
+| AI connection | Kết nối AI |
+| API key | Khóa API |
+| Effort | Mức suy nghĩ |
+| Request (to an AI service) | Lượt |
+| Masked | Đã che |
+| Suggested hours | Gợi ý giờ |
+| Confidence | Độ tin cậy |
+| Preview | Xem trước |
+
 ## Tệp & Thư mục
 
 | Tiếng Anh | Tiếng Việt |

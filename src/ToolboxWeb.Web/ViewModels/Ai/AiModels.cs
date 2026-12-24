@@ -1,0 +1,157 @@
+namespace ToolboxWeb.Web.ViewModels.Ai;
+
+/// <summary>The user's rules for using AI (Domain/AiSettings.Data).</summary>
+public sealed class AiRules
+{
+    public const int MaxDailyLimit = 1000;
+    public const int MaxParallelLimit = 5;
+
+    /// <summary>Off until the person turns it on: nothing is sent before that.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Jira project keys whose issues are never sent.</summary>
+    public List<string> BlockedProjects { get; set; } = [];
+
+    public int DailyLimit { get; set; } = 100;
+    public int MaxParallel { get; set; } = 2;
+
+    /// <summary>Feature (Constants/AiFeatures.Selectable) → connection id; a feature that is missing takes the first enabled connection.</summary>
+    public Dictionary<string, int> FeatureConnections { get; set; } = [];
+
+    /// <summary>The last check of the estimates against finished work; written by the server only.</summary>
+    public AiEstimateTrial? EstimateTrial { get; set; }
+}
+
+/// <summary>How the AI's hours compared with the person's own estimates on finished subtasks.</summary>
+/// <param name="MineError">How far the person's estimates were from the logged hours on average, in hours.</param>
+/// <param name="Same">Subtasks whose logged hours equal the estimate exactly: many of them make the comparison weak.</param>
+/// <param name="Passed">Opens the suggestions for several parents at once, for this model only.</param>
+public sealed record AiEstimateTrial(DateTime At, int ConnectionId, string Model, int Count, decimal MineError, decimal AiError, int Same, bool Passed);
+
+/// <summary>A connection as the page shows it. Never carries the key.</summary>
+public sealed record AiConnectionView(
+    int Id,
+    string Name,
+    string Kind,
+    string? BaseUrl,
+    string Model,
+    string? Effort,
+    bool HasSecret,
+    bool Enabled,
+    DateTime? CheckedAt,
+    string? CheckResult,
+    string? CheckMessage);
+
+/// <summary>The connection form. An empty secret keeps the saved one.</summary>
+public sealed class AiConnectionInput
+{
+    public int? Id { get; set; }
+    public string? Name { get; set; }
+    public string? Kind { get; set; }
+    public string? BaseUrl { get; set; }
+    public string? Model { get; set; }
+    public string? Effort { get; set; }
+    public string? Secret { get; set; }
+}
+
+public sealed record AiModelView(string Id, string Name);
+
+/// <summary>What a check found: whether the service accepted the key and knows the model, and its models.</summary>
+public sealed record AiCheckView(bool Ok, string Message, IReadOnlyList<AiModelView> Models);
+
+/// <summary>Requests of the last 30 days, per connection and model.</summary>
+/// <param name="CostUsd">Estimated from the price list in Services/Ai/AiPricing.cs; null when a price is not known.</param>
+public sealed record AiUsageRow(string Connection, string Model, int Runs, int Failed, long InputTokens, long OutputTokens, long AverageMs, decimal? CostUsd);
+
+/// <param name="Ready">AI is on and has a connection: the other screens show their AI buttons.</param>
+/// <param name="Bulk">Suggestions for several parents at once are open.</param>
+public sealed record AiReady(bool Ready, bool Bulk, int MaxParallel);
+
+public sealed record AiState(AiReady Ready, AiRules Rules, IReadOnlyList<AiConnectionView> Connections, IReadOnlyList<AiUsageRow> Usage, int UsedToday);
+
+public sealed class AiIdRequest
+{
+    public int Id { get; set; }
+}
+
+public sealed class AiEnableRequest
+{
+    public int Id { get; set; }
+    public bool Enabled { get; set; }
+}
+
+public sealed class AiOrderRequest
+{
+    public List<int> Ids { get; set; } = [];
+}
+
+public sealed class AiTrialRequest
+{
+    public string? Text { get; set; }
+    public int? ConnectionId { get; set; }
+}
+
+public sealed class AiRunRequest
+{
+    public string? PreviewId { get; set; }
+    public int ConnectionId { get; set; }
+}
+
+/// <summary>Exactly what will be sent and to whom. Sending names the preview, never a text.</summary>
+public sealed record AiPreviewView(
+    string Id,
+    string Instructions,
+    string Content,
+    IReadOnlyDictionary<string, int> Masked,
+    int ConnectionId,
+    string ConnectionName,
+    string Model,
+    IReadOnlyList<string> Notes);
+
+/// <param name="RunId">The request's own number (Domain/AiRun).</param>
+/// <param name="Text">The answer of a feature without a form; the others answer in <paramref name="Answer"/>.</param>
+/// <param name="Answer">One of the records in Services/Ai/AiAnswers.cs.</param>
+/// <param name="Next">After a failure: the next enabled connection, offered to the person; Toolkit never switches by itself.</param>
+public sealed record AiRunView(
+    bool Ok,
+    string? Text,
+    object? Answer,
+    string? Message,
+    string? Model,
+    long InputTokens,
+    long OutputTokens,
+    int DurationMs,
+    decimal? CostUsd,
+    AiNextConnection? Next,
+    int RunId = 0);
+
+public sealed class AiIssueRequest
+{
+    public string? Key { get; set; }
+
+    /// <summary>The title typed for the new subtask.</summary>
+    public string? Title { get; set; }
+}
+
+public sealed class AiWorklogRequest
+{
+    public string? Key { get; set; }
+
+    /// <summary>yyyy-MM-dd.</summary>
+    public string? Date { get; set; }
+    public string? Spent { get; set; }
+
+    /// <summary>What is in the text box now.</summary>
+    public string? Text { get; set; }
+}
+
+public sealed class AiUsedRequest
+{
+    public int RunId { get; set; }
+    public string? Estimate { get; set; }
+}
+
+/// <summary>One finished subtask of the estimate check, with the preview of what is asked about it.</summary>
+public sealed record AiTrialItem(string Key, string Summary, decimal EstimateHours, decimal LoggedHours, AiPreviewView Preview);
+
+public sealed record AiNextConnection(int Id, string Name, string Model);

@@ -20,6 +20,10 @@
     <Content Include="Content\**" Exclude="Content\uploads\**" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ToolboxWeb.Tests" />
+  </ItemGroup>
+
   <!-- The license texts exchanged with the license server (TKT1, TKL1, TKH1): one definition for both apps. -->
   <ItemGroup>
     <Compile Include="..\ToolkitLicense.Web\Infrastructure\WireFormat.cs" Link="Infrastructure\Licensing\WireFormat.cs" />
@@ -37,6 +41,10 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.6" />
     <!-- Installer and in-app updates of the desktop copy (MIT; tools/release, DesktopUpdateService). -->
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- AI connections (Infrastructure/Ai): the two providers' own SDKs. -->
+    <PackageReference Include="Anthropic" Version="13.25.0" />
+    <!-- 2.8.0 is the last one that leaves Microsoft.Extensions.* at 9.x: later ones break the build on .NET 9 (CS0433). -->
+    <PackageReference Include="OpenAI" Version="2.8.0" />
   </ItemGroup>
 
 </Project>

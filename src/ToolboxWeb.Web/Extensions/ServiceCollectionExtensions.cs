@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using ToolboxWeb.Web.Infrastructure.Ai;
 using ToolboxWeb.Web.Infrastructure.Excel;
 using ToolboxWeb.Web.Infrastructure.DacFx;
 using ToolboxWeb.Web.Infrastructure.Jira;
@@ -6,6 +7,7 @@ using ToolboxWeb.Web.Infrastructure.Notes;
 using ToolboxWeb.Web.Infrastructure.SqlProfiler;
 using ToolboxWeb.Web.Infrastructure.SqlSchema;
 using ToolboxWeb.Web.Services;
+using ToolboxWeb.Web.Services.Ai;
 using ToolboxWeb.Web.ViewModels.Jira;
 
 namespace ToolboxWeb.Web.Extensions;
@@ -46,6 +48,19 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJiraTreeService, JiraTreeService>();
         services.AddScoped<IJiraIssueCreateService, JiraIssueCreateService>();
         services.AddScoped<IUserClaimsPrincipalFactory<Domain.ApplicationUser>, ToolboxUserClaimsPrincipalFactory>();
+
+        // AI (docs/AI_PLAN.md): the connectors hold no state; previews and running requests outlive a page request.
+        services.AddSingleton<AiAccess>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IAiSecretProtector, AiSecretProtector>();
+        services.AddSingleton<AnthropicConnector>();
+        services.AddSingleton<OpenAiConnector>();
+        services.AddSingleton<IAiConnectorFactory, AiConnectorFactory>();
+        services.AddSingleton<AiPreviewStore>();
+        services.AddSingleton<AiRunGate>();
+        services.AddScoped<IAiConnectionService, AiConnectionService>();
+        services.AddScoped<IAiTaskService, AiTaskService>();
+        services.AddScoped<IAiJiraService, AiJiraService>();
 
         services.AddOptions<SqlSchemaOptions>().BindConfiguration("SchemaCompare");
         services.AddOptions<ToolboxWeb.Web.Infrastructure.Files.FilesOptions>().BindConfiguration("Files");

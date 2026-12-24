@@ -34,7 +34,7 @@
         const find = (name) => modal.querySelector(`[data-rq-accept-${name}]`);
         const els = {
             form: find('form'), fields: find('fields'), rows: find('rows'), state: find('state'),
-            cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
+            aiBar: find('ai-bar'), cancel: find('cancel'), edit: find('edit'), ok: find('ok'), close: modal.querySelector('.btn-close')
         };
 
         // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
@@ -45,7 +45,7 @@
 
         // { today, phase: 'edit'|'running'|'done', rows }
         // rows: [{ parent, status: 'loading'|'error'|'blocked'|'ready', form, error, box, type, start, picker, initial,
-        //          sent, route, move, state, key, issue, message, startError, fresh }]
+        //          sent, route, move, state, key, issue, message, startError, fresh, ai }]   ai: the panel that suggests hours
         //   box: its <li>, kept while the results are shown; type, start: mover.list; sent: what is written
         //   state: wait | running | created | failed | missing | unknown;  move: { state } or the result of mover.write
         let now = null;
@@ -55,6 +55,11 @@
         const complete = (row) => made(row) && !row.startError && (!row.route || Boolean(row.move?.ok));
         const open = () => now.rows.filter((row) => row.status === 'ready' && !made(row));
         const input = (row, name) => row.box.querySelector(`[data-rq-accept-input="${name}"]`);
+
+        // One button for every row, once the estimate check let it (ToolboxAi.all).
+        const ai = window.ToolboxAi;
+        const aiAll = ai?.all(find('ai-all'), find('ai-state'), () => (now?.phase === 'edit' ? open().map((row) => row.ai).filter(Boolean) : []));
+        if (!ai) els.aiBar.remove();
 
         // -------------------------------------------------------------- open and read
 
@@ -118,7 +123,7 @@
                         : `<span class="wf-move-bad">${icon('triangle-alert')}<span>${esc(row.error)}</span></span>`
                             + (status === 'error' ? `<button type="button" class="btn btn-link btn-sm" data-rq-accept-retry>${esc(text.Retry)}</button>` : '')}</div>`)
                 + `<button type="button" class="btn btn-link btn-sm rq-accept-remove" data-rq-accept-remove aria-label="${esc(fmt(text['Log.Remove'], parent.key))}" title="${esc(fmt(text['Log.Remove'], parent.key))}">${icon('x')}</button>`
-                + '<div class="rq-accept-notes" data-rq-accept-notes></div>';
+                + '<div class="rq-accept-notes" data-rq-accept-notes></div><div class="ai-slot rq-accept-ai" data-rq-accept-ai></div>';
             if (status === 'ready') fill(row);
         }
 
@@ -143,6 +148,7 @@
             const dated = has('due', 'duedate');
             row.picker?.enable(dated);
             setDue(row, dated ? now.today : '');
+            if (ai && form.fields.includes('timetracking')) dressAi(row);
             row.initial = JSON.stringify(typed(row));
             const draft = drafts.get(parent.key);
             if (!draft) return;
@@ -150,6 +156,22 @@
             row.type.value = draft.type;
             row.start.value = draft.start;
             setDue(row, draft.due);
+        }
+
+        /** "Suggest hours" of one row: fills its estimate only when the person says so. */
+        function dressAi(row) {
+            row.ai = ai.estimate({
+                browseBase: config.browseBase,
+                request: () => ({ key: row.parent.key, title: titleOf(row) }),
+                changed: () => aiAll.update(),
+                onUse(written) {
+                    const before = input(row, 'estimate').value;
+                    const put = (value) => { input(row, 'estimate').value = value; setError(row, 'estimate', ''); };
+                    put(written);
+                    return () => put(before);
+                }
+            });
+            row.box.querySelector('[data-rq-accept-ai]').replaceChildren(row.ai.el);
         }
 
         function setDue(row, iso) {
@@ -208,6 +230,7 @@
             const reading = now.rows.some((row) => row.status === 'loading') || rows.some((row) => routeOf(row) === undefined);
             els.ok.disabled = reading || !rows.length;
             els.ok.textContent = rows.length ? fmt(text['Accept.Submit'], number(rows.length)) : text['New.accept'];
+            aiAll?.update();
             const last = now.rows.filter((row) => !made(row)).length < 2;
             els.rows.querySelectorAll('[data-rq-accept-remove]').forEach((button) => { button.disabled = last; });
         }
@@ -264,7 +287,7 @@
 
         function finish(current) {
             const fresh = current.rows.filter((row) => row.fresh);
-            fresh.forEach((row) => { row.fresh = false; drafts.delete(row.parent.key); });
+            fresh.forEach((row) => { row.fresh = false; drafts.delete(row.parent.key); ai?.used(row.ai?.runId, row.sent.estimate); });
             current.phase = 'done';
             if (fresh.length) onCreated(fresh.map((row) => ({ issues: [row.issue], parentKey: row.parent.key })));
             render();
@@ -368,6 +391,7 @@
                 read(now, row);
             } else if (row && event.target.closest('[data-rq-accept-remove]')) {
                 now.rows = now.rows.filter((x) => x !== row);
+                row.ai?.close();
                 mover.unwidget(row.box);
                 row.box.remove();
                 update();
@@ -393,6 +417,7 @@
                 });
             }
             now = null;
+            current.rows.forEach((row) => row.ai?.close());
             mover.unwidget(els.rows);
             els.rows.innerHTML = '';
             const lost = current.rows.filter((row) => row.state === 'unknown').map((row) => row.parent.key);
