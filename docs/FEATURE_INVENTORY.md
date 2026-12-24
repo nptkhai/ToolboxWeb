@@ -61,6 +61,7 @@ Lưu ý:
 | Thống kê | `/statistics.html` (link cũ `/jira-dashboard.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G J |
 | Quản lý công việc (2 tab) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G W |
 | Yêu cầu (subtask Jira) | `/requests.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G Y |
+| Cây dự án (Epic, issue, subtask) | `/project-tree.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G B |
 | Lập lịch (subtask theo tuần) | `/schedule.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G K |
 | Danh mục | `/catalogs.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G M |
 | Quy trình | `/workflow.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G R |
@@ -587,15 +588,19 @@ Kế hoạch và các quyết định: `docs/REQUESTS_SCREEN_PLAN.md`. Đã xong
 | JREQ-12 | Tạo subtask trên Jira: **Tiếp nhận** (việc chờ tiếp nhận), **Tạo subtask xử lý lại** (việc bị mở lại; tiêu đề có `[Xử lý lại]`, loại `Fixing bug`), **Thêm subtask cùng cha**; từ cảnh báo, tab Subtask cùng cha, menu chuột phải hoặc phím N. Điền sẵn tiêu đề, Sub-task Type, hạn, ưu tiên theo cha, giao cho tôi; ước tính `4h`, `1d 2h`, `1,5h`; chép mô tả của cha. Cảnh báo khi trùng tiêu đề, hạn đã qua hoặc muộn hơn cha, cha đã đóng | | |
 | JREQ-13 | Mỗi dòng tiêu đề tạo một subtask (tối đa 10). Trạng thái ban đầu mặc định `To Do`; chọn `In Progress` thì tạo xong tự chuyển, chuyển lỗi thì giữ subtask và cho thử lại riêng bước này. Tùy chọn chuyển luôn issue cha sang `In Developing`, mặc định bật khi tiếp nhận và xử lý lại | | |
 | JREQ-14 | Không tạo trùng khi mất mạng hoặc bấm hai lần: kết quả chưa rõ thì phải bấm "Kiểm tra lại trên Jira", Jira chưa có mới được tạo lại | | |
-| JREQ-15 | **Log giờ** cho một hoặc nhiều subtask (tối đa 20) từ chi tiết, thanh chọn nhiều, menu chuột phải hoặc phím L: ngày, thời gian làm (`1h 30m`, `1,5h`), giờ bắt đầu tự nối tiếp (bỏ giờ nghỉ trưa và log đã có, sửa được), nội dung, ước tính còn lại (tự giảm, giữ nguyên, về 0). Bấm một lần để điền phần ước tính còn lại hoặc phần còn thiếu của ngày | | |
-| JREQ-15A | Hộp **Log giờ** (màn Yêu cầu và Lập lịch) **điền sẵn thời gian** theo ước tính, hoặc phần còn lại nếu đã log một phần; sửa được trước khi ghi | | |
+| JREQ-15 | **Log giờ** cho một hoặc nhiều subtask (tối đa 20) từ chi tiết, thanh chọn nhiều, menu chuột phải hoặc phím L: ngày, thời gian làm (`1h 30m`, `1,5h`), giờ bắt đầu tự nối tiếp (bỏ giờ nghỉ trưa và log đã có, sửa được), nội dung, ước tính còn lại (tự giảm, giữ nguyên, về 0). Bấm nhanh `30m`, `1h`, `2h`, `4h`, `8h`, kèm giờ gợi ý (phần còn thiếu của ngày, ước tính còn lại, giờ đã làm) chỉ ghi số giờ, trỏ vào mới nói lý do | | |
+| JREQ-15A | Hộp **Log giờ** (mọi màn Jira) **điền sẵn thời gian** theo ước tính, hoặc phần còn lại nếu đã log một phần, và **điền sẵn nội dung** bằng tiêu đề subtask; sửa được trước khi ghi | | |
+| JREQ-15B | Hộp log và hộp chuyển trạng thái **chia cụm theo issue cha**: đầu cụm là issue kèm ô chọn trạng thái của nó, bên dưới là từng subtask kèm ô trạng thái riêng; chọn nhiều subtask thì có thêm ô "Chuyển tất cả subtask sang". Issue chỉ chuyển khi các subtask trong cụm đã ghi xong | | |
+| JREQ-15C | **Bắt đầu lúc**: chọn trong danh sách mỗi 30 phút (giờ đã có log thì mờ và ghi mã việc) hoặc gõ giờ bất kỳ, cả giờ lẻ: `16`, `930`, `16:15` | | |
+| JREQ-15D | **Ngày log mặc định là hạn của subtask** (hạn chưa tới, hoặc lùi quá giới hạn WorklogPRO thì là hôm nay). Log ngày khác hạn thì hạn subtask đổi theo, mỗi dòng có ô đánh dấu riêng; việc còn làm tiếp và hạn muộn hơn hôm nay thì không đánh dấu sẵn | | |
+| JREQ-15E | **Đồng bộ issue cha**: đánh dấu thì issue cha hiện ô chọn trạng thái và đổi hạn theo ngày log; không đánh dấu thì chỉ hiện tên, không đổi gì. Đánh dấu sẵn khi issue thuộc loại đã chọn ở màn Danh mục và đang giao cho mình. Còn subtask khác tới hạn muộn hơn thì lấy ngày đó | | |
 | JREQ-16 | Ô **Làm thêm giờ (OT)** ghi vào "Over Time?" của WorklogPRO, đọc lại sau khi ghi và báo nếu Jira lưu khác. Jira không có WorklogPRO thì ẩn ô này | | |
 | JREQ-17 | Log xong tự chuyển trạng thái (tùy chọn): log trước, chuyển sau; log lỗi thì giữ nguyên trạng thái, việc khác vẫn tiếp tục. "Chỉ chuyển trạng thái, không log" khi không cần log | | |
-| JREQ-18 | Cảnh báo, không chặn: quá giờ trong ngày mà không đánh dấu OT, ngày nghỉ, trùng khung giờ, giờ chưa tới, vượt ước tính. Không ghi trùng khi mất mạng hoặc bấm hai lần, như JREQ-14 | | |
+| JREQ-18 | Cảnh báo, không chặn: quá giờ trong ngày mà không đánh dấu OT, ngày nghỉ, trùng khung giờ (ghi rõ trùng với log nào, từ mấy giờ đến mấy giờ, kèm nút đổi sang giờ trống kế tiếp), giờ chưa tới, vượt ước tính. Không ghi trùng khi mất mạng hoặc bấm hai lần, như JREQ-14 | | |
 | JREQ-19 | **Chặn** log cho ngày lùi quá giới hạn của WorklogPRO (đang là 1 ngày): báo ngay dưới ô Ngày, ghi rõ ngày sớm nhất được log; vai trò được miễn thì không chặn | | |
 | JREQ-20 | Chia giờ còn thiếu của ngày cho các dòng trống theo ước tính, từng 15 phút; xem và sửa trước khi ghi | | |
-| JREQ-21 | Gợi ý "Đã làm khoảng …" theo thời gian subtask ở trạng thái đang xử lý, chỉ tính giờ làm và trừ giờ đã log; bấm mới điền | | |
-| JREQ-22 | Thêm hoặc bỏ subtask ngay trong hộp log; chọn từng dòng có chuyển trạng thái hay không | | |
+| JREQ-21 | Gợi ý giờ đã làm theo thời gian subtask ở trạng thái đang xử lý, chỉ tính giờ làm và trừ giờ đã log; bấm mới điền | | |
+| JREQ-22 | Thêm hoặc bỏ subtask ngay trong hộp log; mỗi dòng chọn trạng thái riêng hoặc giữ nguyên | | |
 | JREQ-23 | Sau khi log: ước tính còn lại bằng 0 thì hỏi chuyển `Done`; mọi subtask của cha đã xong thì gợi ý chuyển issue cha | | |
 | JREQ-24 | Xóa log vừa ghi ngay trong hộp kết quả (hỏi lại một lần): chỉ log của mình, trả ước tính còn lại về như cũ, không đổi trạng thái | | |
 | JREQ-25 | **Tiếp nhận nhiều**: đánh dấu các dòng chờ tiếp nhận (tối đa 20) rồi bấm "Tiếp nhận N issue" (hoặc phím N, menu chuột phải). Mỗi issue cha một dòng: tiêu đề của cha, Sub-task Type `Developing`, `To Do`, `2h`, hạn hôm nay, sửa được; ưu tiên theo cha, giao cho tôi. Tạo xong issue cha tự chuyển sang `In Developing`, chỉ ghi chú. Dòng lỗi không chặn dòng khác, làm tiếp được phần còn lại, không tạo trùng (JREQ-14) | | |
@@ -642,6 +647,33 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 
 ---
 
+## 12e. Cây dự án (JTREE)
+
+Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/PROJECT_TREE_PLAN.md`.
+
+### Chức năng đang có
+
+| Mã | Chức năng | Đánh giá | Ghi chú của bạn |
+|---|---|---|---|
+| JTREE-01 | Chọn dự án bằng ô gõ mã hoặc tên, nhóm "Gần đây" ở trên; tải lại, mở hết, thu gọn, ẩn việc đã xong | | |
+| JTREE-02 | Cây Dự án → Epic (lồng nhau được) → Issue → Subtask dựng từ Epic Link, liên kết "is parent of" và subtask. Epic và issue hiện trước, subtask nạp ở nền; mở hết hơn 12.000 dòng vẫn mượt | | |
+| JTREE-03 | Lọc theo mã hoặc tiêu đề, không phân biệt dấu, giữ đường dẫn tới chỗ khớp và tô chữ khớp | | |
+| JTREE-04 | Ghim một nhánh mở mặc định cho mỗi dự án (trên dòng, ở chi tiết, phím P). Lưu trong trình duyệt | | |
+| JTREE-05 | Chi tiết nhánh: đường dẫn, lên nhánh cha, thông tin, nhân sự, giờ ước tính / đã log / còn lại (issue gồm subtask, Epic cộng các issue ngay bên trong), mô tả, bảng nhánh con, liên kết công việc | | |
+| JTREE-06 | Bấm mã mở nhánh đó trên cây, kể cả mã của dự án khác; nút Back và liên kết gửi cho người khác dùng được; icon cạnh mã mở Jira | | |
+| JTREE-07 | Tạo issue ở gốc dự án hoặc trong Epic, dự án và nhánh cha khóa cố định; tạo subtask trong issue hoặc ngay trong Epic. Nút không dùng được thì khóa và nói lý do; không tạo trùng khi mất kết nối | | |
+| JTREE-08 | Chuyển trạng thái (chi tiết, chuột phải, phím T), log giờ cho subtask (phím L), dùng chung hộp thoại với các màn Jira khác | | |
+| JTREE-09 | Kéo thanh giữa để đổi độ rộng (chuột, ← →, bấm đúp về mặc định); điện thoại xếp dọc | | |
+| JTREE-10 | Menu chuột phải ở Yêu cầu, Lập lịch, Quy trình có "Xem trên cây dự án" | | |
+
+### Đã biết / chưa kiểm tra
+
+- Số mục trên cây khớp Jira thật ở 4 dự án (24/12/2026). Tạo issue mới kiểm bằng dữ liệu giả; các bước tự thử ở mục 6 của kế hoạch.
+- Thứ tự theo Rank của Jira, có thể khác thứ tự kéo tay trong BigPicture.
+- Bản Web đã kiểm bằng dữ liệu giả; chưa thử bản Desktop.
+
+---
+
 ## 12a. Danh mục Jira (JCAT)
 
 ### Chức năng đang có
@@ -652,7 +684,7 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JCAT-02 | Chỉ đồng bộ khi bấm "Đồng bộ" (từng dòng hoặc tất cả). Lần đầu, khi chưa có danh mục nào, Toolkit tự lấy một lần (trừ Version), mỗi phiên trình duyệt thử một lần; không đồng bộ khi đăng nhập hay tải lại trang | | |
 | JCAT-03 | Nơi lưu: site IIS và máy tính lưu trong cơ sở dữ liệu theo tài khoản và địa chỉ Jira (bảng `JiraCatalogs`); bản Web lưu trên trình duyệt (localStorage, khoảng 100–250 KB với dữ liệu thật), trạng thái chờ và giờ/ngày trong cookie | | |
 | JCAT-04 | Xem từng danh mục trong hộp thoại có ô tìm | | |
-| JCAT-05 | Thiết lập: danh sách **trạng thái chờ** (tính là đang làm, không tính trễ hạn; mặc định Pending, Waiting for support / customer / approval, Escalated, In Following Up, Work in progress) và dự án lấy Version | | |
+| JCAT-05 | Thiết lập: danh sách **trạng thái chờ** (tính là đang làm, không tính trễ hạn; mặc định Pending, Waiting for support / customer / approval, Escalated, In Following Up, Work in progress) và dự án lấy Version; danh sách **loại issue cha tự đánh dấu "Đồng bộ issue cha"** khi log giờ (JREQ-15E; mặc định Story, Task, Bug, Bug after release, Enhancement, Improvement, New Feature, Support; bản Web lưu trên trình duyệt) | | |
 | JCAT-06 | Các màn Jira dùng danh mục: ô Dự án / Trạng thái / Sub-task Type / Người thực hiện / Người báo cáo ở tab Tìm kiếm (Kendo ComboBox, vẫn gõ được giá trị khác), danh sách dự án ở Sắp xếp tự động, cột Sub-task Type, bảng "Giờ đã log theo loại công việc" ở Thống kê | | |
 | JCAT-07 | Cách tính dùng chung (`JiraRules`): trạng thái lấy theo nhóm trạng thái của Jira (Cancelled, Rejected là xong), trạng thái chờ không trễ hạn, giờ tính từ giây, "1d" theo số giờ/ngày của Jira, ngày giờ đổi sang giờ Việt Nam | | |
 | JCAT-08 | Danh mục **Workflow**: dò workflow scheme của mọi dự án qua API quản trị dự án của Jira (`/rest/projectconfig/1/workflowscheme/{key}`; chỉ đọc được dự án tài khoản quản trị, dự án Jira báo dùng chung scheme thì không hỏi lại), rồi đọc mỗi workflow một lần (`/rest/projectconfig/1/workflow`): scheme, loại issue → workflow (gán riêng hoặc theo mặc định), trạng thái theo thứ tự, bước chuyển (từ, tên, đến). Trang hiện tiến độ khi đang dò; không có trong lần tự đồng bộ đầu tiên | | |

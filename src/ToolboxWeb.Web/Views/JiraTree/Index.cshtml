@@ -1,0 +1,152 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@model string
+@inject ICurrentUserService CurrentUser
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Project tree (Jira group): a project's epics, issues and subtasks on the left, the picked branch
+    on the right, and new issues made right in that branch (_IssueDialog; subtasks, status changes and
+    logs use the dialogs of the Requests and Workflow screens). Drawn by Content/js/jira-tree.js; what
+    is whose parent is in Content/js/jira-tree-rules.js.
+*@
+@{
+    ViewData["Title"] = T["JiraTree.Title"];
+    string[] keys =
+    [
+        "Project", "ProjectPlaceholder", "Recent", "AllProjects", "Loaded", "Tree", "FilterNone", "FilterReading", "Loading", "LoadFailed", "SubtasksFailed", "BranchFailed", "Retry", "Truncated",
+        "PickProject", "NotInProject", "PinGone", "Pin", "Unpin", "PinShort", "PinnedShort", "Pinned", "Unpinned", "Locked", "Crumbs", "Up", "OpenInJira", "CopyKey", "Copied",
+        "New.issue", "New.subtask", "Add.issue", "Add.subtask", "Hint.project", "Hint.epic", "Hint.issue", "Hint.subtask",
+        "Why.pickIssue", "Why.pickEpic", "Why.lastLevel", "Why.noRight", "Why.noEpicField", "Details", "People",
+        "Field.Key", "Field.Category", "Field.Lead", "Field.Type", "Field.Status", "Field.Priority", "Field.Due", "Field.Assignee", "Field.Creator", "Field.Reporter", "Field.Updated",
+        "NoDue", "Late", "Unassigned", "NoEstimate", "Hours.Estimate", "Hours.Spent", "Hours.Left", "Hours.Over", "Hours.issue", "Hours.epic", "Hours.epicOwn", "DoneOf",
+        "Description", "NoDescription", "More", "Less", "ForeignEpic", "LostParent", "Children.project", "Children.epic", "Children.issue", "Inside", "Next",
+        "Empty.project", "Empty.epic", "Empty.issue", "Col.Type", "Col.Key", "Col.Title", "Col.Status", "Col.Assignee", "Col.Estimate", "Links", "Moved",
+        "Keys.Up", "Keys.Pin", "Keys.New", "Keys.Move", "Keys.Log", "Cmd.New", "Cmd.Expand", "Cmd.Collapse", "Cmd.Reload"
+    ];
+    // The "new issue" dialog: its own texts win over those of the "new subtask" dialog of the same name.
+    string[] issueKeys =
+    [
+        "Create.Branch", "Create.RootBranch", "Create.RootNote", "Create.Nobody", "Create.TitleTooLong", "Create.WarnTwin", "Create.WarnEpicDone", "Create.Submit",
+        "Create.State.failed", "Create.State.unknown", "Create.State.missing", "Create.AgainIssue", "Create.Done", "Create.LeftUnknownIssue"
+    ];
+    var text = JiraDialogTexts.Create.Concat(JiraDialogTexts.Log).Append("Create.Me").ToDictionary(k => k, k => T["JiraRequests." + k].Value);
+    foreach (var key in keys.Concat(issueKeys))
+    {
+        text[key] = T["JiraTree." + key].Value;
+    }
+
+    foreach (var key in new[] { "Move.LoadingSteps", "Move.ResolutionNeeded", "Move.ResolutionOptional" })
+    {
+        text[key] = T["JiraWorkflow." + key].Value;
+    }
+
+    // Here it is the first subtask as often as one more.
+    text["Create.Title.add"] = T["JiraTree.New.subtask"].Value;
+    text["NoDue"] = T["JiraTree.NoDue"].Value;
+    var issueText = new[] { "Create.FormFailed", "Create.NotAllowed", "Create.WrongBranch", "Create.OtherRequired", "Create.TitleNeeded", "Create.WarnDuePast", "Create.WarnDueLater" }
+        .ToDictionary(k => k, k => T["JiraTree." + k].Value);
+    var config = new
+    {
+        browseBase = Model.TrimEnd('/'),
+        storageKey = BrowserStorageKey.ForUser("toolbox.jiraTree.prefs.v1", CurrentUser.UserId),
+        pageUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraTreeHtml),
+        issuesUrl = Url.Action("Issues", "JiraTree"),
+        subtasksUrl = Url.Action("Subtasks", "JiraTree"),
+        branchUrl = Url.Action("Branch", "JiraTree"),
+        rowsUrl = Url.Action("Rows", "JiraTree"),
+        issueFormUrl = Url.Action("IssueForm", "JiraTree"),
+        issueUrl = Url.Action("Issue", "JiraTree"),
+        subtaskFormUrl = Url.Action("SubtaskForm", "JiraRequests"),
+        subtaskUrl = Url.Action("Subtask", "JiraRequests"),
+        historyUrl = Url.Action("History", "JiraRequests"),
+        logFormUrl = Url.Action("LogForm", "JiraRequests"),
+        logDayUrl = Url.Action("LogDay", "JiraRequests"),
+        logUrl = Url.Action("Worklog", "JiraRequests"),
+        logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
+        catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        maxRows = JiraTreeService.MaxRows,
+        maxIssues = JiraTreeService.MaxIssues,
+        maxTitles = JiraSubtaskService.MaxTitles,
+        maxTitleLength = JiraSubtaskService.MaxTitleLength,
+        maxLogIssues = JiraWorklogService.MaxIssues,
+        maxLogComment = JiraWorklogService.MaxCommentLength,
+        text,
+        issueText
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-tree.css" asp-append-version="true" />
+}
+
+<div class="wf-page jt-page" data-jt-page>
+    <div class="tbx-toolbar tbx-list-toolbar wf-toolbar" role="toolbar" aria-label="@T["JiraTree.Toolbar"]">
+        <div class="jt-project">
+            <label class="wf-status-label" for="jt-project">@T["JiraTree.Project"]</label>
+            <span class="jt-project-box" data-jt-project></span>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-jt-reload disabled><tbx-icon name="refresh-cw" />@T["JiraTree.Reload"]</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-jt-expand disabled><tbx-icon name="chevrons-up-down" />@T["JiraTree.Expand"]</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-jt-collapse disabled><tbx-icon name="chevrons-down-up" />@T["JiraTree.Collapse"]</button>
+        <div class="form-check rq-check-line">
+            <input class="form-check-input" type="checkbox" id="jt-hide-done" data-jt-hide-done />
+            <label class="form-check-label" for="jt-hide-done">@T["JiraTree.HideDone"]</label>
+        </div>
+        <span class="tbx-toolbar-spacer"></span>
+        <span class="wf-muted" data-jt-loaded role="status"></span>
+    </div>
+
+    <div class="tbx-panel jt-workspace" data-jt-workspace>
+        <section class="jt-side" aria-labelledby="jt-title" data-jt-side>
+            <div class="jt-side-head">
+                <h2 class="wf-list-title" id="jt-title" data-jt-title></h2>
+                <span class="wf-muted jt-reading" role="status" data-jt-reading hidden>@T["JiraTree.Reading"]</span>
+            </div>
+            <div class="wf-search jt-filter">
+                <label class="visually-hidden" for="jt-filter">@T["JiraTree.Filter"]</label>
+                <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+                <input class="form-control form-control-sm" id="jt-filter" type="search" autocomplete="off" placeholder="@T["JiraTree.FilterPlaceholder"]" data-jt-filter disabled />
+            </div>
+            <div class="jt-notes" data-jt-notes role="status"></div>
+            <div data-jt-state></div>
+            <div class="jt-tree" role="tree" tabindex="0" aria-label="@T["JiraTree.TreeLabel"]" data-jt-tree hidden>
+                <div class="jt-canvas" role="presentation" data-jt-canvas></div>
+            </div>
+        </section>
+        <div class="jt-resizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="@T["JiraTree.Resizer"]" title="@T["JiraTree.Resizer"]" data-jt-resizer></div>
+        <section class="jt-main" aria-label="@T["JiraTree.Detail"]" data-jt-main>
+            <div class="jt-bar" data-jt-bar></div>
+            <div class="jt-body" tabindex="-1" data-jt-body></div>
+        </section>
+    </div>
+
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+</div>
+
+<partial name="_JiraMoveDialog" model="Model" />
+<partial name="_IssueDialog" />
+<partial name="~/Views/JiraRequests/_SubtaskDialog.cshtml" />
+<partial name="~/Views/JiraRequests/_LogDialog.cshtml" />
+
+<script id="jira-tree-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_JiraCatalogScript" model="Model" />
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
+    <script src="~/js/jira-tree-rules.js" asp-append-version="true"></script>
+    <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    <script src="~/js/jira-subtask.js" asp-append-version="true"></script>
+    <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
+    <script src="~/js/jira-issue-create.js" asp-append-version="true"></script>
+    <script src="~/js/jira-tree.js" asp-append-version="true"></script>
+}

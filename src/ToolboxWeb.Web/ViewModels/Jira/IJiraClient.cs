@@ -77,6 +77,29 @@ public interface IJiraClient : IDisposable
     /// <summary>Creates one subtask and returns its key.</summary>
     Task<string> CreateSubtaskAsync(JiraNewSubtask subtask, CancellationToken cancellationToken = default);
 
+    // The Project tree screen (Services/JiraTreeService.cs, Services/JiraIssueCreateService.cs).
+
+    /// <summary>One page of a project's issues (subtasks: its subtasks alone, else everything but them), in Jira's rank order.</summary>
+    Task<JiraTreePage> GetTreePageAsync(string project, bool subtasks, int startAt, int maxResults, CancellationToken cancellationToken = default);
+
+    /// <summary>The "is parent of" links that start in a project; empty when this Jira has no such link type.</summary>
+    Task<List<JiraTreeLink>> GetParentLinksAsync(string project, CancellationToken cancellationToken = default);
+
+    /// <summary>One issue in full, read by its key.</summary>
+    Task<JiraBranch> GetBranchAsync(string issueKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Several issues with their hours; one this account cannot see is left out.</summary>
+    Task<List<JiraTreeRow>> GetTreeRowsAsync(IReadOnlyList<string> issueKeys, CancellationToken cancellationToken = default);
+
+    /// <summary>The issue types this account may create in a project, with what their create screens take.</summary>
+    Task<JiraIssueForm> GetIssueFormAsync(string project, CancellationToken cancellationToken = default);
+
+    /// <summary>The highest issue number of a project the search index knows; 0 when it has no issue.</summary>
+    Task<int> GetLastNumberAsync(string project, CancellationToken cancellationToken = default);
+
+    /// <summary>Creates one issue and returns its key.</summary>
+    Task<string> CreateIssueAsync(JiraNewIssue issue, CancellationToken cancellationToken = default);
+
     // Logging time (Services/JiraWorklogService.cs).
 
     /// <summary>An issue's estimate, time spent and left, and the signed-in account's own logs, read by its key.</summary>

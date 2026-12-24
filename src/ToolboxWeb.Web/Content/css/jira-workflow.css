@@ -1370,56 +1370,164 @@ a.wf-key {
     }
 }
 
-/* ------------------------------------------------------------------ parents of finished subtasks (jira-move.js) */
+/* ------------------------------------------------------------------ a card per parent issue (jira-move.js, jira-worklog.js) */
 
-.wf-parents {
-    border-top: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
+.wf-cluster {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
     margin-top: var(--space-3);
-    padding-top: var(--space-3);
 }
 
-    .wf-parents[hidden] {
-        display: none;
+/* The parent: what the rows below belong to. */
+.wf-cluster-head {
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    padding: var(--space-3) var(--space-4);
+}
+
+.wf-cluster-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .wf-cluster-rows > li {
+        padding: var(--space-3) var(--space-4);
     }
 
-    .wf-parents ul {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-    }
-
-    .wf-parents li {
-        padding: var(--space-2) 0;
-    }
-
-        .wf-parents li + li {
+        .wf-cluster-rows > li + li {
             border-top: 1px solid var(--line);
         }
 
 .wf-parent-head,
-.wf-parent-pick {
-    align-items: center;
+.wf-cluster-row {
+    align-items: baseline;
     display: flex;
-    gap: var(--space-2);
-    min-width: 0;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
 }
 
-    .wf-parent-head .wf-key,
-    .wf-parent-head .tbx-pill {
+    :is(.wf-parent-head, .wf-cluster-row) :is(.wf-key, .tbx-pill) {
         flex: none;
     }
 
-.wf-parent-pick {
-    flex-wrap: wrap;
+.wf-cluster-tag {
+    align-items: center;
+    align-self: center;
+    color: var(--muted);
+    display: inline-flex;
+    flex: none;
     font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    gap: var(--space-1);
+}
+
+    .wf-cluster-tag.is-issue {
+        color: var(--accent-strong);
+    }
+
+.wf-cluster-name {
+    flex: 1 1 240px;
+    font-weight: var(--weight-medium);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.wf-parent-head .wf-cluster-name {
+    font-weight: var(--weight-semibold);
+}
+
+/* Whether the parent follows its subtasks: always at the end of its line. */
+.wf-parent-sync,
+.rq-log-due {
+    align-items: center;
+    align-self: center;
+    display: inline-flex;
+    flex: none;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+}
+
+    .wf-parent-sync .form-check-input,
+    .rq-log-due .form-check-input {
+        flex: none;
+        margin: 0;
+    }
+
+    .rq-log-due[hidden] {
+        display: none;
+    }
+
+.wf-parent-due {
+    align-items: center;
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+}
+
+.wf-parent-results {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    margin-top: var(--space-1);
+}
+
+.wf-cluster-status {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
     margin-top: var(--space-2);
 }
+
+    .wf-cluster-status .wf-move-path {
+        margin: 0;
+    }
+
+.wf-cluster-head > .wf-move-note,
+.wf-cluster-head > .wf-muted,
+.wf-cluster-head > .wf-move-ok,
+.wf-cluster-head > .wf-move-bad {
+    font-size: var(--text-sm);
+    margin-top: var(--space-1);
+}
+
+.wf-parent-pick {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+}
+
+    .wf-parent-pick label {
+        flex: none;
+        font-weight: var(--weight-medium);
+    }
 
     .wf-parent-pick .k-combobox,
     .wf-parent-pick .form-select {
         flex: 0 1 280px;
         min-width: 0;
     }
+
+.wf-cluster:first-child {
+    margin-top: 0;
+}
+
+.wf-cluster ~ .wf-move-summary-line,
+.wf-move-skipped,
+.wf-cluster ~ .wf-move-resolution {
+    margin-top: var(--space-3);
+}
+
+@media (max-width: 559.98px) {
+    .wf-parent-pick .k-combobox,
+    .wf-parent-pick .form-select {
+        flex: 1 1 100%;
+    }
+}

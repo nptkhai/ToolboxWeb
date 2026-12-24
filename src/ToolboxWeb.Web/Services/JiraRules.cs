@@ -25,6 +25,23 @@ public sealed class JiraRules
         "Work in progress"
     ];
 
+    /// <summary>
+    /// Issue types whose issue moves on with its subtask: the person who works on the subtask also
+    /// owns it. From a year of the owner's Jira (2026-12-24): Epic, WBS and Build Release belong to
+    /// somebody else, so they are not here.
+    /// </summary>
+    public static readonly IReadOnlyList<string> DefaultParentSyncTypes =
+    [
+        "Story",
+        "Task",
+        "Bug",
+        "Bug after release",
+        "Enhancement",
+        "Improvement",
+        "New Feature",
+        "Support"
+    ];
+
     public const decimal DefaultHoursPerDay = 8m;
 
     public static JiraRules Default { get; } = new(DefaultHoursPerDay, DefaultWaitingStatuses);

@@ -189,7 +189,8 @@ public sealed class JiraCatalogService : IJiraCatalogService
         var clean = new JiraCatalogSettings
         {
             WaitingStatuses = Clean(settings.WaitingStatuses),
-            VersionProjects = Clean(settings.VersionProjects).Take(MaxVersionProjects).ToList()
+            VersionProjects = Clean(settings.VersionProjects).Take(MaxVersionProjects).ToList(),
+            ParentSyncTypes = settings.ParentSyncTypes is null ? null : Clean(settings.ParentSyncTypes)
         };
 
         if (_mode.IsWeb)

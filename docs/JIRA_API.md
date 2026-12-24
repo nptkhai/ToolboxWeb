@@ -105,8 +105,8 @@ for issue in found["issues"]:
 | Dự án | `/rest/api/2/project?expand=lead`, `/rest/api/2/project/{project}` | Danh mục |
 | Trạng thái, loại issue, ưu tiên, kết quả | `/rest/api/2/status`, `/issuetype`, `/priority`, `/resolution` | Danh mục |
 | Người dùng | `/rest/api/2/user/search?username=.&maxResults=1000` | Danh mục, Quản lý công việc |
-| Loại issue được tạo | `/rest/api/2/issue/createmeta/{project}/issuetypes` | Yêu cầu (tạo subtask) |
-| Trường khi tạo issue | `/rest/api/2/issue/createmeta/{project}/issuetypes/{issueTypeId}` | Danh mục (Sub-task Type), Yêu cầu (tạo subtask) |
+| Loại issue được tạo | `/rest/api/2/issue/createmeta/{project}/issuetypes` | Yêu cầu (tạo subtask), Cây dự án (tạo issue) |
+| Trường khi tạo issue | `/rest/api/2/issue/createmeta/{project}/issuetypes/{issueTypeId}` | Danh mục (Sub-task Type), Yêu cầu (tạo subtask), Cây dự án (tạo issue) |
 | Scheme workflow của project | `/rest/projectconfig/1/workflowscheme/{project}` | Danh mục, Quy trình |
 | Trạng thái và bước của một workflow | `/rest/projectconfig/1/workflow?workflowName=...&projectKey=...` | Danh mục, Quy trình |
 | WorklogPRO: thuộc tính của log (ô OT "Over Time?" có id 1) | `/rest/com.deniz.jira.worklog/1.0/attr/`, `/attr/applicable/{key}` | Yêu cầu (log giờ) |
@@ -118,11 +118,18 @@ for issue in found["issues"]:
 | WorklogPRO: có xóa được log này không | `/rest/com.deniz.jira.worklog/1.0/worklog/{worklogId}/check/delete` | |
 | WorklogPRO: mô tả mọi lệnh, kèm schema của body (`worklog-request`) | `/rest/com.deniz.jira.worklog/1.0/application.wadl` | |
 | WorklogPRO: cấu hình chung, có `worklogDescriptionMandatory` (23/12/2026) | `/rest/com.deniz.jira.worklog/1.0/configuration` | Yêu cầu, Lập lịch (log giờ) |
+| Kiểu liên kết issue; "is parent of" là kiểu `Parent-Child` (24/12/2026) | `/rest/api/2/issueLinkType` | Cây dự án |
+| Cả dự án, không kể subtask, theo thứ tự Rank (24/12/2026) | `/rest/api/2/search?jql=project = "{project}" AND issuetype in standardIssueTypes() ORDER BY Rank ASC&maxResults=1000&fields=summary,status,issuetype,{epicLink}` | Cây dự án |
+| Issue có liên kết cha con (24/12/2026) | `/rest/api/2/search?jql=project = "{project}" AND issueLinkType = "is parent of"&fields=issuelinks` | Cây dự án |
+| Giờ của issue gồm cả subtask: `aggregatetimeoriginalestimate`, `aggregatetimespent`, `aggregatetimeestimate`, tính bằng giây (24/12/2026) | `/rest/api/2/issue/{key}?fields=...` hoặc `/search` | Cây dự án |
 | WorklogPRO: tệp mẫu nhập log (23/12/2026) | `/rest/com.deniz.jira.worklog/1.0/importworklogs/sample` | |
 
 - Kết quả tìm kiếm có phân trang: tăng `startAt` cho đến khi đủ `total`.
 - `expand=changelog` khi tìm nhiều issue trả dữ liệu lớn (89 issue: 871 KB, 3,4 giây): chỉ hỏi cho issue thật sự cần.
 - JQL dùng được: `issuetype in subTaskIssueTypes()`, `issuetype in standardIssueTypes()`, `status was "..."`, `worklogAuthor = currentUser()`, `worklogDate >= -30d`, `parent = {key}`, `parent in ({key}, {key})`, `updated >= -30d`, `due < startOfDay()`, `due is EMPTY`, `originalEstimate is EMPTY`.
+- Epic Link là trường tùy chỉnh có `schema.custom` = `com.pyxis.greenhopper.jira:gh-epic-link`. Epic không có Epic Link; Epic con nối với Epic cha bằng liên kết `Parent-Child`. Subtask có thể gắn thẳng vào Epic (24/12/2026).
+- Đọc cả dự án: một lượt trả tối đa 1.000 issue; chỉ xin trường cần dùng, vì thêm `issuelinks` và `subtasks` làm chậm khoảng 3 lần (24/12/2026).
+- **Chỉ dò API ở `/rest/...`.** Liên kết `.jspa` có `atl_token` trong trang Jira là lệnh ghi dù gọi bằng `GET` (ví dụ `UpdateMyJiraHome.jspa` đổi trang chủ của tài khoản): không gọi khi dò script hay trang (24/12/2026).
 - Đường dẫn `/rest/...` không tồn tại trả **200 kèm trang đăng nhập HTML**, không phải 404: kiểm tra `Content-Type` là JSON.
 - Với tài khoản thường, một số bước **không quay lại được**: subtask đã `Done` không còn bước nào, Story ở `Ready To Test` chỉ còn `Start testing` (22/12/2026). Đọc `/transitions` trước, và coi mọi lần chuyển trên issue thật là không hoàn tác được.
 - Log giờ được trên trang Jira không có nghĩa API REST của WorklogPRO cũng nhận: hai đường khác nhau (mục 5). `worklogDescriptionMandatory` đang bật nên nội dung log không được trống.
@@ -147,6 +154,8 @@ Trong đường dẫn dùng chỗ trống như `{key}`, `{project}`. Không ghi 
 |---|---|---|
 | `GET /rest/api/2/workflow` | 401 (07/12/2026) | Chỉ quản trị Jira gọi được. Dùng `/rest/projectconfig/1/...` ở trên |
 | `GET /rest/workflowDesigner/1.0/workflows?name=...` | 404 (07/12/2026) | Bản Jira này không có |
+| BigPicture: `GET /rest/softwareplant-bigpicture/1.0/...` (`ppm/box/boxes`, `ppm/program/wbs/{boxId}/loadChildren`, `ppm/boxmodule/gantt/{boxId}/loadStructure/...`, cả nhóm `public/...`) | 500 `softwareplant.common.internal_exception` (24/12/2026) | Gọi bằng token. Chỉ `application.wadl` đọc được. Chưa thử bằng phiên đăng nhập mật khẩu. Cây dự án dựng từ Epic Link, liên kết và subtask |
+| `GET /projects/{project}?selectedItem=bp:extcatalog-entry&extTaskCatalogKey={projectId}` | 200, trang HTML (24/12/2026) | Là trang có nhúng BigPicture, không chứa dữ liệu cây |
 | `GET /rest/wlpro/1.0/...`, `/rest/deniz/1.0/...`, `/rest/worklogpro/1.0/...` (đoán cho WorklogPRO, tìm trường OT) | Trang đăng nhập HTML (22/12/2026) | Đường dẫn không tồn tại. Đường dẫn đúng là `/rest/com.deniz.jira.worklog/1.0/...` ở trên |
 
 ## 5. Test API ghi
@@ -169,7 +178,7 @@ Các mẫu dưới đây theo REST API v2, **chưa chạy thử** trên Jira nà
 | Log giờ, dự phòng khi Jira không có WorklogPRO (Yêu cầu) | `POST /rest/api/2/issue/{key}/worklog?adjustEstimate=auto` (hoặc `leave`, `new&newEstimate=0h`) | `{"started":"yyyy-MM-ddTHH:mm:ss.000+0700","timeSpentSeconds":3600,"comment":"..."}` |
 | Xóa log (Yêu cầu, log vừa ghi) | `DELETE /rest/api/2/issue/{key}/worklog/{id}?adjustEstimate=auto` (hoặc `leave`, `new&newEstimate=90m`) | Không có body. Không khôi phục được |
 | Thêm comment | `POST /rest/api/2/issue/{key}/comment` | `{"body":"..."}` |
-| Tạo issue | `POST /rest/api/2/issue` | `{"fields":{"project":{"key":"..."},"issuetype":{"id":"..."},"summary":"..."}}` |
+| Tạo issue (Cây dự án) | `POST /rest/api/2/issue` | `{"fields":{"project":{"key":"..."},"issuetype":{"id":"..."},"summary":"...","{epicLink}":"{epicKey}","priority":{"id":"..."},"timetracking":{"originalEstimate":"4h"},"duedate":"yyyy-MM-dd","description":"...","assignee":{"name":"..."}}}`; không có Epic thì bỏ trường Epic Link |
 | Sửa trường (hạn: `duedate`) | `PUT /rest/api/2/issue/{key}` | `{"fields":{"duedate":"yyyy-MM-dd"}}` |
 | Đặt hạn và ước tính đầu tiên (Lập lịch) | `PUT /rest/api/2/issue/{key}` | `{"fields":{"duedate":"yyyy-MM-dd","timetracking":{"originalEstimate":"150m","remainingEstimate":"150m"}}}`; `duedate` là `null` để bỏ hạn. Gửi cả hai ước tính, vì chỉ gửi `originalEstimate` thì ước tính còn lại có thể trống |
 | Chuyển trạng thái | `POST /rest/api/2/issue/{key}/transitions` | `{"transition":{"id":"..."}}` |
@@ -195,7 +204,7 @@ Chọn cách nhẹ nhất đủ cho việc đang làm:
 3. **`JiraClient` với Jira thật:** một console project tạm **ngoài repo**, biên dịch kèm file nguồn của app rồi gọi `JiraClient.WithToken` (mẫu bên dưới).
 4. **Cả app với Jira thật:** app **không** đọc `JIRA_BASE_URL` / `JIRA_TOKEN`. Chủ dự án tự đăng nhập, hoặc tự dán token ở trang Cài đặt của bản Desktop; AI không nhập token hay mật khẩu vào form.
 
-Trong `JiraClient`, sáu hàm thay đổi issue là `TransitionAsync` (`POST .../transitions`), `UpdateDueDateAsync` và `UpdatePlanAsync` (`PUT /issue/{key}`), `CreateSubtaskAsync` (`POST /issue`; Toolkit không có lệnh xóa subtask), `AddWorklogAsync` (log giờ, qua WorklogPRO hoặc `POST .../worklog`) và `DeleteWorklogAsync` (`DELETE .../worklog/{id}`, xóa hẳn): áp dụng mục 5, kể cả khi gọi qua màn Quy trình, Yêu cầu, Lập lịch hay Quản lý công việc. `TransitionAsync` đã ghi thật ngày 22/12/2026 trên issue test do chủ dự án chỉ định (subtask một bước, Story hai bước). App cũng dùng `POST` cho đăng nhập, đăng xuất và `/rest/api/2/search` (JQL dài); những lệnh đó không sửa issue. Khi gọi tay thì tìm bằng `GET`.
+Trong `JiraClient`, bảy hàm thay đổi issue là `TransitionAsync` (`POST .../transitions`), `UpdateDueDateAsync` và `UpdatePlanAsync` (`PUT /issue/{key}`), `CreateSubtaskAsync` và `CreateIssueAsync` (`POST /issue`; Toolkit không có lệnh xóa issue hay subtask), `AddWorklogAsync` (log giờ, qua WorklogPRO hoặc `POST .../worklog`) và `DeleteWorklogAsync` (`DELETE .../worklog/{id}`, xóa hẳn): áp dụng mục 5, kể cả khi gọi qua màn Quy trình, Yêu cầu, Cây dự án, Lập lịch hay Quản lý công việc. `TransitionAsync` đã ghi thật ngày 22/12/2026 trên issue test do chủ dự án chỉ định (subtask một bước, Story hai bước). App cũng dùng `POST` cho đăng nhập, đăng xuất và `/rest/api/2/search` (JQL dài); những lệnh đó không sửa issue. Khi gọi tay thì tìm bằng `GET`.
 
 Mẫu console tạm (`jira-probe.csproj`, sửa `<Web>` theo máy):
 

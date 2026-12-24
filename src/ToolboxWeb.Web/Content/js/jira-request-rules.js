@@ -386,9 +386,12 @@
         return seconds >= 60 && seconds <= 86400 ? writtenTime(seconds) : '';
     }
 
-    /** Minutes after midnight of "8:30", "08h30", "8h" or "0830"; null when it is not a time of day. */
+    /** The times always offered for a log, in seconds. */
+    const QUICK_TIMES = [1800, 3600, 7200, 14400, 28800];
+
+    /** Minutes after midnight of "8:30", "08h30", "8h", "0830" or "8"; null when it is not a time of day. */
     function minuteOf(value) {
-        const [all, hour, minute] = /^(\d{1,2})(?:[:h.]?(\d{2})|h)$/.exec(lower(value).replace(/\s+/g, '')) || [];
+        const [all, hour, minute] = /^(\d{1,2})(?:[:h.]?(\d{2})|h)?$/.exec(lower(value).replace(/\s+/g, '')) || [];
         return all && hour < 24 && (minute || 0) < 60 ? Number(hour) * 60 + Number(minute || 0) : null;
     }
 
@@ -401,6 +404,25 @@
     }
 
     const crosses = (a, b) => a.start < b.end && b.start < a.end;
+
+    /** The starts offered in the list of a log, every half hour: the working day, or nearly all day for overtime. */
+    function startTimes(overtime) {
+        const from = overtime ? 360 : DAY.start;
+        const to = overtime ? 1440 : DAY.end;
+        return Array.from({ length: (to - from) / 30 }, (_, i) => from + i * 30).filter((at) => overtime || at < DAY.breakStart || at >= DAY.breakEnd);
+    }
+
+    /** The first start from a minute on where work of this length meets none of the spans; null when the day has no room. */
+    function nextFree(from, minutes, taken, overtime) {
+        for (let at = from; at < 1440;) {
+            if (!overtime && at >= DAY.breakStart && at < DAY.breakEnd) at = DAY.breakEnd;
+            const own = { start: at, end: endOf(at, minutes, overtime) };
+            const hit = taken.find((x) => crosses(own, x));
+            if (!hit) return at;
+            at = Math.ceil(hit.end);
+        }
+        return null;
+    }
 
     /**
      * Start of each new log, in minutes after midnight: one after the other in the free time of the
@@ -416,27 +438,45 @@
         return rows.map((row) => {
             if (row.start !== null) return row.start;
             if (!row.seconds) return null;
-            let at = overtime ? DAY.end : DAY.start;
-            for (;;) {
-                if (!overtime && at >= DAY.breakStart && at < DAY.breakEnd) at = DAY.breakEnd;
-                const own = { start: at, end: endOf(at, row.seconds / 60, overtime) };
-                const hit = taken.find((x) => crosses(own, x));
-                if (!hit) {
-                    if (at >= 1440) return null;
-                    taken.push(own);
-                    return at;
-                }
-                at = Math.ceil(hit.end);
-            }
+            const at = nextFree(overtime ? DAY.end : DAY.start, row.seconds / 60, taken, overtime);
+            if (at !== null) taken.push({ start: at, end: endOf(at, row.seconds / 60, overtime) });
+            return at;
         });
     }
 
-    /** Which rows (their index) share time with another row or with a log of the day. */
-    function overlapping(rows, existing, overtime) {
-        const span = (x, ot) => ({ start: x.start, end: endOf(x.start, x.seconds / 60, ot) });
-        const there = (existing || []).map((x) => span(x, false));
-        const own = rows.map((x) => (x.seconds && x.start !== null ? span(x, overtime) : null));
-        return own.map((x, i) => (x && (there.some((y) => crosses(x, y)) || own.some((y, j) => j !== i && y && crosses(x, y))) ? i : -1)).filter((i) => i >= 0);
+    /** What takes time on a day: its logs ({ log, start, end }) and the new rows with a time ({ index, start, end }). */
+    function spansOf(rows, existing, overtime) {
+        return (existing || []).map((x) => ({ log: x, start: x.start, end: endOf(x.start, x.seconds / 60, false) }))
+            .concat(rows.map((x, index) => (x.seconds && x.start !== null ? { index, start: x.start, end: endOf(x.start, x.seconds / 60, overtime) } : null)).filter(Boolean));
+    }
+
+    /**
+     * The rows that share time with something, each with what it meets: [{ index, start, end, hits, free }].
+     * hits: of spansOf, the logs of the day and the rows before it (two rows are told once, by the later
+     * one); free: the next start where it meets nothing, or null. A row whose start was only placed
+     * (placed: true) moves out of the way by itself: free does not count it.
+     */
+    function clashes(rows, existing, overtime) {
+        const spans = spansOf(rows, existing, overtime);
+        return spans.filter((x) => !x.log).map((own) => {
+            const others = spans.filter((x) => x !== own);
+            const hits = others.filter((x) => (x.log || x.index < own.index) && crosses(own, x));
+            return { index: own.index, start: own.start, end: own.end, hits, free: hits.length ? nextFree(own.start, rows[own.index].seconds / 60, others.filter((x) => x.log || !rows[x.index].placed), overtime) : null };
+        }).filter((x) => x.hits.length);
+    }
+
+    /**
+     * The due date a parent gets when time is logged on its subtasks, or null to leave it as it is.
+     * current: its own; logged: the days of the logs; open: the due dates (or null) of its subtasks
+     * that stay open after this; moved: a due date of those subtasks changes with the log.
+     * It is the last day of the logs, or of what is still open. It goes back to an earlier day only
+     * when a subtask's date changed and nothing is left to do.
+     */
+    function parentDueAfter({ current, logged, open, moved }) {
+        if (!logged.length) return null;
+        const to = logged.concat(open.filter(Boolean)).sort().pop();
+        if (!current || current < to) return to;
+        return current > to && moved && !open.length ? to : null;
     }
 
     /**
@@ -502,7 +542,7 @@
     const asksForLog = (choice) => choice.category === 'done' && !isRejected({ statusCategory: 'done', status: choice.name });
 
     return {
-        secondsOf, writtenTime, suggestedTime, minuteOf, clockOf, endOf, placeLogs, overlapping, shareTime, workedTime, asksForLog,
+        secondsOf, writtenTime, suggestedTime, QUICK_TIMES, minuteOf, clockOf, endOf, startTimes, placeLogs, spansOf, clashes, parentDueAfter, shareTime, workedTime, asksForLog,
         subtaskKind, titleTaken, titleFor, titlesOf, estimateOf, parentStart,
         TABS, LIFECYCLE, milestoneOf, stageOf, reopenOf, finishedAt, build, parentsToCheck, subtasksToCheck, isSettled, inTab, counts, CHIPS, matches, sort, range, moveChoices, parentPush
     };

@@ -23,6 +23,7 @@
         settings: root.querySelector('[data-jc-settings]'),
         waiting: root.querySelector('[data-jc-waiting]'),
         versionProjects: root.querySelector('[data-jc-version-projects]'),
+        parentTypes: root.querySelector('[data-jc-parent-types]'),
         versionHint: root.querySelector('[data-jc-version-hint]'),
         save: root.querySelector('[data-jc-save-settings]'),
         modal: document.getElementById('jc-view-modal'),
@@ -34,6 +35,7 @@
     let busy = false;
     let viewing = null;
     let waitingBox = null;
+    let parentTypesBox = null;
     let projectsBox = null;
 
     // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
@@ -200,6 +202,12 @@
         chosen.filter((key) => !projects.some((x) => x.key === key)).forEach((key) => projectItems.push({ text: key, value: key }));
         projectsBox = multiSelect(els.versionProjects, projectItems, chosen);
         projectsBox.enable?.(projectItems.length > 0);
+
+        const types = settings.parentSyncTypes || [];
+        const typeNames = Array.from(new Map(catalog.items(state, 'issuetypes').filter((x) => !x.subtask).map((x) => x.name.trim())
+            .concat(config.defaultParentTypes || [], types).map((x) => [x.toLowerCase(), x])).values()).sort((a, b) => a.localeCompare(b));
+        const same = (x) => typeNames.find((name) => name.toLowerCase() === x.trim().toLowerCase());
+        parentTypesBox = multiSelect(els.parentTypes, typeNames.map((x) => ({ text: x, value: x })), types.map(same));
         els.versionHint.textContent = projectItems.length ? els.versionHint.dataset.hint : text['Settings.NeedProjects'];
         els.save.disabled = false;
     }
@@ -212,7 +220,8 @@
         try {
             await catalog.saveSettings({
                 waitingStatuses: waitingBox ? waitingBox.value() : [],
-                versionProjects: projectsBox ? projectsBox.value() : []
+                versionProjects: projectsBox ? projectsBox.value() : [],
+                parentSyncTypes: parentTypesBox ? parentTypesBox.value() : null
             });
             notify(text['Settings.Saved'], 'success');
         } catch (error) {
@@ -224,6 +233,9 @@
 
     root.querySelector('[data-jc-reset-waiting]').addEventListener('click', () => {
         waitingBox?.value(config.defaultWaiting || []);
+    });
+    root.querySelector('[data-jc-reset-parent-types]').addEventListener('click', () => {
+        parentTypesBox?.value(config.defaultParentTypes || []);
     });
 
     // ------------------------------------------------------------------ view dialog

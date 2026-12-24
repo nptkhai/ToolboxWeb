@@ -21,6 +21,7 @@ public static class ToolboxRouteSlugs
         public const string JiraWorkflow = "workflow";
         public const string JiraRequests = "requests";
         public const string JiraSchedule = "schedule";
+        public const string JiraTree = "project-tree";
         public const string TextCompare = "text-compare";
         public const string CodePlayground = "code-playground";
         public const string CodePlaygroundRun = "code-playground/run.html";
@@ -52,6 +53,7 @@ public static class ToolboxRouteSlugs
         public const string JiraWorkflow = "workflow.html";
         public const string JiraRequests = "requests.html";
         public const string JiraSchedule = "schedule.html";
+        public const string JiraTree = "project-tree.html";
         public const string TextCompare = "text-compare.html";
         public const string CodePlayground = "code-playground.html";
         public const string Files = "files.html";
@@ -77,6 +79,7 @@ public static class ToolboxRouteSlugs
     [
         Pages.JiraDashboard, HtmlPages.JiraDashboard, Pages.JiraWorklist, HtmlPages.JiraWorklist, Pages.JiraCatalog, HtmlPages.JiraCatalog,
         Pages.JiraWorkflow, HtmlPages.JiraWorkflow, Pages.JiraRequests, HtmlPages.JiraRequests, Pages.JiraSchedule, HtmlPages.JiraSchedule,
+        Pages.JiraTree, HtmlPages.JiraTree,
         LegacyPages.JiraDashboard, LegacyPages.JiraDashboardHtml, LegacyPages.JiraWorklist, LegacyPages.JiraWorklistHtml
     ];
 
@@ -112,6 +115,7 @@ public static class ToolboxRouteSlugs
         public const string JiraWorkflowHtml = "jira-workflow-html";
         public const string JiraRequestsHtml = "jira-requests-html";
         public const string JiraScheduleHtml = "jira-schedule-html";
+        public const string JiraTreeHtml = "jira-tree-html";
 
         /// <summary>The first screen of a Jira account: after signing in, "/" and the logo (owner decision 2026-12-22).</summary>
         public const string JiraHomeHtml = JiraRequestsHtml;

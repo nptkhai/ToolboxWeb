@@ -61,6 +61,8 @@ const JIRA_PAGES = [
   { name: 'jira-catalogs', path: '/catalogs.html' },
   { name: 'jira-requests', path: '/requests.html' },
   { name: 'jira-schedule', path: '/schedule.html' },
+  { name: 'jira-tree', path: '/project-tree.html?project=NTTM' },
+  { name: 'jira-tree-branch', path: '/project-tree.html?project=NTTM', click: '.jt-table tbody tr [data-jt-open]' },
   { name: 'jira-workflow', path: '/workflow.html' }
 ];
 

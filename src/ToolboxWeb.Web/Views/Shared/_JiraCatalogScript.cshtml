@@ -26,6 +26,7 @@
         catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         firstSync = JiraCatalogKinds.FirstSync,
+        defaultParentTypes = JiraRules.DefaultParentSyncTypes,
         text = new
         {
             firstSyncStart = T["JiraCatalog.FirstSyncStart"].Value,

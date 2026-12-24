@@ -173,8 +173,11 @@ public sealed class JiraTransitionResult
     public JiraWorkIssue? Issue { get; set; }
 }
 
-/// <summary>The parent of subtasks that are being finished: the issue, its subtasks (anyone's) and how many of them are open.</summary>
-public sealed record JiraParentState(JiraWorkIssue Issue, int Subtasks, int Open);
+/// <summary>The parent of subtasks in a dialog: the issue, how many subtasks it has (anyone's), and the open ones.</summary>
+public sealed record JiraParentState(JiraWorkIssue Issue, int Subtasks, int Open, List<JiraOpenSubtask> OpenSubtasks);
+
+/// <summary>DueDate: yyyy-MM-dd, or null.</summary>
+public sealed record JiraOpenSubtask(string Key, string? DueDate);
 
 /// <summary>Body of POST /JiraWorkflow/Parents.</summary>
 public sealed class JiraParentsRequest

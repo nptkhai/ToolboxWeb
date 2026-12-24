@@ -43,6 +43,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJiraSubtaskService, JiraSubtaskService>();
         services.AddScoped<IJiraWorklogService, JiraWorklogService>();
         services.AddScoped<IJiraScheduleService, JiraScheduleService>();
+        services.AddScoped<IJiraTreeService, JiraTreeService>();
+        services.AddScoped<IJiraIssueCreateService, JiraIssueCreateService>();
         services.AddScoped<IUserClaimsPrincipalFactory<Domain.ApplicationUser>, ToolboxUserClaimsPrincipalFactory>();
 
         services.AddOptions<SqlSchemaOptions>().BindConfiguration("SchemaCompare");

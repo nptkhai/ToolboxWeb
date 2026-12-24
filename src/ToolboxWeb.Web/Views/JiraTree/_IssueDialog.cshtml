@@ -1,0 +1,71 @@
+@using ToolboxWeb.Web.Services
+@*
+    A new issue in the picked branch (Content/js/jira-issue-create.js). The project and the branch
+    are shown, not asked. Filling it in and pressing the button is the confirmation; nothing is
+    written to Jira before that.
+*@
+<div class="modal fade" id="jt-new-modal" tabindex="-1" aria-labelledby="jt-new-heading" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" data-jt-new-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="jt-new-heading">@T["JiraTree.Create.TitleBox"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="jt-new-place" data-jt-new-place></div>
+                <div data-jt-new-state></div>
+                <div class="form-check jt-new-sure" data-jt-new-sure hidden>
+                    <input class="form-check-input" type="checkbox" id="jt-new-sure" />
+                    <label class="form-check-label" for="jt-new-sure">@T["JiraTree.Create.Sure"]</label>
+                </div>
+                <div class="tbx-form-grid rq-new-fields" data-jt-new-fields hidden>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="jt-new-title">@T["JiraTree.Create.IssueTitle"]<span class="tbx-required" aria-hidden="true">*</span></label>
+                        <input class="form-control" id="jt-new-title" autocomplete="off" required aria-describedby="jt-new-title-error" />
+                        <span class="tbx-field-error" id="jt-new-title-error"></span>
+                    </div>
+                    <div class="tbx-form-grid is-two">
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="jt-new-type">@T["JiraTree.Create.IssueType"]</label>
+                            <select class="form-select" id="jt-new-type"></select>
+                        </div>
+                        <div class="tbx-field" data-jt-new-field="assignee">
+                            <label class="tbx-field-label" for="jt-new-assignee">@T["JiraTree.Field.Assignee"]</label>
+                            <select class="form-select" id="jt-new-assignee"></select>
+                        </div>
+                        <div class="tbx-field" data-jt-new-field="timetracking">
+                            <label class="tbx-field-label" for="jt-new-estimate">@T["JiraTree.Hours.Estimate"]</label>
+                            <div class="rq-new-estimate">
+                                <input class="form-control" id="jt-new-estimate" autocomplete="off" maxlength="40" placeholder="@T["JiraRequests.Create.EstimateExample"]" aria-describedby="jt-new-estimate-error" />
+                                @foreach (var quick in new[] { "2h", "4h", "1d" })
+                                {
+                                    <button type="button" class="tbx-chip" data-jt-new-quick="@quick">@quick</button>
+                                }
+                            </div>
+                            <span class="tbx-field-error" id="jt-new-estimate-error"></span>
+                        </div>
+                        <div class="tbx-field" data-jt-new-field="duedate">
+                            <label class="tbx-field-label" for="jt-new-due">@T["JiraTree.Field.Due"]</label>
+                            <input class="form-control" id="jt-new-due" autocomplete="off" aria-describedby="jt-new-due-error" />
+                            <span class="tbx-field-error" id="jt-new-due-error"></span>
+                        </div>
+                        <div class="tbx-field" data-jt-new-field="priority">
+                            <label class="tbx-field-label" for="jt-new-priority">@T["JiraTree.Field.Priority"]</label>
+                            <select class="form-select" id="jt-new-priority"></select>
+                        </div>
+                    </div>
+                    <div class="tbx-field" data-jt-new-field="description">
+                        <label class="tbx-field-label" for="jt-new-description">@T["JiraTree.Description"]</label>
+                        <textarea class="form-control" id="jt-new-description" rows="4" maxlength="@JiraSubtaskService.MaxDescriptionLength"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="rq-new-warnings" data-jt-new-warnings role="status"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-jt-new-cancel>@T["Action.Cancel"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-jt-new-edit hidden>@T["JiraRequests.Create.Edit"]</button>
+                <button type="submit" class="btn btn-primary" data-jt-new-ok disabled></button>
+            </div>
+        </form>
+    </div>
+</div>

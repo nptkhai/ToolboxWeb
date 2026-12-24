@@ -8,7 +8,9 @@ arrow-up
 ban
 blocks
 bold
+bookmark
 braces
+bug
 calendar
 check
 chevron-down
@@ -26,6 +28,7 @@ columns-2
 copy
 copy-plus
 corner-down-left
+corner-down-right
 database
 download
 ellipsis
@@ -69,6 +72,7 @@ languages
 layout-dashboard
 layout-grid
 library
+life-buoy
 link
 list
 list-checks
@@ -84,6 +88,7 @@ message-square-text
 minus
 monitor
 moon
+package
 panel-left
 pause
 pencil
@@ -121,5 +126,6 @@ user-x
 wand-sparkles
 workflow
 x
+zap
 zoom-in
 zoom-out

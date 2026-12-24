@@ -658,7 +658,7 @@
         return mover.live.get(issue.key)?.status === 'error' ? [] : null;
     })?.map((choice) => Object.assign(choice, { label: choice.skipped.length ? fmt(text['Bulk.Some'], choice.name, number(choice.rows.length), number(issues.length)) : choice.name })) ?? null;
 
-    const moveOnly = (choice) => mover.start({ rows: choice.rows, skipped: choice.skipped.map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })) });
+    const moveOnly = (choice) => mover.start({ rows: choice.rows, parents: choice.parents, skipped: choice.skipped.map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })) });
 
     const logTime = window.ToolboxJiraWorklog.create({
         config, mover, choicesFor: choicesOf, onMoveOnly: moveOnly,

@@ -6,7 +6,8 @@
 //   mover,             // jira-move.js: the parent's steps, and moving it
 //   onCreated(issues, parentKey)  // new subtasks as Jira has them; null in the list when one could not be read
 // });
-// dialog.open({ parent, kind, today })   // kind: "accept" | "redo" | "add" (rules.subtaskKind); today: yyyy-MM-dd
+// dialog.open({ parent, kind, today, title })   // kind: "accept" | "redo" | "add" (rules.subtaskKind); today: yyyy-MM-dd;
+//                                                // title: what the title box starts with, else worked out from the parent's
 //
 // One request per subtask, one after the other. A request without an answer leaves its row
 // "unknown": the only way on is to look in Jira first (checkOnly), so a lost connection never makes
@@ -130,8 +131,8 @@
 
         const draftId = () => now.kind + ':' + now.parent.key;
 
-        async function open({ parent, kind, today }) {
-            const current = now = { parent, kind, today, form: null, phase: 'loading', error: '', rows: [], move: null };
+        async function open({ parent, kind, today, title }) {
+            const current = now = { parent, kind, today, title, form: null, phase: 'loading', error: '', rows: [], move: null };
             els.title.textContent = text['Create.Title.' + kind];
             render();
             window.bootstrap?.Modal.getOrCreateInstance(modal).show();
@@ -172,7 +173,7 @@
             });
             inputs.type.draw([{ text: text['Create.NoType'], value: '' }].concat(options(form.types)), form.types.find((t) => t.name.toLowerCase() === wanted)?.id || '');
             inputs.priority.draw(options(form.priorities), form.priorities.some((p) => p.id === form.parentPriorityId) ? form.parentPriorityId : form.defaultPriorityId);
-            inputs.titles.value = rules.titleFor(kind, form.parentSummary, form.subtasks, text['Create.RedoPrefix'], config.maxTitleLength);
+            inputs.titles.value = now.title ?? rules.titleFor(kind, form.parentSummary, form.subtasks, text['Create.RedoPrefix'], config.maxTitleLength);
             // Picked up now, started on its day (owner decision 2026-12-22).
             inputs.start.draw([{ text: 'To Do', value: '', category: 'new' }, { text: 'In Progress', value: '1', category: 'indeterminate' }], '');
             inputs.estimate.value = '';

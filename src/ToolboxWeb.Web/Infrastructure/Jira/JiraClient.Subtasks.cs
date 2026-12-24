@@ -173,6 +173,12 @@ public sealed partial class JiraClient
             fields["assignee"] = new Dictionary<string, string> { ["name"] = await GetMyNameAsync(cancellationToken) };
         }
 
+        return await PostIssueAsync(fields, cancellationToken);
+    }
+
+    // One POST /rest/api/2/issue; the key of what was made.
+    private async Task<string> PostIssueAsync(Dictionary<string, object> fields, CancellationToken cancellationToken)
+    {
         var json = JsonSerializer.Serialize(new Dictionary<string, object> { ["fields"] = fields });
         var body = await ReadSuccessAsync(await SendAsync(() =>
         {

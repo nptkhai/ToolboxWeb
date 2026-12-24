@@ -320,10 +320,39 @@ Chạy dịch vụ và quy tắc thật của màn hình trong một console t�
 | Giới hạn ngày | Chọn ngày quá giới hạn là báo ngay dưới ô Ngày và không cho ghi; máy chủ kiểm lại trước khi gửi. Giới hạn và vai trò được miễn đọc từ WorklogPRO theo từng dự án; không đọc được thì để Jira quyết định |
 | Điền sẵn thời gian (23/12/2026, chủ dự án yêu cầu) | Mở hộp Log giờ là Thời gian làm có sẵn ước tính; đã log một phần thì là phần còn lại; chưa ước tính, đã dùng hết hoặc trên 24h thì để trống (`rules.suggestedTime`). Người dùng sửa trước khi ghi |
 | Chia giờ còn thiếu | Nút trên dòng tổng của ngày, khi có từ 2 dòng trống hoặc còn giữ giờ điền sẵn. Theo ước tính còn lại (không có thì theo ước tính, không có nữa thì tính như mức trung bình), từng 15 phút, tổng luôn khớp. Chỉ điền dòng trống |
-| Gợi ý giờ đã làm | "Đã làm khoảng 3h": giờ làm việc trong ngày đã chọn mà subtask ở trạng thái đang xử lý (không tính trạng thái chờ), trừ giờ đã log. Chỉ điền khi bấm |
+| Gợi ý giờ đã làm | Giờ làm việc trong ngày đã chọn mà subtask ở trạng thái đang xử lý (không tính trạng thái chờ), trừ giờ đã log. Chỉ điền khi bấm |
 | Nhắc bước tiếp theo | Ước tính còn lại bằng 0 thì hỏi chuyển `Done`; mọi subtask của cha đã xong thì gợi ý chuyển cha. Cả hai đi qua hộp xác nhận thường |
-| Thêm subtask khác | Ô tìm ở cuối danh sách, bỏ dòng bằng nút `x`. Dòng thêm vào giữ nguyên trạng thái cho tới khi được đánh dấu |
+| Thêm subtask khác | Ô tìm ở cuối danh sách, bỏ dòng bằng nút `x`. Dòng thêm vào giữ nguyên trạng thái cho tới khi được chọn trạng thái |
 | Xóa log vừa ghi | Ngay ở phần kết quả, hỏi lại một lần. Chỉ xóa log của chính mình và chưa bị sửa; đọc lại để chắc là đã mất; trả ước tính còn lại về như trước khi log. Trạng thái không đổi lại |
+
+### Đổi hạn theo ngày log và đồng bộ issue cha (24/12/2026, chủ dự án yêu cầu)
+
+Khảo sát Jira thật, chỉ đọc: 873 issue cha của 1.008 subtask chủ dự án làm trong 12 tháng, xem ai được giao và lịch sử thay đổi.
+
+| Loại issue cha | Số issue | Đang giao cho chủ dự án | Tự chuyển trạng thái | Tự đổi hạn | Đồng bộ mặc định |
+|---|---|---|---|---|---|
+| Story | 643 | 422 | 529 | 44 | Có |
+| Task | 141 | 33 | 33 | 1 | Có, khi được giao |
+| Epic | 55 | 0 | 2 | 0 | Không |
+| Build Release | 25 | 5 | 2 | 0 | Không |
+| Support | 6 | 2 | 2 | 0 | Có, khi được giao |
+| Bug | 3 | 3 | 3 | 0 | Có |
+
+- Bug after release, Enhancement, Improvement, New Feature chưa có dữ liệu trong 12 tháng; mặc định có, vì cùng kiểu việc với Bug và Story. WBS mặc định không.
+- Ô "Đồng bộ issue cha" chỉ đánh dấu sẵn khi issue **thuộc loại đã chọn và đang giao cho mình**. Danh sách loại nằm ở màn Danh mục, phần Thiết lập (`JiraCatalogSettings.ParentSyncTypes`, mặc định `JiraRules.DefaultParentSyncTypes`); tự đánh dấu hay bỏ được trong từng lần log.
+- Hạn issue cha (`rules.parentDueAfter`): ngày log muộn nhất, hoặc hạn muộn nhất của subtask còn mở. Chỉ lùi về ngày sớm hơn khi hạn subtask có đổi và không còn subtask nào mở. Khác màn Lập lịch (không bao giờ lùi) theo yêu cầu "về đúng ngày log".
+- Thứ tự ghi: log, hạn subtask, trạng thái subtask, rồi hạn và trạng thái issue cha khi mọi subtask trong cụm đã ghi xong. Hạn ghi qua `POST /JiraSchedule/Save`: đọc trước, hạn trên Jira khác lúc mở hộp thì không ghi đè.
+- Đổi hạn không được thì vẫn chuyển trạng thái và báo lý do; subtask đã xong thì không đổi hạn nữa.
+
+### Sắp xếp lại hộp Log giờ và Chuyển trạng thái (24/12/2026, chủ dự án yêu cầu)
+
+| Mục | Cách làm |
+|---|---|
+| Chia cụm | Mỗi issue cha một cụm: đầu cụm là issue, bên dưới là subtask của nó. Hai hộp thoại dùng chung `clusters`, `clusterHtml`, `parentsPanel` của `jira-move.js` |
+| Trạng thái | Mỗi subtask một ô chọn riêng, issue cha có ô chọn khi được đánh dấu đồng bộ (trước đây chỉ hiện khi subtask sắp `Done`). Không tự chọn gì; issue ghi sau cùng và chỉ khi các subtask trong cụm đã ghi xong |
+| Nội dung | Điền sẵn tiêu đề subtask, nằm riêng một dòng bên dưới. Bỏ nút "Dùng tiêu đề" |
+| Thời gian | Nút cố định 30m, 1h, 2h, 4h, 8h; giờ gợi ý chỉ hiện số giờ, lý do nằm ở tooltip |
+| Trùng giờ | Trước đây cảnh báo ghi mã của dòng đang nhập, dễ hiểu nhầm là việc đó trùng với chính nó. Nay ghi log bị trùng, khung giờ và giờ trống kế tiếp (`rules.clashes`) |
 
 - **Jira thật, chỉ `GET`:** đọc được giới hạn 1 ngày cho cả 8 issue. **Lệnh xóa log chưa chạy trên Jira thật**; `JiraClient` thật đã thử với máy chủ giả trên máy (400, 403, 502, rớt kết nối, Jira tắt sau khi xóa, log bị sửa, log của người khác).
 - **Dữ liệu giả:** nội dung log có `[keep]` thì Jira từ chối xóa, `[slow]` thì xóa được nhưng không trả lời; các issue `DNTUM` được miễn giới hạn ngày.

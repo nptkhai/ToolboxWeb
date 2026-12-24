@@ -1,7 +1,7 @@
 @using ToolboxWeb.Web.Services
 @*
-    Logging time (Content/js/jira-worklog.js): one row per subtask, and the status to move them to
-    afterwards. Filling it in and pressing the button is the confirmation; nothing is written to
+    Logging time (Content/js/jira-worklog.js): one card per parent issue with a row per subtask, and
+    the status to move each to afterwards. Filling it in and pressing the button is the confirmation; nothing is written to
     Jira before that.
 *@
 <div class="modal fade" id="rq-log-modal" tabindex="-1" aria-labelledby="rq-log-title" aria-hidden="true" data-bs-backdrop="static">
@@ -27,7 +27,7 @@
                                 <label class="form-check-label" for="rq-log-split">@T["JiraRequests.Log.Split"]</label>
                             </div>
                         </div>
-                        <div class="tbx-field">
+                        <div class="tbx-field" data-rq-log-target-box hidden>
                             <label class="tbx-field-label" for="rq-log-target">@T["JiraRequests.Log.Target"]</label>
                             <select class="form-select" id="rq-log-target"></select>
                         </div>
@@ -53,11 +53,9 @@
                         </div>
                     </div>
                     <div class="rq-log-day" data-rq-log-day role="status"></div>
-                    <button type="button" class="btn btn-link btn-sm rq-log-titles" data-rq-log-titles hidden></button>
-                    <ul class="rq-log-rows" data-rq-log-rows></ul>
+                    <div class="rq-log-rows" data-rq-log-rows></div>
                     <div class="rq-log-add" data-rq-log-add hidden></div>
                 </div>
-                <div class="wf-parents" data-rq-log-parents hidden></div>
             </div>
             <div class="rq-new-warnings" data-rq-log-warnings role="status"></div>
             <div class="modal-footer">

@@ -69,6 +69,9 @@ public sealed partial class JiraSubtaskService : IJiraSubtaskService
     [GeneratedRegex("^(?=.)([1-9][0-9]{0,3}w)?( ?[1-9][0-9]{0,3}d)?( ?[1-9][0-9]{0,3}h)?( ?[1-9][0-9]{0,3}m)?$")]
     private static partial Regex Estimate();
 
+    /// <summary>Jira's own notation for time: "4h", "1d 2h".</summary>
+    internal static bool IsEstimate(string value) => Estimate().IsMatch(value);
+
     /// <summary>Well-formed keys, one line of title within Jira's length, Jira's notation for time, an ISO date.</summary>
     public static bool IsValid(JiraSubtaskRequest? request) =>
         request is not null
@@ -76,7 +79,7 @@ public sealed partial class JiraSubtaskService : IJiraSubtaskService
         && request.Summary is { } summary && summary.Trim().Length is > 0 and <= MaxTitleLength && !summary.Any(char.IsControl)
         && (request.TypeId?.Length ?? 0) <= 40
         && (request.PriorityId?.Length ?? 0) <= 40
-        && (string.IsNullOrEmpty(request.Estimate) || Estimate().IsMatch(request.Estimate))
+        && (string.IsNullOrEmpty(request.Estimate) || IsEstimate(request.Estimate))
         && (string.IsNullOrEmpty(request.DueDate) || DateTime.TryParseExact(request.DueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         && (request.Description?.Length ?? 0) <= MaxDescriptionLength
         && request.Known is { Count: <= MaxKnown } known && known.All(JiraWorkService.IsValidKey);
@@ -219,7 +222,7 @@ public sealed partial class JiraSubtaskService : IJiraSubtaskService
         return null;
     }
 
-    private static bool SameTitle(string a, string b) =>
+    internal static bool SameTitle(string a, string b) =>
         string.Equals(Regex.Replace(a.Trim(), @"\s+", " "), Regex.Replace(b.Trim(), @"\s+", " "), StringComparison.OrdinalIgnoreCase);
 
     // Why the request does not fit what the parent and the create screen are now; null when it does.

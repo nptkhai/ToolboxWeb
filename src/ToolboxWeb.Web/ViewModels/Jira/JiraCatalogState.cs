@@ -41,6 +41,12 @@ public sealed class JiraCatalogSettings
 
     /// <summary>Projects whose versions the Versions catalog reads.</summary>
     public List<string> VersionProjects { get; set; } = [];
+
+    /// <summary>
+    /// Issue types (names) whose issue follows its subtask when time is logged, ticked by default in
+    /// the dialogs; null until the user saves a choice (JiraRules.DefaultParentSyncTypes).
+    /// </summary>
+    public List<string>? ParentSyncTypes { get; set; }
 }
 
 /// <summary>Body of POST /JiraCatalog/Sync.</summary>

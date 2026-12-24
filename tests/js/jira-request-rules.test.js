@@ -254,7 +254,7 @@ test('a new log starts with the estimate, or what is left of it', () => {
 });
 
 test('a start is read as people type it', () => {
-  const cases = { '8:30': 510, '08h30': 510, '8h': 480, '0830': 510, '13:05': 785, '24:00': null, '8:75': null, '8': null, '': null };
+  const cases = { '8:30': 510, '08h30': 510, '8h': 480, '0830': 510, '13:05': 785, '24:00': null, '8:75': null, '8': 480, '16': 960, '24': null, '': null };
   Object.entries(cases).forEach(([value, minute]) => assert.equal(rules.minuteOf(value), minute, value));
   assert.equal(rules.clockOf(510), '08:30');
 });
@@ -275,11 +275,42 @@ test('new logs follow each other, skip lunch and what is already logged', () => 
   assert.deepEqual(at([row(6), row(1), row(1)], [], true), ['17:30', '23:30', null]);
 });
 
-test('logs that share time are found', () => {
-  const existing = [{ start: 480, seconds: 7200 }];
-  assert.deepEqual(rules.overlapping([{ seconds: 3600, start: 540 }, { seconds: 3600, start: 600 }], existing, false), [0]);
-  assert.deepEqual(rules.overlapping([{ seconds: 7200, start: 840 }, { seconds: 3600, start: 900 }, { seconds: 0, start: 900 }], [], false), [0, 1]);
-  assert.deepEqual(rules.overlapping([{ seconds: 3600, start: null }], existing, false), []);
+test('logs that share time are told with what they meet and the next free start', () => {
+  const told = (rows, existing = [], overtime = false) => rules.clashes(rows, existing, overtime)
+    .map((x) => [x.index, x.hits.map((y) => y.log?.key ?? y.index), x.free === null ? null : rules.clockOf(x.free)]);
+  // Half an hour at 16:00 meets the log of 15:30–16:30, not the one of the morning.
+  const existing = [{ key: 'ABC-1', start: 630, seconds: 5400 }, { key: 'ABC-2', start: 930, seconds: 3600 }];
+  assert.deepEqual(told([{ seconds: 1800, start: 960 }], existing), [[0, ['ABC-2'], '16:30']]);
+  // One that ends when the next begins shares nothing.
+  assert.deepEqual(told([{ seconds: 1800, start: 900 }, { seconds: 1800, start: 990 }], existing), []);
+  // Two new ones: told once, by the later row, and the lunch break is no free time.
+  assert.deepEqual(told([{ seconds: 7200, start: 600 }, { seconds: 3600, start: 660 }, { seconds: 0, start: 660 }]), [[1, [0], '13:30']]);
+  // A row that was only placed gives way: its time counts as free.
+  assert.deepEqual(told([{ seconds: 1800, start: 990, placed: true }, { seconds: 1800, start: 960 }], existing), [[1, ['ABC-2'], '16:30']]);
+  assert.deepEqual(told([{ seconds: 3600, start: null }], existing), []);
+  assert.deepEqual(told([{ seconds: 3600, start: 1380 }, { seconds: 3600, start: 1380 }], [], true), [[1, [0], null]]);
+});
+
+test('the list of starts: the working day by half hours, nearly all day for overtime', () => {
+  const day = rules.startTimes(false).map(rules.clockOf);
+  assert.deepEqual([day[0], day[7], day[8], day[day.length - 1], day.length], ['08:00', '11:30', '13:30', '17:00', 16]);
+  const over = rules.startTimes(true).map(rules.clockOf);
+  assert.deepEqual([over[0], over[over.length - 1]], ['06:00', '23:30']);
+});
+
+test('the parent follows the day of the log, and never leaves open work behind', () => {
+  const at = (current, logged, open = [], moved = true) => rules.parentDueAfter({ current, logged, open, moved });
+  // Planned for the 23rd, done on the 24th.
+  assert.equal(at('2026-12-23', ['2026-12-24']), '2026-12-24');
+  assert.equal(at(null, ['2026-12-24'], [], false), '2026-12-24');
+  assert.equal(at('2026-12-24', ['2026-12-24']), null);
+  // Another subtask is due later: that day, not the one of the log.
+  assert.equal(at('2026-12-23', ['2026-12-24'], ['2026-12-28', null]), '2026-12-28');
+  // Earlier only when nothing is left and a date did change.
+  assert.equal(at('2026-12-30', ['2026-12-24']), '2026-12-24');
+  assert.equal(at('2026-12-30', ['2026-12-24'], [null]), null);
+  assert.equal(at('2026-12-30', ['2026-12-24'], [], false), null);
+  assert.equal(at('2026-12-23', []), null);
 });
 
 test('only finishing asks for hours', () => {

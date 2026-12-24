@@ -166,6 +166,10 @@
         pendingChanges: function () {
             return Toolbox.pendingChanges ? Toolbox.pendingChanges.count() : 0;
         },
+        /** The page changed its own address (history.pushState) and tells the shell. */
+        setUrl: function (url) {
+            screens.setUrl(window, url);
+        },
         /** Called by the shell before it removes the frame, and when the page goes away. */
         dispose: dispose
     };

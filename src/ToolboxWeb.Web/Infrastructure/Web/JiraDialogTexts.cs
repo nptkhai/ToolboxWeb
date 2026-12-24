@@ -24,9 +24,9 @@ public static class JiraDialogTexts
 
     public static readonly string[] Log =
     [
-        "Log.Button", "Log.TooMany", "Log.Date", "Log.UseTitles", "Log.WarnOld", "Log.TooOldShort", "Log.Clamp", "Log.Target.none", "Log.FormFailed", "Log.DayFailed", "Log.DayReading", "Log.Day", "Log.DayOff", "Log.Facts",
-        "Log.FactsNoEstimate", "Log.Path", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment", "Log.UseTitle",
-        "Log.Fill.left", "Log.Fill.day", "Log.Fill.worked", "Log.WorkedHint", "Log.Share", "Log.Add", "Log.Remove", "Log.Kept", "Log.TooOld", "Log.TooOldRows",
+        "Log.Button", "Log.TooMany", "Log.Date", "Log.Due", "Log.DueNew", "Log.Row.due", "Log.Row.notDue", "Log.Row.dueing", "Log.Quick", "Log.StartAt", "Log.TakenByLog", "Log.TakenByRow", "Log.RowTarget", "Log.Target.mixed", "Log.SubmitMoves", "Log.WarnOld", "Log.TooOldShort", "Log.Clamp", "Log.Target.none", "Log.FormFailed", "Log.DayFailed", "Log.DayReading", "Log.Day", "Log.DayOff", "Log.Facts",
+        "Log.FactsNoEstimate", "Log.NoPath", "Log.Skipped", "Log.Spent", "Log.SpentExample", "Log.Start", "Log.Comment",
+        "Log.Fill.left", "Log.Fill.day", "Log.Fill.worked", "Log.Share", "Log.Add", "Log.Remove", "Log.Keep", "Log.TooOld", "Log.TooOldRows",
         "Log.NextFinish", "Log.NextMove", "Log.NextParent", "Log.NextParentMove", "Log.Delete", "Log.DeleteAsk", "Log.DeleteStatus", "Log.DeleteNo",
         "Log.DeleteNoAnswer", "Log.Row.deleting", "Log.Row.deleted", "Log.DateLater", "Log.SpentWrong", "Log.SpentNeeded", "Log.CommentNeeded", "Log.StartWrong", "Log.DayFull",
         "Log.WarnOver", "Log.WarnOverHint", "Log.WarnDayOff", "Log.WarnOverlap", "Log.WarnLater", "Log.WarnEstimate", "Log.WarnNoTime", "Log.Submit",

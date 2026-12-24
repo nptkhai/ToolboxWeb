@@ -15,6 +15,8 @@ Chốt ngày 21/10/2026 ở bước 4.1. Chủ dự án đổi được; khi đ�
 | JQL | Ngôn ngữ truy vấn của Jira | "Bật JQL nâng cao" |
 | log | Ghi giờ làm vào Jira (worklog) | "Số giờ đã log", "Ngày đã log" |
 | Sub-task Type | Trường tùy chỉnh: loại công việc của subtask (Developing, Meeting…) | "Cột Sub-task Type", "Giờ đã log theo loại công việc" |
+| Epic | Nhóm issue lớn (hợp đồng, phân hệ) | "Bên trong Epic", "Epic con" |
+| Epic Link | Trường nối issue vào Epic | "không có trường Epic Link" |
 | Version | Phiên bản (đợt phát hành) của dự án | "Dự án lấy Version" |
 
 Tên trạng thái lấy từ Jira ("To Do", "In Progress", "Done"…) giữ nguyên và đặt trong ngoặc kép khi nằm trong câu.
@@ -43,6 +45,10 @@ Tên trạng thái lấy từ Jira ("To Do", "In Progress", "Done"…) giữ ngu
 | Schedule (screen) | Lập lịch |
 | Auto-schedule | Xếp tự động |
 | Make room (reschedule after extra work) | Dồn lịch |
+| Project tree (screen) | Cây dự án |
+| Branch (of the project tree) | Nhánh |
+| Pin (the branch a project opens with) | Ghim (nhánh mở mặc định) |
+| Issue links | Liên kết công việc |
 | Not planned | Chưa phân bổ |
 | Day off | Ngày nghỉ |
 | Resolution | Kết quả xử lý |

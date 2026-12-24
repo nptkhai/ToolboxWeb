@@ -678,7 +678,7 @@
     }
 
     function moveOnly(choice) {
-        mover.start({ rows: choice.rows, skipped: choice.skipped.map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })) });
+        mover.start({ rows: choice.rows, parents: choice.parents, skipped: choice.skipped.map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })) });
     }
 
     function renderBulk() {

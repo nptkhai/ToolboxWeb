@@ -4,10 +4,14 @@
 //
 // const mover = window.ToolboxJiraMove.create({
 //   onDone(results),   // after writing: one result per issue, with the issue as Jira has it now
-//   onLive(key)        // the steps Jira offers for an issue of an unknown workflow were read
+//   onLive(key),       // the steps Jira offers for an issue of an unknown workflow were read
+//   noTree             // the Project tree itself: its menu does not offer "show on the project tree"
 // });
-// mover.start({ rows: [{ issue, route }], skipped, notes }) asks first, then writes.
-// Finishing subtasks also offers their parents (parentsPanel): nothing moves unless a status is picked.
+// mover.start({ rows: [{ issue, route }], skipped, notes, parents }) asks first, then writes.
+// Both dialogs show one card per parent issue (clusterHtml): the parent as its head, its subtasks below.
+// The head has a box "sync the parent" (parentsPanel), ticked by default for the issue types of the
+// Catalogs settings when the parent is the person's own. Only while it is ticked the parent shows its
+// status picker and its new due date, and only then anything of it is written, after its subtasks.
 // Every row has its own route, so issues in different statuses can move together. The server
 // (Services/JiraTransitionService.cs) matches each step again with what Jira offers.
 (function (window, document) {
@@ -27,8 +31,8 @@
             modal: document.getElementById('wf-move-modal'),
             form: document.querySelector('[data-wf-move-form]'),
             body: document.querySelector('[data-wf-move-body]'),
-            parents: document.querySelector('[data-wf-move-parents]'),
-            ok: document.querySelector('[data-wf-move-ok]')
+            ok: document.querySelector('[data-wf-move-ok]'),
+            cancel: document.querySelector('[data-wf-move-cancel]')
         };
 
         // Dialogs paint under the backdrop inside .app-shell: move this one to <body> (as list-page.js does).
@@ -342,6 +346,7 @@
                 items.push('<hr>');
             });
             items.push(
+                ...(config.treeUrl && !options.noTree ? [`<button type="button" role="menuitem" data-wf-menu-tree>${icon('list-tree', 14)}<span>${esc(text.ShowInTree)}</span></button>`] : []),
                 `<button type="button" role="menuitem" data-wf-menu-open>${icon('external-link', 14)}<span>${esc(text.OpenInJira)}</span></button>`,
                 `<button type="button" role="menuitem" data-wf-menu-copy>${icon('copy', 14)}<span>${esc(text.CopyKey)}</span></button>`);
             els.menu.innerHTML = items.join('');
@@ -361,7 +366,8 @@
                 else if (button.hasAttribute('data-wf-menu-group')) {
                     const [g, i] = button.dataset.wfMenuGroup.split(':').map(Number);
                     more[g].items[i].run();
-                } else if (button.hasAttribute('data-wf-menu-open')) window.open(J.browseUrl(config.browseBase, key), '_blank', 'noopener');
+                } else if (button.hasAttribute('data-wf-menu-tree')) window.Toolbox?.go?.(`${config.treeUrl}?project=${encodeURIComponent(catalog.projectOf(key))}&key=${encodeURIComponent(key)}`);
+                else if (button.hasAttribute('data-wf-menu-open')) window.open(J.browseUrl(config.browseBase, key), '_blank', 'noopener');
                 else if (await J.copyText(key)) notify(fmt(text.Copied, key), 'success');
             };
         }
@@ -385,21 +391,48 @@
         window.addEventListener('blur', closeMenu);
         window.addEventListener('resize', closeMenu);
 
-        // -------------------------------------------------------------- the parents of finished subtasks
+        // -------------------------------------------------------------- a card per parent issue
+
+        /** What a line is, in front of its key: the parent and the subtask are told apart at a glance. */
+        const tag = (kind, label) => `<span class="wf-cluster-tag is-${kind}">${icon(kind === 'subtask' ? 'corner-down-right' : 'square-check', 14)}${esc(label || text['Cluster.' + kind])}</span>`;
+
+        /** Items of issueOf(item) by their parent, in the order they first appear: [{ parent, items }]; one without a parent is alone. */
+        function clusters(items, issueOf) {
+            const found = new Map();
+            items.forEach((item) => {
+                const issue = issueOf(item);
+                const id = issue.parent || ' ' + issue.key;
+                if (!found.has(id)) found.set(id, { parent: issue.parent || '', items: [] });
+                found.get(id).items.push(item);
+            });
+            return Array.from(found.values());
+        }
+
+        /** One card; the head is filled by the parentsPanel of the dialog (mount). rows: <li>s. */
+        const clusterHtml = (parent, rows) => `<section class="wf-cluster">${parent ? `<div data-wf-parent-slot="${esc(parent)}"></div>` : ''}<ul class="wf-cluster-rows">${rows}</ul></section>`;
+
+        // -------------------------------------------------------------- the parents of the subtasks
 
         const finishes = (to) => to.category === 'done' && !/reject|cancel/i.test(to.name || '');
         const named = (routes, name) => (routes || []).find((x) => x.to.name.trim().toLowerCase() === name);
 
         /**
-         * The parents of the subtasks a dialog is about to finish, each with a picker of where to move
-         * it afterwards. Nothing is picked by itself. box: an empty element that stays in the dialog;
+         * The parents of the subtasks in a dialog, as the heads of their cards, each with a box that
+         * says whether it follows its subtasks, and a picker of where to move it. No status is picked by itself.
          * onChange(): what is picked, or what Jira says of it, changed.
-         * show(rows) as the rows of the dialog change; run(done, resolution) once they are written.
+         * show(rows, issues, dueOf) as the rows of the dialog change; run(done, resolution) once they are written.
+         * The heads outlive the cards around them: detach() before the cards are drawn again, mount(box) after.
          */
-        function parentsPanel(box, onChange) {
-            const fresh = () => ({ keys: [], counts: new Map(), known: new Map(), picks: new Map(), results: new Map(), locked: false, drawn: '' });
+        function parentsPanel(onChange) {
+            // names: parent key → its title as its subtask has it; mine: who has the subtask; finished: subtasks that are done, or are finished here; sync: the boxes the person ticked or not; plan: due dates being written; boxes: key → { element, drawn }
+            const fresh = () => ({ keys: [], names: new Map(), mine: new Map(), finished: new Set(), known: new Map(), picks: new Map(), results: new Map(), boxes: new Map(), wanted: new Map(), sync: new Map(), plan: new Map(), dueOf: () => null, locked: false, focused: null });
             let panel = fresh();
-            const shown = () => panel.keys.map((key) => panel.known.get(key)).filter((x) => x?.status === 'ready');
+            /** Whether a parent follows its subtasks: as ticked, else by its type and only when it is the person's own. */
+            const follows = (parent) => parent?.status === 'ready' && parent.issue.statusCategory !== 'done'
+                && (panel.sync.get(parent.issue.key) ?? (!parent.foreign && catalog.syncsParent(parent.issue.issueType)));
+            const shown = () => panel.keys.map((key) => panel.known.get(key)).filter(follows);
+            /** The due date a parent is given ({ to, later }), or null. */
+            const dueFor = (parent) => panel.dueOf(parent) || null;
             const routesOf = ({ issue }) => {
                 const routes = routesFor(issue);
                 if (routes) return routes;
@@ -415,11 +448,19 @@
                 keys.forEach((key) => current.known.set(key, { status: 'loading' }));
                 try {
                     const found = new Map((await request(config.parentsUrl, { keys })).map((x) => [x.issue.key, x]));
-                    keys.forEach((key) => current.known.set(key, found.has(key) ? Object.assign({ status: 'ready' }, found.get(key)) : { status: 'error', error: text['Parent.Failed'] }));
+                    keys.forEach((key) => {
+                        const parent = found.get(key);
+                        current.known.set(key, !parent ? { status: 'error', error: text['Parent.Failed'] }
+                            : Object.assign({ status: 'ready', foreign: String(parent.issue.assigneeName || '').toLowerCase() !== current.mine.get(key) }, parent));
+                    });
                 } catch (error) {
                     keys.forEach((key) => current.known.set(key, { status: 'error', error: error?.message || text['Parent.Failed'] }));
                 }
-                if (panel === current) draw();
+                if (panel !== current) return;
+                keys.filter((key) => current.wanted.has(key)).forEach((key) => current.sync.set(key, true));
+                draw();
+                onChange();
+                keys.filter((key) => current.wanted.has(key) && current.known.get(key).status === 'ready').forEach((key) => pick(current.known.get(key), current.wanted.get(key)));
             }
 
             async function pick(parent, name) {
@@ -441,28 +482,43 @@
             }
 
             function resultHtml({ issue }) {
-                const { route } = panel.picks.get(issue.key);
+                const route = panel.picks.get(issue.key)?.route;
+                const due = panel.plan.get(issue.key);
                 const result = panel.results.get(issue.key);
-                return !result ? `<span class="wf-muted">${esc(fmt(text['Parent.Moving'], route.to.name))}</span>`
-                    : result.ok ? `<span class="wf-move-ok">${icon('check', 14)}${esc(fmt(text['Parent.Moved'], route.to.name))}</span>`
-                        : result.waits ? `<span class="wf-muted">${esc(fmt(text['Parent.Waits'], route.to.name))}</span>`
-                            : `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc(fmt(text['Parent.NotMoved'], route.to.name))} ${esc(result.message || '')}</span>`;
+                const good = (message) => `<span class="wf-move-ok">${icon('check', 14)}${esc(message)}</span>`;
+                const bad = (message) => `<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc(message)}</span>`;
+                if (!route && !due) return '';
+                if (result?.waits) return `<span class="wf-muted">${esc(text['Parent.Waits'])}</span>`;
+                const day = due && J.displayDate(due);
+                return '<div class="wf-parent-results">'
+                    + (!due ? '' : result?.dueOk ? good(fmt(text['Due.Changed'], day)) : result ? bad(fmt(text['Due.NotChanged'], day) + ' ' + (result.dueMessage || '')) : `<span class="wf-muted">${esc(fmt(text['Due.Changing'], day))}</span>`)
+                    + (!route ? '' : result?.moved ? good(fmt(text['Parent.Moved'], route.to.name)) : result ? bad(fmt(text['Parent.NotMoved'], route.to.name) + ' ' + (result.message || '')) : `<span class="wf-muted">${esc(fmt(text['Parent.Moving'], route.to.name))}</span>`)
+                    + '</div>';
             }
 
             function parentHtml(key) {
                 const parent = panel.known.get(key);
-                const head = (more) => `<div class="wf-parent-head">${keyLink(key)}${more || ''}</div>`;
-                if (parent.status === 'loading') return head(`<span class="wf-muted">${esc(text['Parent.Reading'])}</span>`);
-                if (parent.status === 'error') return head(`<span class="wf-move-bad">${icon('triangle-alert', 14)}${esc(parent.error)}</span>`);
-                const { issue, subtasks, open } = parent;
-                const top = head(`${pill(issue.status, issue.statusCategory)}<span class="wf-move-summary" title="${esc(issue.summary)}">${esc(issue.summary)}</span>`);
-                if (panel.locked) return top + resultHtml(parent);
-                if (issue.statusCategory === 'done') return top;
-                const left = Math.max(0, open - (panel.counts.get(key) || 0));
+                const { issue, subtasks, openSubtasks } = parent;
+                const name = issue?.summary || panel.names.get(key) || '';
+                const on = follows(parent);
+                const box = panel.locked || !issue || issue.statusCategory === 'done' ? ''
+                    : `<label class="wf-parent-sync" title="${esc(text['Parent.SyncHint'])}"><input class="form-check-input" type="checkbox" data-wf-parent-sync${on ? ' checked' : ''}>${esc(text['Parent.Sync'])}<span class="visually-hidden"> ${esc(key)}</span></label>`;
+                const top = `<div class="wf-parent-head">${tag('issue', /^epic$/i.test(issue?.issueType || '') ? issue.issueType : '')}${keyLink(key)}`
+                    + `${issue ? pill(issue.status, issue.statusCategory) : ''}<strong class="wf-cluster-name">${esc(name)}</strong>${box}</div>`;
+                // While it is written, and after it, only what was asked for is worth a line.
+                if (panel.locked) return top + (on || panel.results.has(key) ? resultHtml(parent) : '');
+                if (parent.status === 'loading') return top + `<p class="wf-muted wf-move-note">${esc(text['Parent.Reading'])}</p>`;
+                if (parent.status === 'error') return top + `<p class="wf-move-bad wf-move-note">${icon('triangle-alert', 14)}${esc(parent.error)}</p>`;
+                if (!on) return top;
+                const { to, later } = dueFor(parent) || {};
+                const due = !to ? '' : `<p class="wf-parent-due">${icon('calendar', 14)}<span>${esc(issue.dueDate ? fmt(text['Parent.Due'], J.displayDate(issue.dueDate), J.displayDate(to)) : fmt(text['Parent.DueNew'], J.displayDate(to)))}${later ? ` <span class="wf-muted">${esc(text['Parent.DueLater'])}</span>` : ''}</span></p>`;
+                const foreign = !parent.foreign ? '' : issue.assignee ? fmt(text['Parent.WarnForeign'], issue.assignee) : text['Parent.WarnUnassigned'];
+                const warnings = (list) => list.map((note) => `<p class="wf-move-warn">${icon('triangle-alert', 14)}<span>${esc(note)}</span></p>`).join('');
+                const left = openSubtasks.filter((x) => !panel.finished.has(x.key)).length;
                 const progress = `<span class="wf-muted">${esc(left ? fmt(text['Parent.Left'], number(subtasks - left), number(subtasks)) : text['Parent.AllDone'])}</span>`;
                 const routes = routesOf(parent);
-                if (routes === null) return top + `<p class="wf-muted wf-move-note">${esc(text['Move.LoadingSteps'])}</p>`;
-                if (!routes.length) return top + `<p class="wf-muted wf-move-note">${esc(text['Move.NoSteps'])}</p>`;
+                if (routes === null) return top + due + `<p class="wf-muted wf-move-note">${esc(text['Move.LoadingSteps'])}</p>`;
+                if (!routes.length) return top + due + `<p class="wf-muted wf-move-note">${esc(text['Move.NoSteps'])}</p>` + warnings(to && foreign ? [foreign] : []);
                 const own = panel.picks.get(key);
                 // Testing is next once every subtask is done; an issue without that step is finished itself.
                 const next = !left && !own ? named(routes, 'ready to test') || named(routes, 'done') : null;
@@ -472,98 +528,163 @@
                     const { route } = own;
                     if (own.check?.ok === false) notes.push(own.check.message || text['Move.CheckFailed']);
                     if (route.steps.length > 1) notes.push(fmt(text['Parent.Path'], [issue.status].concat(route.steps.map((s) => s.status)).join(' → ')));
-                    if (left) notes.push(fmt(text['Parent.WarnOpen'], number(left)));
+                    // Starting work on it is fine while subtasks are open; handing it to the testers, or finishing it, is not.
+                    if (left && (route.to.category === 'done' || route.steps.some((s) => /ready to test/i.test(s.status || '')))) notes.push(fmt(text['Parent.WarnOpen'], number(left)));
                     if (route.steps.slice(0, -1).some((s) => /\breview code\b|\bcode review\b/i.test(s.status || ''))) notes.push(text['Parent.WarnReview']);
-                    if (parent.foreign) notes.push(issue.assignee ? fmt(text['Parent.WarnForeign'], issue.assignee) : text['Parent.WarnUnassigned']);
                 }
-                return top + `<div class="wf-parent-pick"><label class="visually-hidden" for="${esc(id)}">${esc(fmt(text['Parent.Label'], key))}</label>`
+                if (foreign && (own || to)) notes.push(foreign);
+                return top + `<div class="wf-parent-pick"><label for="${esc(id)}">${esc(text['Parent.Label'])}<span class="visually-hidden"> ${esc(key)}</span></label>`
                     + `<select class="form-select" id="${esc(id)}" data-wf-parent-select="${esc(key)}"></select>`
                     + (next ? `<button type="button" class="btn btn-link btn-sm" data-wf-parent-next="${esc(key)}" data-name="${esc(next.to.name)}">${esc(fmt(text['Parent.Next'], next.to.name))}</button>` : '')
-                    + progress + '</div>'
-                    + notes.map((note) => `<p class="wf-move-warn">${icon('triangle-alert', 14)}<span>${esc(note)}</span></p>`).join('');
+                    + progress + '</div>' + due + warnings(notes);
             }
 
-            function draw() {
-                // While it is written, and after it, only what was asked for is worth a line.
-                const keys = panel.locked ? panel.keys.filter((key) => panel.picks.has(key)) : panel.keys;
-                const html = keys.map((key) => `<li>${parentHtml(key)}</li>`).join('');
-                const id = html + JSON.stringify(Array.from(panel.picks, ([key, x]) => [key, x.route.to.name]));
-                if (id === panel.drawn) return;
-                panel.drawn = id;
-                // The box being used keeps the focus when it is drawn again.
-                const active = box.contains(document.activeElement) ? document.activeElement.closest('li') : null;
-                const at = active ? Array.from(active.parentNode.children).indexOf(active) : -1;
-                unwidget(box);
-                box.hidden = !keys.length;
-                box.innerHTML = keys.length ? `<h3 class="wf-move-title">${esc(text['Parent.Title'])}</h3>${panel.locked ? '' : `<p class="wf-move-intro">${esc(text['Parent.Intro'])}</p>`}<ul>${html}</ul>` : '';
-                box.querySelectorAll('[data-wf-parent-select]').forEach((select) => {
-                    const parent = panel.known.get(select.dataset.wfParentSelect);
+            /** What of a head has the focus, as focusIn takes it; '' when none has. */
+            const focusOf = (element) => (!element.contains(document.activeElement) ? '' : document.activeElement.matches('[data-wf-parent-sync]') ? '[data-wf-parent-sync]' : '.wf-parent-pick input, .wf-parent-pick select');
+            const focusIn = (element, what) => (element?.querySelector(what) || element?.querySelector('[data-wf-parent-sync]'))?.focus();
+
+            function drawOne(key) {
+                if (!panel.boxes.has(key)) {
+                    const element = document.createElement('div');
+                    element.className = 'wf-cluster-head';
+                    element.addEventListener('click', (event) => {
+                        const next = event.target.closest('[data-wf-parent-next]');
+                        if (next) pick(panel.known.get(key), next.dataset.name);
+                    });
+                    element.addEventListener('change', (event) => {
+                        if (!event.target.matches('[data-wf-parent-sync]')) return;
+                        panel.sync.set(key, event.target.checked);
+                        draw();
+                        onChange();
+                    });
+                    panel.boxes.set(key, { element, drawn: '' });
+                }
+                const box = panel.boxes.get(key);
+                const { element } = box;
+                const html = parentHtml(key);
+                const id = html + '|' + (panel.picks.get(key)?.route.to.name || '');
+                if (id === box.drawn) return;
+                box.drawn = id;
+                // The one being used keeps the focus when it is drawn again.
+                const active = focusOf(element);
+                unwidget(element);
+                element.innerHTML = html;
+                const select = element.querySelector('[data-wf-parent-select]');
+                if (select) {
+                    const parent = panel.known.get(key);
                     const keep = { text: fmt(text['Parent.Keep'], parent.issue.status), value: '' };
                     const items = [keep].concat((routesOf(parent) || []).map(({ to }) => ({ text: to.name, value: to.name, category: to.category })));
                     // Drawn again after Kendo has finished its own change.
-                    list(select, (value) => window.setTimeout(() => pick(parent, value), 0), true).draw(items, panel.picks.get(parent.issue.key)?.route.to.name || '');
-                });
-                if (at >= 0) box.querySelectorAll('li')[at]?.querySelector('input, select')?.focus();
+                    list(select, (value) => window.setTimeout(() => pick(parent, value), 0), true).draw(items, panel.picks.get(key)?.route.to.name || '');
+                }
+                if (active) focusIn(element, active);
             }
 
-            box.addEventListener('click', (event) => {
-                const next = event.target.closest('[data-wf-parent-next]');
-                if (next) pick(panel.known.get(next.dataset.wfParentNext), next.dataset.name);
-            });
+            const draw = () => panel.keys.forEach(drawOne);
+
+            const drop = (key) => {
+                const { element } = panel.boxes.get(key);
+                unwidget(element);
+                element.remove();
+                panel.boxes.delete(key);
+            };
 
             const api = {
                 picked,
                 refresh: draw,
                 reset() {
+                    Array.from(panel.boxes.keys()).forEach(drop);
                     panel = fresh();
-                    unwidget(box);
-                    box.innerHTML = '';
-                    box.hidden = true;
                 },
-                /** rows: [{ issue, route }], what the dialog would write now. */
-                show(rows) {
+                /** It was not all written yet. */
+                pending: (key) => panel.results.get(key)?.ok === false && follows(panel.known.get(key)),
+                follows: (key) => follows(panel.known.get(key)),
+                /**
+                 * rows: [{ issue, route }], what the dialog would write now; issues: all it holds, when that is
+                 * more; dueOf({ issue, openSubtasks }): { to, later } the due date the parent gets, or null.
+                 */
+                show(rows, issues, dueOf) {
+                    panel.dueOf = dueOf || (() => null);
+                    panel.plan.clear();
+                    const all = (issues || rows.map((x) => x.issue)).filter((issue) => issue.parent);
                     const own = rows.filter(({ issue, route }) => issue.parent && finishes(route.to));
                     panel.locked = false;
-                    panel.keys = Array.from(new Set(own.map(({ issue }) => issue.parent)));
-                    panel.counts = new Map(panel.keys.map((key) => [key, own.filter(({ issue }) => issue.parent === key && issue.statusCategory !== 'done').length]));
+                    panel.keys = Array.from(new Set(all.map((issue) => issue.parent)));
+                    all.forEach((issue) => {
+                        panel.names.set(issue.parent, issue.parentSummary || panel.names.get(issue.parent) || '');
+                        panel.mine.set(issue.parent, String(issue.assigneeName || '').toLowerCase());
+                    });
+                    panel.finished = new Set(all.filter((issue) => issue.statusCategory === 'done').concat(own.map((x) => x.issue)).map((issue) => issue.key));
+                    Array.from(panel.boxes.keys()).filter((key) => !panel.keys.includes(key)).forEach(drop);
                     const missing = panel.keys.filter((key) => !panel.known.has(key));
-                    if (missing.length) {
-                        read(missing).then(() => {
-                            const mine = new Map(own.map(({ issue }) => [issue.parent, String(issue.assigneeName || '').toLowerCase()]));
-                            missing.forEach((key) => {
-                                const parent = panel.known.get(key);
-                                if (parent?.issue) parent.foreign = String(parent.issue.assigneeName || '').toLowerCase() !== mine.get(key);
-                            });
-                        });
-                    }
+                    if (missing.length) read(missing);
                     draw();
                 },
-                /** The answers about the picked ones, for resolutionOf; ready: none is still being asked. */
+                /** Statuses picked in another dialog, parent key → name: picked here once the parents are read. */
+                want(names) { panel.wanted = new Map(names); },
+                /** Takes the heads out of the cards, which are about to be drawn again. */
+                detach() {
+                    panel.focused = null;
+                    panel.boxes.forEach(({ element }, key) => {
+                        const what = focusOf(element);
+                        if (what) panel.focused = { key, what };
+                        element.remove();
+                    });
+                },
+                /** Puts each head into its card; the picker being used gets the focus back. */
+                mount(root) {
+                    root.querySelectorAll('[data-wf-parent-slot]').forEach((slot) => {
+                        const element = panel.boxes.get(slot.dataset.wfParentSlot)?.element;
+                        if (element && element.parentNode !== slot) slot.replaceChildren(element);
+                    });
+                    if (panel.focused) focusIn(panel.boxes.get(panel.focused.key)?.element, panel.focused.what);
+                    panel.focused = null;
+                },
+                /** The answers about the picked ones, for resolutionOf; ready: no parent and no answer is still being read. */
                 checks: () => picked().map(({ issue }) => [issue.key, panel.picks.get(issue.key).check]).filter(([, x]) => x),
-                ready: () => picked().every(({ issue }) => panel.picks.get(issue.key).check),
-                settled: () => picked().every(({ issue }) => panel.results.get(issue.key)?.ok),
+                ready: () => panel.keys.every((key) => panel.known.get(key)?.status !== 'loading') && picked().every(({ issue }) => panel.picks.get(issue.key).check),
+                settled: () => Array.from(panel.results).every(([key, result]) => result.ok || !follows(panel.known.get(key))),
+                /** From here on what is written stays as it was asked for. */
                 lock() {
+                    if (!panel.locked) shown().forEach((parent) => { if (dueFor(parent)) panel.plan.set(parent.issue.key, dueFor(parent).to); });
                     panel.locked = true;
                     draw();
                 },
                 /**
-                 * Moves the picked parents, one by one; one whose subtasks (rows: [{ issue, ok }]) are
-                 * not all finished stays. Returns [{ key, ok, message }] of those it tried.
+                 * Writes the due date and the picked status of the parents that follow, one by one; one with a
+                 * subtask here (rows: [{ issue, ok }]) that was not written stays. Returns [{ key, ok, message }] of those it tried.
                  */
                 async run(rows, resolution) {
                     const current = panel;
-                    const todo = picked().filter(({ issue }) => !current.results.get(issue.key)?.ok);
+                    const routes = new Map(picked().map(({ issue, route }) => [issue.key, route]));
+                    const todo = current.keys.filter((key) => (routes.has(key) || current.plan.has(key)) && !current.results.get(key)?.ok);
                     const tried = [];
-                    for (const { issue, route } of todo) {
-                        const parent = current.known.get(issue.key);
-                        if (rows.some((row) => row.issue.parent === issue.key && !row.ok)) {
-                            current.results.set(issue.key, { key: issue.key, ok: false, waits: true });
+                    for (const key of todo) {
+                        const parent = current.known.get(key);
+                        const route = routes.get(key);
+                        const due = current.plan.get(key);
+                        const before = current.results.get(key);
+                        if (rows.some((row) => row.issue.parent === key && !row.ok)) {
+                            current.results.set(key, { key, ok: false, waits: true });
                         } else {
-                            // Some steps may have been taken by an earlier try: the rest is another route.
-                            const again = current.results.has(issue.key) ? named(routesFor(parent.issue), route.to.name.trim().toLowerCase()) || route : route;
-                            const result = await write({ issue: parent.issue, route: again, resolution });
-                            if (result.issue) parent.issue = result.issue;
-                            current.results.set(issue.key, result);
+                            const result = { key, dueOk: !due || Boolean(before?.dueOk), moved: Boolean(before?.moved), message: '' };
+                            // The date first: a finished issue may not be edited any more.
+                            if (!result.dueOk) {
+                                const answer = await setDue(parent.issue, due);
+                                if (answer.issue) parent.issue = answer.issue;
+                                result.dueOk = answer.ok;
+                                result.dueMessage = answer.message;
+                            }
+                            if (route && !result.moved) {
+                                // Some steps may have been taken by an earlier try: the rest is another route.
+                                const again = before ? named(routesFor(parent.issue), route.to.name.trim().toLowerCase()) || route : route;
+                                const answer = await write({ issue: parent.issue, route: again, resolution });
+                                if (answer.issue) parent.issue = answer.issue;
+                                result.moved = answer.ok;
+                                result.message = answer.message || '';
+                            }
+                            result.ok = result.dueOk && (!route || result.moved);
+                            current.results.set(key, result);
                             tried.push(result);
                         }
                         if (panel === current) draw();
@@ -580,14 +701,15 @@
         // { rows, skipped, notes, checks, phase: 'checking'|'ready'|'running'|'done', results, resolution }
         let move = null;
         let writing = false;   // one write at a time, also after its dialog was closed
-        const parents = parentsPanel(els.parents, () => render());
+        const parents = parentsPanel(() => render());
 
         /**
          * rows: [{ issue, route }], what is written.
          * skipped: [{ issue, reason }], listed as left alone.
          * notes: warnings shown above the button.
+         * parents: parent key → the status picked for it already, in the log dialog.
          */
-        function start({ rows, skipped, notes }) {
+        function start({ rows, skipped, notes, parents: picked }) {
             if (!rows.length) return;
             if (writing) {
                 notify(text['Move.Running'], 'info');
@@ -598,6 +720,7 @@
                 checks: null, phase: 'checking', results: null, resolution: ''
             };
             parents.reset();
+            parents.want(picked || []);
             parents.show(rows);
             render();
             window.bootstrap?.Modal.getOrCreateInstance(els.modal).show();
@@ -643,6 +766,19 @@
             return result;
         }
 
+        /** Sets the due date (yyyy-MM-dd) of an issue, confirmed in the dialog that calls it: { key, ok, message, issue }. */
+        async function setDue(issue, to) {
+            let result;
+            try {
+                [result] = await request(config.dueUrl, { changes: [{ key: issue.key, setDueDate: true, dueDate: to, previousDueDate: issue.dueDate || null }] });
+            } catch (error) {
+                return { key: issue.key, ok: false, message: error?.message || '' };
+            }
+            const answer = { key: issue.key, ok: result?.outcome === 'saved', message: result?.message || '', issue: result?.issue || null };
+            if (answer.ok) options.onDone([answer]);
+            return answer;
+        }
+
         /** Whether to ask for a resolution, and whether Jira insists on one. */
         function resolutionOf(rows, found) {
             if (!found) return { show: false, required: false };
@@ -664,11 +800,14 @@
             return Array.from(groups.values());
         }
 
-        function pathHtml(group) {
-            const { issue, route } = group[0];
-            return `<li>${pill(issue.status, issue.statusCategory)}</li>`
-                + route.steps.map((s) => `<li>${pill(s.status, s.to === route.to.id ? route.to.category : statusOf(s.to).category)}<span class="wf-muted">${esc(s.name || '')}</span></li>`).join('');
+        /** Every status on the way, the current one first; the name of a step is told when it is pointed at. */
+        function pathHtml({ issue, route }) {
+            return `<ol class="wf-move-path"><li>${pill(issue.status, issue.statusCategory)}</li>`
+                + route.steps.map((s) => `<li title="${esc(s.name || '')}">${pill(s.status, s.to === route.to.id ? route.to.category : statusOf(s.to).category)}</li>`).join('') + '</ol>';
         }
+
+        const moveRow = (issue, middle, note) => `<li><div class="wf-cluster-row">${tag(issue.parent ? 'subtask' : 'issue', !issue.parent && /^epic$/i.test(issue.issueType || '') ? issue.issueType : '')}${keyLink(issue.key)}`
+            + `<span class="wf-cluster-name">${esc(issue.summary)}</span></div><div class="wf-cluster-status">${middle}${note}</div></li>`;
 
         function noteHtml({ issue }) {
             const check = move.checks?.get(issue.key);
@@ -691,21 +830,18 @@
             let html = '';
             const alert = (title, message) => `<div class="wf-move-alert" role="alert">${icon('triangle-alert', 16)}<div><strong>${esc(title)}</strong><p>${esc(message)}</p></div></div>`;
             // Not one step away: say so before anything is written, and ask to go on.
-            if (longer.length && only) {
+            if (done) html = '';
+            else if (longer.length && only) {
                 const { workflow } = workflowOf(only.issue);
                 html += alert(fmt(text['Move.MultiTitle'], only.route.to.name, only.issue.status),
                     fmt(text['Move.MultiWarn'], number(only.route.steps.length), workflow ? (workflow.displayName || workflow.name) : ''));
             } else if (longer.length) {
                 html += alert(fmt(text['Move.MixedTitle'], number(longer.reduce((sum, g) => sum + g.length, 0))), text['Move.MixedWarn']);
             }
-            html += `<p>${esc(fmt(text['Move.Intro'], number(move.rows.length)))}</p>`;
-            longer.forEach((group) => {
-                html += `<p class="wf-label">${esc(only ? text['Move.Path'] : fmt(text['Move.PathOf'], number(group.length)))}</p><ol class="wf-move-path">${pathHtml(group)}</ol>`;
-            });
-            html += '<ul class="wf-move-issues">' + move.rows.map((row) => `<li>${keyLink(row.issue.key)}<span class="wf-move-summary">${esc(row.issue.summary)}</span>`
-                + `<span class="wf-move-change">${pill(row.issue.status, row.issue.statusCategory)}${icon('chevron-right', 14)}${pill(row.route.to.name, row.route.to.category)}</span>${noteHtml(row)}</li>`).join('') + '</ul>';
+            if (!done) html += `<p>${esc(fmt(text['Move.Intro'], number(move.rows.length)))}</p>`;
+            html += clusters(move.rows, (row) => row.issue).map(({ parent, items }) => clusterHtml(parent, items.map((row) => moveRow(row.issue, pathHtml(row), noteHtml(row))).join(''))).join('');
             if (move.skipped.length) {
-                html += `<p class="wf-label">${esc(fmt(text['Move.Skipped'], number(move.skipped.length)))}</p><ul class="wf-move-issues">`
+                html += `<p class="wf-label wf-move-skipped">${esc(fmt(text['Move.Skipped'], number(move.skipped.length)))}</p><ul class="wf-move-issues">`
                     + move.skipped.map(({ issue, reason }) => `<li>${keyLink(issue.key)}<span class="wf-move-summary">${esc(issue.summary)}</span>`
                         + `<span class="wf-move-change">${pill(issue.status, issue.statusCategory)}</span><span class="wf-muted">${esc(reason)}</span></li>`).join('') + '</ul>';
             }
@@ -724,8 +860,10 @@
             }
             if (done) html += `<p class="wf-move-summary-line" role="status">${esc(summary(move.results))}</p>`;
             else if (move.phase === 'ready' && !okCount()) html += `<p class="wf-move-bad">${esc(text['Move.NoneOk'])}</p>`;
+            parents.detach();
             unwidget(els.body);
             els.body.innerHTML = html;
+            parents.mount(els.body);
             combo(els.body.querySelector('[data-wf-move-resolution]:not(:disabled)'), resolutions.map((r) => ({ text: r.name, value: String(r.id) })), resolutionHint, (value) => {
                 if (!move || move.resolution === value) return;
                 move.resolution = value;
@@ -733,9 +871,10 @@
                 window.setTimeout(render, 0);
             });
 
+            els.cancel.hidden = done;
             els.ok.textContent = done ? text['Move.Close'] : move.phase === 'running' ? text['Move.Running']
-                : longer.length && only ? fmt(text['Move.ConfirmMulti'], number(only.route.steps.length))
-                    : okCount() === 1 && move.rows.length === 1 ? text['Move.ConfirmOne'] : fmt(text['Move.Confirm'], number(okCount()));
+                : longer.length && only && !parents.picked().length ? fmt(text['Move.ConfirmMulti'], number(only.route.steps.length))
+                    : okCount() + parents.picked().length === 1 && move.rows.length === 1 ? text['Move.ConfirmOne'] : fmt(text['Move.Confirm'], number(okCount() + parents.picked().length));
             els.ok.disabled = !done && (move.phase !== 'ready' || !okCount() || !parents.ready() || (resolution.required && !move.resolution));
             focusMove();
         }
@@ -751,7 +890,6 @@
         function focusMove() {
             if (!move || !els.modal.classList.contains('show')) return;
             const active = document.activeElement;
-            if (els.parents.contains(active)) return;
             if (els.modal.contains(active) && active !== els.modal && !(active === els.ok && els.ok.disabled)) return;
             const select = els.body.querySelector('[data-wf-move-resolution]:not(:disabled)');
             const field = select && ($ ? $(select).data('kendoComboBox')?.input?.[0] : null) || select;
@@ -805,14 +943,14 @@
 
         els.modal.addEventListener('hidden.bs.modal', () => {
             move = null;
+            parents.reset();
             unwidget(els.body);
             els.body.innerHTML = '';
-            parents.reset();
         });
 
         return {
             live, statusOf, statusIn, workflowOf, wfStatus, routesFor, loadLive, shortName, toneOf,
-            unwidget, combo, list, picker, bindPicker, choicesOf, block, bindBlock, openMenu, closeMenu, menuOpen, start, write, check, resolutionOf, parentsPanel
+            unwidget, combo, list, picker, bindPicker, choicesOf, block, bindBlock, openMenu, closeMenu, menuOpen, start, write, setDue, check, resolutionOf, parentsPanel, tag, clusters, clusterHtml
         };
     }
 

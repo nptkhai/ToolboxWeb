@@ -444,14 +444,14 @@
     padding: 0;
 }
 
-    .rq-new-rows li {
+    ul.rq-new-rows > li {
         border-bottom: 1px solid var(--line);
         padding: var(--space-2) 0;
     }
 
-        .rq-new-rows li > p {
-            margin: var(--space-1) 0 0;
-        }
+    .rq-new-rows li > p {
+        margin: var(--space-1) 0 0;
+    }
 
     .rq-new-rows .wf-move-bad .btn {
         padding: 0;
@@ -493,6 +493,12 @@
     grid-template-columns: 200px repeat(2, minmax(0, 1fr)) auto;
 }
 
+    /* Without the picker for all subtasks, which one subtask does not need. */
+    .rq-log-common:has(> [data-rq-log-target-box][hidden]) {
+        grid-template-columns: 200px minmax(0, 320px) auto;
+        justify-content: start;
+    }
+
 /* Its hint is a sentence. */
 .rq-log-resolution {
     grid-column: 1 / span 2;
@@ -517,21 +523,6 @@
         height: 8px;
         max-width: 240px;
     }
-
-.rq-log-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-    .rq-log-rows > li {
-        border-top: 1px solid var(--line);
-        padding: var(--space-3) 0;
-    }
-
-        .rq-log-rows > li:first-child {
-            border-top: 0;
-        }
 
 .rq-log-head {
     align-items: baseline;
@@ -561,16 +552,12 @@
     }
 
 .rq-log-path {
+    font-size: var(--text-sm);
     margin: var(--space-1) 0 0;
 }
 
-    .rq-log-path input {
-        margin-right: var(--space-2);
-    }
-
 .rq-log-add {
-    border-top: 1px solid var(--line);
-    padding-top: var(--space-3);
+    margin-top: var(--space-3);
 }
 
     .rq-log-add .k-combobox,
@@ -605,38 +592,84 @@
     align-items: start;
     display: grid;
     gap: var(--space-2) var(--space-4);
-    grid-template-columns: 200px 120px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 140px 260px;
     margin-top: var(--space-2);
 }
 
-/* Beside the two boxes and the quick times below them. */
-.rq-log-comment {
-    grid-column: 3;
-    grid-row: 1 / span 2;
+.rq-log-rows {
+    margin-top: var(--space-3);
 }
+
+.rq-log-due {
+    margin-top: var(--space-2);
+}
+
+/* Its time is logged already: only the status is left. */
+.rq-log-rows .rq-log-inputs.is-logged {
+    grid-template-columns: minmax(0, 260px);
+}
+
+/* Under the boxes, as wide as the card. */
+.rq-log-comment {
+    grid-column: 1 / -1;
+}
+
+/* The time, and the quick ones beside it. */
+.rq-log-time {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .content-area .rq-log-time > .form-control {
+        flex: none;
+        width: 120px;
+    }
 
 .rq-log-chips {
     display: flex;
+    flex: 1 1 200px;
     flex-wrap: wrap;
     gap: var(--space-1);
-    grid-column: 1 / span 2;
-    grid-row: 2;
 }
 
-/* The page's text boxes are taller: here several rows should fit a laptop. This height ends with the quick times. */
+    .rq-log-chips .tbx-chip {
+        padding: 0 var(--space-2);
+    }
+
+    /* Worked out from the day or the estimate; its tooltip says from which. */
+    .rq-log-chips .tbx-chip.is-hint {
+        border-color: var(--accent);
+        color: var(--accent-strong);
+    }
+
+/* A start in the list, and the issue that takes that time already. */
+.rq-log-start-item {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+    white-space: nowrap;
+}
+
+    .rq-log-start-item.is-taken {
+        color: var(--muted);
+        font-weight: var(--weight-regular);
+    }
+
+.rq-log-taken {
+    font-size: var(--text-sm);
+}
+
+/* The page's text boxes are taller: here several rows should fit a laptop. */
 .content-area .rq-log-comment textarea.form-control:not(.k-input-inner):not(.k-input) {
-    min-height: 75px;
+    min-height: 56px;
 }
 
 /* Every label line has one height, so the boxes below them start together. */
-.rq-log-inputs .tbx-field-label,
-.rq-log-inputs .rq-new-label-row {
+.rq-log-inputs .tbx-field-label {
     line-height: 20px;
     min-height: 20px;
-}
-
-.rq-log-inputs .rq-new-label-row {
-    height: 20px;
 }
 
 /* ------------------------------------------------------------------ dialogs with rows of fields */
@@ -841,9 +874,8 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .rq-log-comment {
+    .rq-log-spent {
         grid-column: 1 / -1;
-        grid-row: auto;
     }
 
     .rq-accept-head {
@@ -894,7 +926,8 @@
 
 @media (max-width: 559.98px) {
     /* The day and OT share a line; a status or a sentence needs the whole one. */
-    .rq-log-common > .tbx-field:not(.rq-log-date, .rq-log-overtime) {
+    .rq-log-common > .tbx-field:not(.rq-log-date, .rq-log-overtime),
+    .rq-log-goal {
         grid-column: 1 / -1;
     }
 }
@@ -908,12 +941,6 @@
     flex-wrap: wrap;
     gap: var(--space-1) var(--space-3);
     min-height: 28px;
-}
-
-.content-area .rq-log-titles {
-    --bs-btn-padding-x: 0;
-    margin-top: var(--space-2);
-    padding-inline: 0;
 }
 
 /* One day for all, and the box that gives each row its own beside it. */
@@ -932,15 +959,7 @@
 }
 
 .rq-log-rows.is-split .rq-log-inputs {
-    grid-template-columns: 150px 130px 100px minmax(0, 1fr);
-}
-
-.rq-log-rows.is-split .rq-log-comment {
-    grid-column: 4;
-}
-
-.rq-log-rows.is-split .rq-log-chips {
-    grid-column: 1 / span 3;
+    grid-template-columns: 150px minmax(0, 1fr) 130px 220px;
 }
 
 @media (max-width: 767.98px) {
@@ -948,10 +967,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .rq-log-rows.is-split .rq-log-inputs > .tbx-field:first-child,
-    .rq-log-rows.is-split .rq-log-comment,
-    .rq-log-rows.is-split .rq-log-chips {
+    .rq-log-rows.is-split .rq-log-inputs > .tbx-field:first-child {
         grid-column: 1 / -1;
-        grid-row: auto;
     }
 }

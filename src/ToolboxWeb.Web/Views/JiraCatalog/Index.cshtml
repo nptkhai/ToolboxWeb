@@ -45,7 +45,7 @@
         text["Kind." + kind] = Text("JiraCatalog.Kind." + kind);
     }
 
-    var pageConfig = new { kinds, defaultWaiting = JiraRules.DefaultWaitingStatuses, echartsUrl = Url.Content("~/vendor/echarts/js/echarts.min.js"), text };
+    var pageConfig = new { kinds, defaultWaiting = JiraRules.DefaultWaitingStatuses, defaultParentTypes = JiraRules.DefaultParentSyncTypes, echartsUrl = Url.Content("~/vendor/echarts/js/echarts.min.js"), text };
 }
 
 @section Styles {
@@ -106,6 +106,14 @@
                 <span class="tbx-field-hint" id="jc-waiting-hint">
                     @T["JiraCatalog.Settings.WaitingHint"]
                     <button type="button" class="btn btn-link btn-sm jc-reset" data-jc-reset-waiting>@T["JiraCatalog.Settings.ResetWaiting"]</button>
+                </span>
+            </div>
+            <div class="tbx-field">
+                <label class="tbx-field-label" for="jc-parent-types">@T["JiraCatalog.Settings.ParentTypes"]</label>
+                <select id="jc-parent-types" multiple aria-describedby="jc-parent-types-hint" data-jc-parent-types></select>
+                <span class="tbx-field-hint" id="jc-parent-types-hint">
+                    @T["JiraCatalog.Settings.ParentTypesHint"]
+                    <button type="button" class="btn btn-link btn-sm jc-reset" data-jc-reset-parent-types>@T["JiraCatalog.Settings.ResetWaiting"]</button>
                 </span>
             </div>
             <div class="tbx-field">

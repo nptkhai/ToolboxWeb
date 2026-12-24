@@ -253,6 +253,7 @@ public sealed partial class FakeJiraClient
         Add("ASC", "10100", "To Do", "Chuẩn bị báo cáo tháng", "Low", 2, 6);
         AddScheduleSamples(Add);
         AddRequestSamples(issues, Add);
+        AddTreeSamples(issues, Add);
         return issues;
     }
 
@@ -389,6 +390,8 @@ public sealed partial class FakeJiraClient
                     : string.Equals(x.AssigneeName, v, StringComparison.OrdinalIgnoreCase),
                 "parent" => (x, v) => string.Equals(x.Parent, v, StringComparison.OrdinalIgnoreCase),
                 // Only the relative form the Requests screen sends: updated >= -30d.
+                // Who made it, for the issues made from the Project tree.
+                "creator" => (x, v) => string.Equals(x.CreatorName, v.Equals("currentUser()", StringComparison.OrdinalIgnoreCase) ? me : v, StringComparison.OrdinalIgnoreCase),
                 "updated" => (x, v) => x.Updated >= AppClock.Now.AddDays(int.Parse(v.TrimEnd('d'), CultureInfo.InvariantCulture)),
                 "status" => (x, v) => x.StatusId == v || string.Equals(x.Status, v, StringComparison.OrdinalIgnoreCase),
                 "statuscategory" => (x, v) => CategoryMatches(x.StatusCategory, v),
@@ -396,7 +399,7 @@ public sealed partial class FakeJiraClient
                 "text" or "summary" => (x, v) => x.Summary.Contains(v, StringComparison.OrdinalIgnoreCase),
                 _ => (_, _) => true
             };
-            if (field is not ("project" or "issuetype" or "type" or "assignee" or "status" or "statuscategory" or "key" or "issuekey" or "text" or "summary" or "parent" or "updated"))
+            if (field is not ("project" or "issuetype" or "type" or "assignee" or "status" or "statuscategory" or "key" or "issuekey" or "text" or "summary" or "parent" or "updated" or "creator"))
             {
                 return _ => true;
             }

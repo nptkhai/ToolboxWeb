@@ -75,7 +75,7 @@ public sealed class JiraWorkService : IJiraWorkService
     }
 
     // What the lists show that Jira does not send: tone, waiting, hours, days late.
-    private static void Complete(JiraWorkIssue issue, JiraRules rules)
+    internal static void Complete(JiraWorkIssue issue, JiraRules rules)
     {
         issue.StatusTone = JiraStatus.Tone(issue.Status, issue.StatusCategory);
         issue.IsWaiting = rules.IsWaiting(issue.Status);
@@ -95,7 +95,11 @@ public sealed class JiraWorkService : IJiraWorkService
         await Task.WhenAll(parentsTask, subtasksTask);
         var subtasks = subtasksTask.Result.Issues.ToLookup(x => x.Parent, StringComparer.OrdinalIgnoreCase);
         return parentsTask.Result.Issues
-            .Select(x => new JiraParentState(x, subtasks[x.Key].Count(), subtasks[x.Key].Count(y => y.StatusCategory != "done")))
+            .Select(x =>
+            {
+                var open = subtasks[x.Key].Where(y => y.StatusCategory != "done").Select(y => new JiraOpenSubtask(y.Key, y.DueDate)).ToList();
+                return new JiraParentState(x, subtasks[x.Key].Count(), open.Count, open);
+            })
             .ToList();
     }
 

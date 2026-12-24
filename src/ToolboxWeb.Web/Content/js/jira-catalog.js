@@ -6,7 +6,8 @@
 //   automatic sync). After that, only sync() changes them: Toolkit never reads catalogs on
 //   sign-in or on page load by itself.
 // - sync(kinds): POST /JiraCatalog/Sync for the chosen catalogs.
-// - saveSettings(settings): waiting statuses and the projects of the Versions catalog.
+// - saveSettings(settings): waiting statuses, the projects of the Versions catalog and the issue
+//   types whose issue follows its subtask (syncsParent(issueType) answers for one type).
 // - progress(): how far a running Workflow sync is ({ done, total } projects, or null).
 // - workflowFor(projectKey, issueType), statusesOf(workflow), stepsFrom(workflow, status): answers
 //   over the Workflow catalog, the same as Services/JiraWorkflowLookup.cs on the server. Issue
@@ -75,7 +76,8 @@
             window.localStorage.setItem(config.storageKey, JSON.stringify({
                 baseUrl: config.baseUrl,
                 catalogs: state.catalogs || {},
-                versionProjects: state.settings?.versionProjects || []
+                versionProjects: state.settings?.versionProjects || [],
+                parentSyncTypes: state.settings?.parentSyncTypes
             }));
             return true;
         } catch (error) {
@@ -129,7 +131,9 @@
             catalogs: state?.catalogs || {},
             settings: {
                 waitingStatuses: state?.settings?.waitingStatuses || [],
-                versionProjects: state?.settings?.versionProjects || []
+                versionProjects: state?.settings?.versionProjects || [],
+                // Never saved: the defaults. An empty list is a choice too.
+                parentSyncTypes: state?.settings?.parentSyncTypes ?? config.defaultParentTypes ?? []
             }
         };
     }
@@ -143,6 +147,7 @@
         const local = readLocal();
         server.catalogs = local?.catalogs || {};
         server.settings.versionProjects = local?.versionProjects || [];
+        server.settings.parentSyncTypes = local?.parentSyncTypes ?? server.settings.parentSyncTypes;
         return server;
     }
 
@@ -181,7 +186,7 @@
         let state = answer;
         if (config.storedInBrowser) {
             // The server only answers with what it read: merge it into what this browser keeps.
-            const base = current ? normalise(current) : normalise({ catalogs: readLocal()?.catalogs, settings: answer.settings });
+            const base = current ? normalise(current) : normalise({ catalogs: readLocal()?.catalogs, settings: Object.assign({}, answer.settings, { parentSyncTypes: readLocal()?.parentSyncTypes }) });
             Object.keys(answer.catalogs).forEach((kind) => {
                 const entry = answer.catalogs[kind];
                 base.catalogs[kind] = entry.error
@@ -205,6 +210,7 @@
         const state = normalise(current);
         state.settings.waitingStatuses = saved.waitingStatuses || [];
         state.settings.versionProjects = config.storedInBrowser ? (settings.versionProjects || []) : (saved.versionProjects || []);
+        state.settings.parentSyncTypes = saved.parentSyncTypes ?? config.defaultParentTypes ?? [];
         if (config.storedInBrowser) {
             writeLocal(state);
         }
@@ -323,6 +329,12 @@
             : [];
     }
 
+    /** Whether an issue of this type follows its subtask by default (dialogs of jira-move.js and jira-worklog.js). */
+    function syncsParent(issueType) {
+        const plain = (value) => String(value || '').trim().toLowerCase();
+        return (current?.settings?.parentSyncTypes ?? config.defaultParentTypes ?? []).some((x) => plain(x) === plain(issueType));
+    }
+
     async function progress() {
         return config.progressUrl ? request(config.progressUrl) : null;
     }
@@ -342,6 +354,7 @@
         workflowFor: workflowFor,
         statusesOf: statusesOf,
         stepsFrom: stepsFrom,
+        syncsParent: syncsParent,
         get state() { return current; }
     };
 })(window, document);

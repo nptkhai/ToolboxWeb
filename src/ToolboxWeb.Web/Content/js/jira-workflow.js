@@ -117,7 +117,7 @@
             mover.loadLive(issue);
             return mover.live.get(issue.key)?.status === 'error' ? [] : null;
         }),
-        onMoveOnly: (choice) => mover.start({ rows: choice.rows, skipped: (choice.skipped || []).map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })), notes: choice.notes }),
+        onMoveOnly: (choice) => mover.start({ rows: choice.rows, parents: choice.parents, skipped: (choice.skipped || []).map(({ issue, reason }) => ({ issue, reason: text['Skip.' + reason] })), notes: choice.notes }),
         onLogged(keys, times) {
             readIssues().filter((issue) => times.has(issue.key)).forEach((issue) => { issue.loggedHours = times.get(issue.key).spentSeconds / 3600; });
             renderDetail();

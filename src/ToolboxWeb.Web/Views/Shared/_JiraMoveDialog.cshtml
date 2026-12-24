@@ -11,21 +11,23 @@
 @{
     string[] keys =
     [
-        "OpenInJira", "CopyKey", "Copied", "Move.CardTitle", "Move.CardIntro", "Move.CardIntroLive", "Move.Label", "Move.Pick", "Move.Button",
+        "OpenInJira", "ShowInTree", "CopyKey", "Copied", "Move.CardTitle", "Move.CardIntro", "Move.CardIntroLive", "Move.Label", "Move.Pick", "Move.Button",
         "Move.Menu", "Move.LoadingSteps", "Move.NoSteps", "Move.Intro", "Move.MultiTitle", "Move.MultiWarn", "Move.MixedTitle", "Move.MixedWarn",
-        "Move.Path", "Move.PathOf", "Move.Skipped", "Move.Checking", "Move.CheckFailed", "Move.Resolution", "Move.ResolutionNeeded", "Move.ResolutionOptional",
+        "Move.Skipped", "Move.Checking", "Move.CheckFailed", "Move.Resolution", "Move.ResolutionNeeded", "Move.ResolutionOptional",
         "Move.Confirm", "Move.ConfirmOne", "Move.ConfirmMulti", "Move.Running", "Move.Done", "Move.Partial", "Move.ResultOk", "Move.ResultSteps",
         "Move.Close", "Move.NoneOk", "Move.Failed",
-        "Parent.Title", "Parent.Intro", "Parent.Label", "Parent.Keep", "Parent.Next", "Parent.Reading", "Parent.Failed", "Parent.AllDone", "Parent.Left", "Parent.Path",
+        "Cluster.issue", "Cluster.subtask", "Parent.Sync", "Parent.SyncHint", "Parent.Due", "Parent.DueNew", "Parent.DueLater", "Due.Changing", "Due.Changed", "Due.NotChanged", "Parent.Label", "Parent.Keep", "Parent.Next", "Parent.Reading", "Parent.Failed", "Parent.AllDone", "Parent.Left", "Parent.Path",
         "Parent.WarnOpen", "Parent.WarnReview", "Parent.WarnForeign", "Parent.WarnUnassigned", "Parent.Moving", "Parent.Moved", "Parent.NotMoved", "Parent.Waits"
     ];
     var config = new
     {
         browseBase = Model.TrimEnd('/'),
+        treeUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraTreeHtml),
         transitionsUrl = Url.Action("Transitions", "JiraWorkflow"),
         checkUrl = Url.Action("Check", "JiraWorkflow"),
         parentsUrl = Url.Action("Parents", "JiraWorkflow"),
         transitionUrl = Url.Action("Transition", "JiraWorkflow"),
+        dueUrl = Url.Action("Save", "JiraSchedule"),
         loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         text = keys.ToDictionary(k => k, k => T["JiraWorkflow." + k].Value)
@@ -41,7 +43,6 @@
             </div>
             <div class="modal-body">
                 <div data-wf-move-body></div>
-                <div class="wf-parents" data-wf-move-parents hidden></div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-wf-move-cancel>@T["Action.Cancel"]</button>

@@ -613,6 +613,14 @@
     Toolbox.screens = {
         open,
         classify,
+        /** A screen moved within its page (history.pushState): the address bar, the strip and a later visit follow it. */
+        setUrl(win, url) {
+            const screen = screenOfWindow(win);
+            if (!screen || pathOf(url) !== pathOf(screen.url)) return;
+            screen.url = relative(url);
+            if (screen === active) replaceHistory();
+            save();
+        },
         /** A command of one screen in Ctrl+K: listed only while that screen shows. */
         addCommand(win, command) {
             if (!Toolbox.palette || !Toolbox.palette.add) return () => {};

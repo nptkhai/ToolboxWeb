@@ -77,7 +77,7 @@ The solution has two web apps: `src/ToolboxWeb.Web` (Toolkit itself, described b
 - `Content/`: CSS, JavaScript, images, and frontend libraries.
 - `docs/`: architecture and prompt guidance for maintainers. `docs/UI_UX_REVIEW.md` holds the UI/UX review and the agreed roadmap.
 - `tests/ui/`: Playwright UI check (console errors, overflow, labels, small text, screenshots). See `tests/ui/README.md`.
-- `tests/js/`: tests of the pure JavaScript rules, run with `node --test tests/js/jira-request-rules.test.js` (Node only, no packages).
+- `tests/js/`: tests of the pure JavaScript rules, run with `node --test tests/js/<name>.test.js` (Node only, no packages).
 
 ## Third-party licenses
 
