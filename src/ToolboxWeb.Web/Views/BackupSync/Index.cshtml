@@ -1,0 +1,206 @@
+@using System.Text.Json
+@using Microsoft.AspNetCore.Antiforgery
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Controllers
+@using ToolboxWeb.Web.Extensions
+@using ToolboxWeb.Web.Services.Sync
+@inject IAntiforgery Antiforgery
+@model BackupSyncPageViewModel
+@*
+    Backup and sync (BackupSyncController, docs/BACKUP_SYNC.md). One page, two sides: the IIS site shows the
+    desktops linked to the account, a desktop shows its link and the sync. Backups and replaced versions
+    are on both. Behavior: Content/js/backup-sync.js (preview, sync, linking, the restore dialog).
+*@
+@{
+    ViewData["Title"] = T["BackupSync.Title"];
+    var devices = Model.Devices.Where(x => x.Connected).ToList();
+    var config = JsonSerializer.Serialize(new
+    {
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        text = new
+        {
+            working = T["BackupSync.Working"].Value,
+            failed = T["Sync.Error.failed"].Value,
+            nothing = T["BackupSync.Preview.Nothing"].Value,
+            items = T["BackupSync.Preview.Items"].Value,
+            copied = T["BackupSync.Devices.Copied"].Value,
+            restore = T["BackupSync.Restore"].Value,
+            restoreNothing = T["BackupSync.Restore.Nothing"].Value,
+            noSiteBackups = T["BackupSync.Backups.SiteEmpty"].Value
+        }
+    }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/settings.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/backup-sync.css" asp-append-version="true" />
+}
+
+<div class="settings-page backup-sync" data-backup-sync>
+    @if (Model.IsDesktop)
+    {
+        <partial name="_Desktop" model="Model" />
+    }
+    else
+    {
+        <partial name="_Site" model="Model" />
+    }
+
+    @if (Model.Conflicts.Count > 0)
+    {
+        <section class="tbx-panel" id="versions" aria-labelledby="versions-title">
+            <header class="tbx-panel-header">
+                <h2 class="tbx-panel-title settings-title" id="versions-title"><tbx-icon name="history" />@T["BackupSync.Versions.Title"]</h2>
+                <span class="tbx-pill is-warning">@Model.Conflicts.Count</span>
+            </header>
+            <div class="tbx-panel-body settings-body">
+                <p class="settings-intro">@T["BackupSync.Versions.Intro", SyncConflictService.Days]</p>
+                <ul class="tbx-list">
+                    @foreach (var version in Model.Conflicts)
+                    {
+                        <li class="tbx-row tbx-row--two-line backup-sync-row">
+                            <div class="tbx-row-main">
+                                <span class="tbx-row-title">@version.Title</span>
+                                <span class="tbx-row-sub">@T["Sync.Kind." + version.Kind] · @T[version.WasLocal ? "BackupSync.Versions.Local" : "BackupSync.Versions.Other"] · @T["BackupSync.Versions.ChangedAt", version.ChangedAtUtc.ToDisplayAppDateTime()]</span>
+                            </div>
+                            <div class="backup-sync-actions">
+                                <form asp-action="TakeVersion" asp-route-id="@version.Id" method="post">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" disabled="@Model.IsReadOnly"
+                                            data-confirm="@T["BackupSync.Versions.TakeConfirm", version.Title]" data-confirm-title="@T["BackupSync.Versions.Take"]"
+                                            data-confirm-ok="@T["BackupSync.Versions.Take"]" data-confirm-tone="primary"><tbx-icon name="undo-2" />@T["BackupSync.Versions.Take"]</button>
+                                </form>
+                                <form asp-action="DeleteVersion" asp-route-id="@version.Id" method="post">
+                                    <button type="submit" class="btn btn-sm tbx-icon-button is-danger" title="@T["Action.Delete"]"
+                                            data-confirm="@T["BackupSync.Versions.DeleteConfirm", version.Title]" data-confirm-title="@T["BackupSync.Versions.DeleteTitle"]"
+                                            data-confirm-ok="@T["Action.Delete"]"><tbx-icon name="trash-2" /><span class="visually-hidden">@T["Action.Delete"]</span></button>
+                                </form>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </section>
+    }
+
+    <section class="tbx-panel" id="backups" aria-labelledby="backups-title">
+        <header class="tbx-panel-header">
+            <h2 class="tbx-panel-title settings-title" id="backups-title"><tbx-icon name="hard-drive" />@T[Model.IsDesktop ? "BackupSync.Backups.TitleDesktop" : "BackupSync.Backups.Title"]</h2>
+            <form asp-action="CreateBackup" method="post">
+                <button type="submit" class="btn btn-sm @(Model.IsDesktop ? "btn-outline-secondary" : "btn-primary")"><tbx-icon name="plus" />@T["BackupSync.Backups.Create"]</button>
+            </form>
+        </header>
+        <div class="tbx-panel-body settings-body">
+            <p class="settings-intro">@T["BackupSync.Backups.Intro", ToolboxWeb.Web.Services.Backup.UserBackupService.Kept]</p>
+            @if (Model.Backups.Count == 0)
+            {
+                <partial name="_EmptyState" model='new EmptyStateViewModel(T["BackupSync.Backups.Empty"].Value, "hard-drive")' />
+            }
+            else
+            {
+                <ul class="tbx-list">
+                    @foreach (var backup in Model.Backups)
+                    {
+                        var time = backup.CreatedAtUtc.ToDisplayAppDateTime();
+                        <li class="tbx-row tbx-row--two-line backup-sync-row">
+                            <div class="tbx-row-main">
+                                <span class="tbx-row-title">@time</span>
+                                <span class="tbx-row-sub">@BackupText.Detail(backup, T)</span>
+                            </div>
+                            <div class="backup-sync-actions">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Model.IsReadOnly" data-restore="@backup.Id" data-restore-from="Here" data-restore-name="@time"><tbx-icon name="undo-2" />@T["BackupSync.Restore"]</button>
+                                @if (devices.Count > 0)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-send="@backup.Id" data-restore-name="@time"><tbx-icon name="send" />@T["BackupSync.Backups.Send"]</button>
+                                }
+                                <a class="btn btn-sm tbx-icon-button" href="@Url.Action("DownloadBackup", new { id = backup.Id })" title="@T["BackupSync.Backups.Download"]" download><tbx-icon name="download" /><span class="visually-hidden">@T["BackupSync.Backups.DownloadItem", time]</span></a>
+                                <form asp-action="DeleteBackup" asp-route-id="@backup.Id" method="post">
+                                    <button type="submit" class="btn btn-sm tbx-icon-button is-danger" title="@T["Action.Delete"]"
+                                            data-confirm="@T["BackupSync.Backups.DeleteConfirm", time]" data-confirm-title="@T["BackupSync.Backups.DeleteTitle"]"
+                                            data-confirm-ok="@T["Action.Delete"]"><tbx-icon name="trash-2" /><span class="visually-hidden">@T["BackupSync.Backups.DeleteItem", time]</span></button>
+                                </form>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (Model.Link is not null)
+            {
+                <div class="backup-sync-site">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-site-backups="@Url.Action("SiteBackups")"><tbx-icon name="database" />@T["BackupSync.Backups.ShowSite"]</button>
+                    <p class="settings-result" role="status" aria-live="polite" data-site-result></p>
+                    <ul class="tbx-list" data-site-list hidden></ul>
+                </div>
+            }
+            <p class="settings-meta">@T["BackupSync.Backups.FileHint"] <a asp-area="Identity" asp-page="/Account/Manage/PersonalData">@T["Profile.Nav.PersonalData"]</a></p>
+        </div>
+    </section>
+</div>
+
+<div class="modal fade" id="restore-dialog" tabindex="-1" aria-labelledby="restore-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" data-restore-form data-no-unsaved data-preview-url="@Url.Action("PreviewRestore")" data-restore-url="@Url.Action("Restore")">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="restore-title">@T["BackupSync.Restore.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body settings-body">
+                <p class="settings-intro" data-restore-subject data-text="@T["BackupSync.Restore.Subject"]"></p>
+                <fieldset class="tbx-field settings-kind">
+                    <legend class="tbx-field-label">@T["BackupSync.Restore.How"]</legend>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="how" id="restore-add" value="AddMissing" checked />
+                        <label class="form-check-label" for="restore-add">@T["BackupSync.Restore.Add"]<span class="tbx-field-hint">@T["BackupSync.Restore.AddHint"]</span></label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="how" id="restore-replace" value="Replace" />
+                        <label class="form-check-label" for="restore-replace">@T["BackupSync.Restore.Replace"]<span class="tbx-field-hint">@T[Model.IsDesktop ? "BackupSync.Restore.ReplaceHintDesktop" : "BackupSync.Restore.ReplaceHint"]</span></label>
+                    </div>
+                </fieldset>
+                <div class="backup-sync-preview" data-restore-preview aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary" disabled data-restore-ok><tbx-icon name="undo-2" />@T["BackupSync.Restore"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (devices.Count > 0)
+{
+    <div class="modal fade" id="send-dialog" tabindex="-1" aria-labelledby="send-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" method="post" data-send-form data-no-unsaved data-action="@Url.Action("AskDevice", new { id = 0 })">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="kind" value="@SyncRequestKinds.Backup" />
+                <input type="hidden" name="backupId" data-send-id />
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="send-title">@T["BackupSync.Send.Title"]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+                </div>
+                <div class="modal-body settings-body">
+                    <p class="settings-intro" data-send-subject data-text="@T["BackupSync.Send.Text"]"></p>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="send-device">@T["BackupSync.Send.Device"]</label>
+                        <select class="form-select" id="send-device" data-send-device>
+                            @foreach (var device in devices)
+                            {
+                                <option value="@device.Id">@device.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                    <button type="submit" class="btn btn-primary"><tbx-icon name="send" />@T["BackupSync.Backups.Send"]</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<script type="application/json" id="backup-sync-config">@Html.Raw(config)</script>
+
+@section Scripts {
+    <script src="~/js/backup-sync.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,190 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@model string
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
+@inject ICurrentUserService CurrentUser
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Workflow (Jira group): issues by the workflow they follow. Tabs come from the Workflow catalog
+    (Content/js/jira-catalog.js); only the open tab reads its issues, the others are counted.
+    Everything below the toolbar is drawn by Content/js/jira-workflow.js.
+*@
+@{
+    ViewData["Title"] = T["JiraWorkflow.Title"];
+    string[] keys =
+    [
+        "Status.NeedOne", "Status.None", "Status.All", "Status.Some", "Status.PickAll", "Status.PickOpen", "Status.NoMatch",
+        "TabShort", "Crumbs", "WorkflowChip",
+        "Counter", "Syncing", "SyncDone", "SyncFailed", "TabAll", "TabOther", "TabMeta", "TabMetaAll", "Pin", "Unpin",
+        "Chip.Overdue", "Chip.Waiting", "Chip.NoEstimate", "NoCatalog", "NoCatalogSync", "OpenCatalogs", "Loading", "LoadFailed",
+        "Retry", "EmptyTab", "EmptySearch", "Truncated", "PickIssue", "Back", "OpenInJira", "CopyKey", "Copied", "Field.Reporter",
+        "Field.TypePriority", "Field.Due", "Field.Estimate", "Field.Assignee", "Field.Updated", "Field.Workflow", "Field.Logged",
+        "Flow.Unknown", "Late", "Waiting", "Unassigned", "NoDue", "NoEstimate", "ListLabel", "Count.Unknown",
+        "Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.Selected", "Move.ClearSelection", "Move.OtherStatus",
+        "Kanban.OnlyWorkflow", "Kanban.Columns", "Kanban.Prev", "Kanban.Next", "Kanban.Pin", "Kanban.Unpin", "Kanban.Empty",
+        "Kanban.Refused", "Kanban.Label", "Kanban.Card", "Drawer.Reopen", "Kanban.ListOnly",
+        "Kanban.Limit", "Kanban.LimitOf", "Kanban.OverLimit", "Kanban.LimitTitle", "Kanban.LimitWillExceed",
+        "Loaded", "Keys.NextPrev", "Keys.Move", "Keys.Tick", "Keys.Columns", "Keys.Views",
+        "Cmd.Tab", "Cmd.List", "Cmd.Kanban", "Cmd.Refresh", "Cmd.Sync", "Cmd.Export",
+        "Export.Empty", "Export.Failed", "Export.Key", "Export.Summary", "Export.Status", "Export.Workflow", "Export.Type",
+        "Export.Priority", "Export.Assignee", "Export.Reporter", "Export.Due", "Export.DaysLate", "Export.Estimate",
+        "Export.Project", "Export.Updated", "Log.PickSubtask", "Move.ResolutionNeeded", "Move.ResolutionOptional"
+    ];
+    // The work-log dialog of the Requests screen, with its texts.
+    string[] requests = ["Field.Parent", "Skip.there", "Skip.noroute", "Keys.Log", "Cmd.Log", .. JiraDialogTexts.Create, .. JiraDialogTexts.Log];
+    var config = new
+    {
+        baseUrl = JiraCatalogService.NormalizeBaseUrl(Model),
+        browseBase = Model.TrimEnd('/'),
+        storageKey = BrowserStorageKey.ForUser("toolbox.jiraWorkflow.prefs.v1", CurrentUser.UserId),
+        searchUrl = Url.Action("Search", "JiraWorkflow"),
+        countUrl = Url.Action("Count", "JiraWorkflow"),
+        historyUrl = Url.Action("History", "JiraRequests"),
+        logFormUrl = Url.Action("LogForm", "JiraRequests"),
+        logDayUrl = Url.Action("LogDay", "JiraRequests"),
+        logUrl = Url.Action("Worklog", "JiraRequests"),
+        logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
+        maxLogIssues = JiraWorklogService.MaxIssues,
+        maxLogComment = JiraWorklogService.MaxCommentLength,
+        catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        maxIssues = JiraWorkService.MaxIssuesPerTab,
+        sheetUrl = Url.Content("~/vendor/sheetjs/js/xlsx.full.min.js"),
+        text = keys.Select(k => (Key: k, Name: "JiraWorkflow." + k)).Concat(requests.Select(k => (Key: k, Name: "JiraRequests." + k)))
+            .ToDictionary(x => x.Key, x => T[x.Name].Value)
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
+    @if (AiAccess.IsAllowed)
+    {
+        <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    }
+}
+
+<div class="wf-page" data-wf-page>
+    <div class="tbx-toolbar tbx-list-toolbar wf-toolbar" role="toolbar" aria-label="@T["JiraWorkflow.Toolbar"]">
+        <div class="wf-status-field" data-wf-status-field hidden>
+            <label class="wf-status-label" for="wf-statuses">@T["JiraWorkflow.Status.Label"]</label>
+            <select id="wf-statuses" multiple data-wf-statuses></select>
+        </div>
+        <div class="wf-search">
+            <label class="visually-hidden" for="wf-search">@T["JiraWorkflow.Search"]</label>
+            <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+            <input class="form-control form-control-sm" id="wf-search" type="search" autocomplete="off"
+                   placeholder="@T["JiraWorkflow.SearchPlaceholder"]" data-wf-search />
+        </div>
+        <span class="tbx-toolbar-spacer"></span>
+        <div class="btn-group btn-group-sm wf-view-switch" role="group" aria-label="@T["JiraWorkflow.View.Label"]">
+            <button type="button" class="btn btn-outline-secondary" data-wf-view="list" aria-pressed="true">
+                <tbx-icon name="list" /><span class="wf-btn-text">@T["JiraWorkflow.View.List"]</span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" data-wf-view="kanban" aria-pressed="false">
+                <tbx-icon name="kanban" /><span class="wf-btn-text">@T["JiraWorkflow.View.Kanban"]</span>
+            </button>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-export disabled title="@T["JiraWorkflow.Export"]" aria-label="@T["JiraWorkflow.Export"]">
+            <tbx-icon name="file-spreadsheet" /><span class="wf-btn-text">@T["JiraWorkflow.Export"]</span>
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-refresh title="@T["JiraWorkflow.Refresh"]" aria-label="@T["JiraWorkflow.Refresh"]">
+            <tbx-icon name="refresh-cw" /><span class="wf-btn-text">@T["JiraWorkflow.Refresh"]</span>
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-wf-sync title="@T["JiraWorkflow.SyncWorkflows"]" aria-label="@T["JiraWorkflow.SyncWorkflows"]">
+            <tbx-icon name="workflow" /><span class="wf-btn-text">@T["JiraWorkflow.SyncWorkflows"]</span>
+        </button>
+    </div>
+
+    @* One white block, like the tabs of Files & folders: the workflow tabs on top, then the
+       chips, then the list joined to the detail (or the Kanban board). *@
+    <div class="tbx-panel wf-workspace" data-wf-workspace>
+        <div class="wf-tabs-row">
+            <div class="wf-tabs" role="tablist" aria-label="@T["JiraWorkflow.TabsLabel"]" data-wf-tabs></div>
+        </div>
+        <div class="wf-chips-row" data-wf-chips-row hidden>
+            <div class="wf-chips" role="group" aria-label="@T["JiraWorkflow.ChipsLabel"]" data-wf-chips></div>
+            <span class="wf-counter" data-wf-counter aria-live="polite"></span>
+        </div>
+        <p class="wf-note" data-wf-note hidden></p>
+        <div class="wf-bulk" data-wf-bulk hidden></div>
+
+        <div class="wf-body" data-wf-body>
+            <section class="wf-list-panel" aria-labelledby="wf-list-title">
+                <div class="wf-list-head">
+                    <h2 class="wf-list-title" id="wf-list-title">@T["JiraWorkflow.ListLabel"]</h2>
+                    <span class="tbx-chip-count" data-wf-list-count></span>
+                </div>
+                <div class="wf-list-scroll" data-wf-list></div>
+            </section>
+            <section class="wf-detail-panel" aria-live="polite" data-wf-detail></section>
+        </div>
+
+        <section class="wf-board" aria-label="@T["JiraWorkflow.Kanban.Label"]" data-wf-board hidden></section>
+    </div>
+
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+</div>
+
+<partial name="_JiraMoveDialog" model="Model" />
+<partial name="~/Views/JiraRequests/_LogDialog.cshtml" />
+
+@* Kanban: how many issues a column should hold at most (kept in this browser, per workflow). *@
+<div class="modal fade" id="wf-limit-modal" tabindex="-1" aria-labelledby="wf-limit-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" data-wf-limit-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="wf-limit-title" data-wf-limit-title></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="tbx-field">
+                    <label class="tbx-field-label" for="wf-limit-value">@T["JiraWorkflow.Kanban.LimitLabel"]</label>
+                    <input class="form-control" id="wf-limit-value" type="number" min="1" max="999" step="1" inputmode="numeric"
+                           placeholder="5" data-wf-limit-value />
+                    <p class="tbx-field-hint">@T["JiraWorkflow.Kanban.LimitHint"]</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary me-auto" data-wf-limit-clear>@T["JiraWorkflow.Kanban.LimitClear"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary">@T["JiraWorkflow.Kanban.LimitApply"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@* Kanban: the picked card's detail slides in from the right; the board stays usable beside it. *@
+<div class="offcanvas offcanvas-end tbx-sidepanel wf-drawer" tabindex="-1" id="wf-drawer" aria-labelledby="wf-drawer-title"
+     data-bs-backdrop="false" data-bs-scroll="true">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="wf-drawer-title" data-wf-drawer-title></h2>
+        <div class="wf-drawer-actions">
+            <button type="button" class="btn btn-outline-secondary btn-sm wf-icon-btn" data-wf-drawer-hide
+                    aria-label="@T["JiraWorkflow.Drawer.Hide"]" title="@T["JiraWorkflow.Drawer.Hide"]"><tbx-icon name="chevron-right" /></button>
+            <button type="button" class="btn-close" data-wf-drawer-close aria-label="@T["JiraWorkflow.Drawer.Close"]" title="@T["JiraWorkflow.Drawer.Close"]"></button>
+        </div>
+    </div>
+    <div class="offcanvas-body" data-wf-drawer-body></div>
+</div>
+<button type="button" class="btn btn-primary btn-sm wf-drawer-reopen" data-wf-drawer-reopen hidden></button>
+
+<script id="jira-workflow-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_JiraCatalogScript" model="Model" />
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <partial name="_JiraIssueView" />
+    <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
+    <partial name="_AiAssist" />
+    <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
+    <script src="~/js/jira-workflow.js" asp-append-version="true"></script>
+}

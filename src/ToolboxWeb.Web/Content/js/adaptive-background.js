@@ -5,19 +5,42 @@
     const starsHost = document.getElementById('adaptiveBackgroundStars');
     const cloudsHost = document.getElementById('adaptiveBackgroundClouds');
     const particlesHost = document.getElementById('adaptiveBackgroundParticles');
+    if (!root || !starsHost || !cloudsHost || !particlesHost) {
+        return;
+    }
+
+    // The header shows the clock and weather on every page (owner decision,
+    // docs/DESIGN_DECISIONS.md 2.H). The animated sky is always on before sign-in; inside the
+    // app it is opt-in (account page) and off by default. Weather and the sky share one
+    // location request and one cached forecast.
+    const ENABLED_KEY = 'toolbox.background';
+    const authPage = document.documentElement.dataset.backgroundMode === 'auth';
     const environmentSummary = document.querySelector('[data-environment-summary]');
     const currentTimeElement = environmentSummary?.querySelector('[data-current-time]');
     const currentDateElement = environmentSummary?.querySelector('[data-current-date]');
     const currentWeatherElement = environmentSummary?.querySelector('[data-current-weather]');
-    if (!root || !starsHost || !cloudsHost || !particlesHost) {
-        return;
-    }
 
     const CACHE_KEY = 'toolbox.adaptive-background.weather.v1';
     const CACHE_TTL = 60 * 60 * 1000;
     const MAX_STALE_AGE = 24 * 60 * 60 * 1000;
     const API_URL = 'https://api.open-meteo.com/v1/forecast';
-    const state = { coords: null, weather: null, savedAt: 0, refreshTimer: null, lastThemeKey: '' };
+    const state = { coords: null, weather: null, savedAt: 0, refreshTimer: null, lastThemeKey: '', started: false };
+
+    function readSetting(key) {
+        try {
+            return localStorage.getItem(key) === 'on';
+        } catch {
+            return false;
+        }
+    }
+
+    function backgroundEnabled() {
+        return authPage || readSetting(ENABLED_KEY);
+    }
+
+    function weatherEnabled() {
+        return !!environmentSummary || backgroundEnabled();
+    }
 
     const TIMES = {
         dawn: { colors: ['#26375f', '#9c6685', '#efb391'], glow: '#ffd09c', orb: ['74%', '18%', '.82'], horizon: '.62' },
@@ -166,28 +189,17 @@
         particlesHost.appendChild(particles);
     }
 
-    function getLocale() {
-        return document.documentElement.lang || 'vi-VN';
-    }
-
     function updateClock() {
         if (!currentTimeElement || !currentDateElement) {
             return;
         }
 
+        // App time zone (App:TimeZone), formatted per UI culture by format.js.
         const now = new Date();
-        currentTimeElement.textContent = new Intl.DateTimeFormat(getLocale(), {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
-        }).format(now);
+        const format = window.Toolbox.format;
+        currentTimeElement.textContent = format.time(now);
         currentTimeElement.dateTime = now.toISOString();
-        currentDateElement.textContent = new Intl.DateTimeFormat(getLocale(), {
-            weekday: 'short',
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric'
-        }).format(now);
+        currentDateElement.textContent = format.weekdayDate(now);
     }
 
     function updateWeatherSummary(kind, unavailable) {
@@ -207,7 +219,7 @@
         const weatherLabel = environmentSummary.dataset[labelKey] || kind;
         const temperature = Number(state.weather.temperature_2m);
         const temperatureText = Number.isFinite(temperature)
-            ? `${new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1 }).format(temperature)}°C`
+            ? `${window.Toolbox.format.number(temperature, 1)}°C`
             : '';
 
         environmentSummary.dataset.weatherKind = kind;
@@ -240,12 +252,9 @@
         document.body.dataset.adaptiveNight = String(timeKey === 'night' || timeKey === 'evening');
         document.body.dataset.adaptiveWeather = kind;
 
-        const themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) {
-            themeMeta.content = top;
+        if (state.started) {
+            createParticles(kind);
         }
-
-        createParticles(kind);
         updateWeatherSummary(kind, false);
         state.lastThemeKey = `${timeKey}-${seasonKey}-${state.weather?.weather_code ?? 'none'}`;
     }
@@ -304,6 +313,10 @@
     }
 
     async function updateWeather() {
+        if (!weatherEnabled()) {
+            return;
+        }
+
         const latest = readCache();
         if (latest && Date.now() - latest.savedAt < CACHE_TTL) {
             state.coords = latest.coords;
@@ -333,10 +346,19 @@
         }
     }
 
-    function initialize() {
+    // Draws the animated sky. Only when the background is on.
+    function startBackground() {
+        if (state.started) {
+            return;
+        }
+
+        state.started = true;
         createScene();
-        updateClock();
-        window.setInterval(updateClock, 1000);
+        render();
+    }
+
+    // Keeps the forecast (and the sky colors) current. Runs whenever the header shows the weather.
+    function startWeather() {
         const cached = readCache();
         if (cached) {
             state.coords = cached.coords;
@@ -387,5 +409,27 @@
         });
     }
 
-    initialize();
+    // The account page switches the background on or off without a reload.
+    document.addEventListener('toolbox:background-changed', function () {
+        const enabled = backgroundEnabled();
+        document.documentElement.dataset.background = enabled ? 'on' : 'off';
+        if (!enabled) {
+            return;
+        }
+
+        startBackground();
+    });
+
+    if (currentTimeElement) {
+        updateClock();
+        window.setInterval(updateClock, 1000);
+    }
+
+    if (weatherEnabled()) {
+        startWeather();
+    }
+
+    if (backgroundEnabled()) {
+        startBackground();
+    }
 })();

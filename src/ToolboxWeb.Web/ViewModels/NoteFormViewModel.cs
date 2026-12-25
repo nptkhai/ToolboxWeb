@@ -8,6 +8,9 @@ public class NoteFormViewModel : IValidatableObject
 {
     public int? Id { get; set; }
 
+    /// <summary>What the form was filled with (FormVersion); another one now means the note changed since.</summary>
+    public string? Version { get; set; }
+
     /// <summary>Set when the note is a sub-note of this group.</summary>
     public int? ParentId { get; set; }
 

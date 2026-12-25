@@ -2,7 +2,7 @@ using ToolboxWeb.Web.Enums;
 
 namespace ToolboxWeb.Web.Domain;
 
-public class Note
+public class Note : ISyncItem
 {
     public int Id { get; set; }
     public string UserId { get; set; } = string.Empty;
@@ -26,6 +26,9 @@ public class Note
     /// changes, so switching a note's format by mistake does not destroy stored credentials.
     /// </summary>
     public NoteServerConnection Server { get; set; } = new();
+
+    public Guid SyncId { get; set; } = Guid.NewGuid();
+    public DateTime ChangedAtUtc { get; set; } = DateTime.UtcNow;
 
     public ApplicationUser? User { get; set; }
     public Note? Parent { get; set; }

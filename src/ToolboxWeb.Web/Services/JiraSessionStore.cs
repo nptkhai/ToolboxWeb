@@ -1,20 +1,23 @@
 using System.Collections.Concurrent;
-using Microsoft.Extensions.Options;
 using ToolboxWeb.Web.ViewModels.Jira;
 
 namespace ToolboxWeb.Web.Services;
 
+/// <summary>
+/// Jira sign-ins of the IIS site and the web copy, kept in memory per browser session. A sign-in
+/// has no time limit (owner decision 2026-12-11): it ends when the browser session ends (browser
+/// closed, cookies cleared), when the same Jira account signs in elsewhere, on sign-out, or when
+/// the app restarts. Jira's own session running out is renewed by JiraClient.
+/// </summary>
 public sealed class JiraSessionStore : IJiraSessionStore
 {
     private readonly IJiraClientFactory _clientFactory;
     private readonly ConcurrentDictionary<string, JiraSession> _sessions = new();
     private readonly ConcurrentDictionary<string, string> _activeByUser = new(StringComparer.OrdinalIgnoreCase);
-    private readonly TimeSpan _duration;
 
-    public JiraSessionStore(IJiraClientFactory clientFactory, IOptions<JiraOptions> options)
+    public JiraSessionStore(IJiraClientFactory clientFactory)
     {
         _clientFactory = clientFactory;
-        _duration = TimeSpan.FromHours(Math.Max(1, options.Value.SessionTimeoutHours));
     }
 
     public Task<JiraSession?> GetAsync(string browserSessionId)
@@ -25,8 +28,7 @@ public sealed class JiraSessionStore : IJiraSessionStore
         }
 
         var activeKey = BuildActiveKey(session.BaseUrl, session.Username);
-        if (session.ExpiresAt <= DateTime.Now
-            || !_activeByUser.TryGetValue(activeKey, out var activeId)
+        if (!_activeByUser.TryGetValue(activeKey, out var activeId)
             || activeId != browserSessionId)
         {
             _sessions.TryRemove(browserSessionId, out _);
@@ -54,7 +56,7 @@ public sealed class JiraSessionStore : IJiraSessionStore
             Client = client,
             DisplayName = await client.GetCurrentUserDisplayNameAsync(),
             LoginAt = DateTime.Now,
-            ExpiresAt = DateTime.Now.Add(_duration)
+            ExpiresAt = DateTime.MaxValue
         };
 
         _sessions[browserSessionId] = session;

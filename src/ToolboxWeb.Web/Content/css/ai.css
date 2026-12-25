@@ -1,0 +1,701 @@
+/* AI: the third tab of Catalogs (Views/JiraCatalog/_AiConnections.cshtml, Content/js/ai-connections.js,
+   ai-estimate-check.js) and the panels on the Jira screens (Content/js/ai-assist.js). Tokens only; the
+   tab's settings rows and tables reuse jira-catalog.css. */
+
+/* The buttons show while AI is on (ai-assist.js sets the attributes). */
+html:not([data-ai-ready]) .ai-only,
+html:not([data-ai-bulk]) .ai-bulk-only {
+    display: none;
+}
+
+/* ---------------------------------------------------------------- a panel on a Jira screen */
+.ai-assist .btn .tbx-icon {
+    margin-right: var(--space-1);
+}
+
+.ai-assist .ai-actions {
+    gap: var(--space-1);
+}
+
+.content-area .ai-assist > .btn.btn-link {
+    padding-left: 0;
+}
+
+.ai-assist > .btn[hidden] {
+    display: none;
+}
+
+.ai-assist .ai-preview {
+    margin-top: var(--space-1);
+}
+
+.ai-assist .ai-text {
+    max-height: 200px;
+}
+
+.ai-assist .ai-muted {
+    margin-top: var(--space-1);
+}
+
+/* Room between the facts and the tabs of an issue's detail. */
+.wf-ai:not(:empty) {
+    margin-bottom: var(--space-2);
+}
+
+.ai-block-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    margin: var(--space-2) 0 0;
+}
+
+.ai-points {
+    font-size: var(--text-sm);
+    margin: var(--space-1) 0 0;
+    list-style: disc;
+    overflow-wrap: anywhere;
+    padding-left: var(--space-4);
+}
+
+    .ai-points:empty {
+        display: none;
+    }
+
+.ai-bulk-only.ai-actions {
+    margin: 0 0 var(--space-3);
+}
+
+/* One line per parent in "pick up several": as wide as its notes. */
+.rq-accept-ai {
+    grid-column: 2 / 7;
+    min-width: 0;
+}
+
+@media (max-width: 899.98px) {
+    .rq-accept-ai {
+        grid-column: 1 / -1;
+    }
+}
+
+/* The list changes shape with the room the tab has, not with the window: the sidebar takes part of it. */
+.ai-pane {
+    container-type: inline-size;
+}
+
+.ai-bar {
+    border-bottom: 1px solid var(--line);
+    padding: var(--space-2) var(--space-4);
+}
+
+    .ai-bar .btn .tbx-icon,
+    .ai-actions .btn .tbx-icon,
+    .ai-load-error .btn .tbx-icon,
+    .ai-save-bar .btn .tbx-icon,
+    #ai-connection-modal .modal-footer .btn .tbx-icon {
+        margin-right: var(--space-1);
+    }
+
+.ai-switch {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    margin: 0;
+    min-height: 0;
+    padding-left: 0;
+}
+
+    .content-area .ai-switch .form-check-input,
+    .content-area .ai-list .form-check-input {
+        cursor: pointer;
+        float: none;
+        height: 18px;
+        margin: 0;
+        width: 32px;
+    }
+
+    .ai-switch .form-check-label {
+        font-weight: var(--weight-medium);
+    }
+
+.ai-note {
+    align-items: flex-start;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+}
+
+    .ai-note .tbx-icon {
+        margin-top: 2px;
+    }
+
+.ai-note-warning {
+    background: var(--warning-tint);
+    color: var(--text);
+}
+
+    .ai-note-warning .tbx-icon {
+        color: var(--warning);
+    }
+
+.ai-skeleton,
+.ai-load-error {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    padding: var(--space-4);
+}
+
+    .ai-skeleton .tbx-skeleton {
+        width: 100%;
+    }
+
+    .ai-skeleton[hidden],
+    .ai-load-error[hidden] {
+        display: none;
+    }
+
+.ai-section {
+    border-bottom: 1px solid var(--line);
+    padding: var(--space-4);
+}
+
+    .ai-section:last-child {
+        border-bottom: 0;
+    }
+
+.ai-title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: 0 0 var(--space-1);
+}
+
+.ai-plain,
+.ai-muted {
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+.ai-muted {
+    color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- the connections */
+.ai-list {
+    border-collapse: collapse;
+    font-size: var(--text-md);
+    margin-top: var(--space-2);
+    table-layout: fixed;
+    width: 100%;
+}
+
+    .ai-list[hidden] {
+        display: none;
+    }
+
+    .ai-list th,
+    .ai-list td {
+        border-bottom: 1px solid var(--line);
+        font-weight: var(--weight-regular);
+        padding: var(--space-2);
+        text-align: left;
+        vertical-align: middle;
+    }
+
+    .ai-list tbody tr:last-child > * {
+        border-bottom: 0;
+    }
+
+    .ai-list thead th {
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: var(--weight-medium);
+    }
+
+    .ai-list .ai-col-order {
+        width: 104px;
+    }
+
+    .ai-list .ai-col-on {
+        width: 56px;
+    }
+
+    .ai-list .ai-col-model {
+        width: 22%;
+    }
+
+    .ai-list .ai-col-status {
+        width: 22%;
+    }
+
+    .ai-list .ai-col-actions {
+        width: 148px;
+    }
+
+.ai-row:hover {
+    background: var(--hover);
+}
+
+.ai-row.is-off .ai-name,
+.ai-row.is-off .ai-model {
+    color: var(--muted);
+}
+
+.ai-row.is-dragging {
+    opacity: .5;
+}
+
+.ai-row.is-over > * {
+    box-shadow: inset 0 2px 0 var(--accent-brand);
+}
+
+.ai-order,
+.ai-row-actions {
+    align-items: center;
+    display: flex;
+}
+
+.ai-row-actions {
+    justify-content: flex-end;
+}
+
+    .ai-list .tbx-icon-button.btn:disabled {
+        border-color: transparent;
+    }
+
+.ai-grip {
+    color: var(--muted);
+    cursor: grab;
+    display: inline-flex;
+    padding: var(--space-1);
+}
+
+.ai-name,
+.ai-model {
+    display: block;
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+}
+
+.ai-sub {
+    color: var(--muted);
+    display: block;
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+}
+
+    .ai-sub.is-error {
+        color: var(--danger);
+    }
+
+.ai-row.is-checking [data-ai-act="check"] .tbx-icon {
+    animation: tbx-spin .8s linear infinite;
+}
+
+/* ---------------------------------------------------------------- programs on this computer */
+.ai-programs {
+    display: grid;
+    gap: var(--space-3);
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+}
+
+    .ai-programs:empty {
+        display: none;
+    }
+
+.ai-program {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: start;
+}
+
+.ai-program-head,
+.ai-command {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.ai-command {
+    flex-wrap: nowrap;
+    max-width: 100%;
+}
+
+    .ai-command code {
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        color: var(--text);
+        font-size: var(--text-sm);
+        overflow-wrap: anywhere;
+        padding: var(--space-1) var(--space-2);
+        user-select: all;
+    }
+
+/* ---------------------------------------------------------------- try it */
+.ai-actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-2);
+}
+
+    .ai-actions .btn[hidden] {
+        display: none;
+    }
+
+.ai-preview {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+}
+
+    .ai-preview[hidden] {
+        display: none;
+    }
+
+.ai-preview-title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+}
+
+    .ai-preview-title:focus {
+        outline: none;
+    }
+
+.ai-masks {
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    margin: var(--space-1) 0 var(--space-2);
+}
+
+.ai-text {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--text-sm);
+    margin: 0;
+    max-height: 260px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: var(--space-2) var(--space-3);
+    white-space: pre-wrap;
+}
+
+    .ai-text:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .ai-text mark {
+        background: var(--warning-tint);
+        border-radius: var(--radius-pill);
+        color: var(--text);
+        padding: 0 2px;
+    }
+
+.ai-details {
+    font-size: var(--text-sm);
+    margin-top: var(--space-2);
+}
+
+    .ai-details summary {
+        color: var(--muted);
+        cursor: pointer;
+    }
+
+    .ai-details .ai-text {
+        margin-top: var(--space-1);
+    }
+
+.ai-answer,
+.ai-failure {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+    margin-top: var(--space-3);
+}
+
+    .ai-answer[hidden],
+    .ai-failure[hidden] {
+        display: none;
+    }
+
+    .ai-answer .ai-text,
+    .ai-failure .tbx-error-state {
+        width: 100%;
+    }
+
+/* ---------------------------------------------------------------- rules and use */
+.ai-setting {
+    padding-left: 0;
+    padding-right: 0;
+}
+
+/* The last row: the save bar, a div too, comes after it. */
+[data-ai-rules] .ai-setting:nth-last-child(2) {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.ai-source {
+    align-content: start;
+    display: grid;
+    gap: var(--space-2);
+}
+
+.ai-folder {
+    display: flex;
+    gap: var(--space-2);
+}
+
+    .ai-folder .form-control {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .ai-folder .btn {
+        flex: none;
+    }
+
+        .ai-folder .btn .tbx-icon {
+            margin-right: var(--space-1);
+        }
+
+.ai-number,
+.ai-setting .k-numerictextbox {
+    max-width: 160px;
+}
+
+.ai-save-bar {
+    border-radius: var(--radius-panel);
+    margin-top: var(--space-3);
+}
+
+/* Names stay whole; a phone scrolls the table sideways. */
+.ai-usage {
+    margin: var(--space-2) 0;
+}
+
+    .ai-usage th,
+    .ai-usage td {
+        overflow-wrap: normal;
+        white-space: nowrap;
+    }
+
+    .ai-usage td.is-number {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+/* ---------------------------------------------------------------- the dialog */
+@media (min-width: 600px) {
+    .ai-wide {
+        grid-column: 1 / -1;
+    }
+}
+
+.ai-adds:not([hidden]) {
+    margin-bottom: var(--space-2);
+}
+
+.ai-wide[hidden] {
+    display: none;
+}
+
+.ai-result {
+    font-size: var(--text-sm);
+    margin: var(--space-3) 0 0;
+    min-height: 1.5em;
+}
+
+    .ai-result.is-ok {
+        color: var(--success);
+    }
+
+    .ai-result.is-error {
+        color: var(--danger);
+    }
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-row.is-checking [data-ai-act="check"] .tbx-icon {
+        animation: none;
+    }
+}
+
+/* Narrow: a connection is a small card; the switch and the name first, the buttons last. */
+@container (max-width: 899.98px) {
+    .ai-list,
+    .ai-list tbody {
+        display: block;
+    }
+
+        .ai-list thead {
+            display: none;
+        }
+
+    .ai-row {
+        border-bottom: 1px solid var(--line);
+        column-gap: var(--space-3);
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        padding: var(--space-3) 0;
+        row-gap: var(--space-2);
+    }
+
+        .ai-row:last-child {
+            border-bottom: 0;
+        }
+
+        .ai-list .ai-row > * {
+            border: 0;
+            padding: 0;
+            width: auto;
+        }
+
+        .ai-row > .ai-col-on {
+            grid-column: 1;
+            grid-row: 1;
+        }
+
+        .ai-row > .ai-col-name {
+            grid-column: 2;
+            grid-row: 1;
+        }
+
+        .ai-row > .ai-col-model,
+        .ai-row > .ai-col-status {
+            grid-column: 2;
+        }
+
+        .ai-row > .ai-col-order {
+            grid-column: 1;
+            grid-row: 4;
+        }
+
+        .ai-row > .ai-col-actions {
+            grid-column: 2;
+            grid-row: 4;
+        }
+
+    .ai-grip {
+        display: none;
+    }
+}
+
+/* ---------------------------------------------------------------- the estimate check */
+.ai-check-result {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: start;
+    margin-top: var(--space-2);
+}
+
+    .ai-check-result[hidden] {
+        display: none;
+    }
+
+.ai-check-table {
+    margin: var(--space-3) 0 var(--space-2);
+}
+
+    .ai-check-table td.is-number {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        width: 110px;
+    }
+
+    .ai-check-table td.is-error {
+        color: var(--danger);
+        text-align: left;
+        width: 220px;
+    }
+
+    .ai-check-table .ai-details {
+        margin-top: 0;
+    }
+
+        .ai-check-table .ai-details summary {
+            color: var(--text);
+        }
+
+.ai-feature .k-combobox {
+    width: 100%;
+}
+
+/* ---------------------------------------------------------------- AI apps ask Jira (ai-mcp.js) */
+.ai-mcp-warning {
+    align-items: flex-start;
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+}
+
+    .ai-mcp-warning .tbx-icon {
+        color: var(--warning);
+        flex: none;
+        margin-top: 2px;
+    }
+
+.ai-mcp-clients {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .ai-mcp-clients[hidden] {
+        display: none;
+    }
+
+.ai-mcp-client {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    justify-content: space-between;
+}
+
+.ai-mcp-about {
+    min-width: 0;
+}
+
+.ai-mcp-tools,
+.ai-mcp-result {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+}
+
+    .ai-mcp-result[hidden],
+    .ai-pane [data-ai-mcp-problem]:empty,
+    #ai-mcp-modal [data-ai-mcp-error]:empty,
+    #ai-mcp-modal [data-ai-mcp-form][hidden] {
+        display: none;
+    }
+
+    .ai-mcp-result .btn .tbx-icon {
+        margin-right: var(--space-1);
+    }
+
+.ai-mcp-text {
+    font-family: var(--font-mono);
+    width: 100%;
+}

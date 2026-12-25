@@ -8,6 +8,8 @@
 > - Đọc `site.css`, các view Razor và JavaScript.
 > - Nhóm Jira được đánh giá từ ảnh chụp do người dùng cung cấp, kết hợp đọc mã nguồn, vì môi trường đánh giá không đăng nhập được Jira.
 >
+> **Cập nhật 20/10/2026:** thêm [mục 10 – Lộ trình triển khai chốt](#10-lộ-trình-triển-khai-chốt), thay thế thứ tự ưu tiên ở mục 6 và 8.
+>
 > **Cập nhật 13/10/2026:** bổ sung [mục 8 – Kế hoạch xử lý chi tiết](#8-kế-hoạch-xử-lý-chi-tiết-theo-thứ-tự-ưu-tiên), và đính chính một số nhận định của bản đầu sau khi đối chiếu lại mã nguồn (xem [mục 9](#9-đính-chính-so-với-bản-đầu)).
 
 ---
@@ -23,6 +25,7 @@
 7. [Phụ lục: bảng điểm](#7-phụ-lục-bảng-điểm)
 8. [Kế hoạch xử lý chi tiết theo thứ tự ưu tiên](#8-kế-hoạch-xử-lý-chi-tiết-theo-thứ-tự-ưu-tiên)
 9. [Đính chính so với bản đầu](#9-đính-chính-so-với-bản-đầu)
+10. [Lộ trình triển khai chốt](#10-lộ-trình-triển-khai-chốt) ← **thứ tự làm việc chính thức**
 
 ---
 
@@ -415,6 +418,8 @@ Trả lời: (1) thay đổi chính, (2) file sửa, (3) ảnh hưởng responsi
 
 ## 6. Thứ tự ưu tiên cải tiến
 
+> **Đã được thay thế** bởi [mục 10 – Lộ trình triển khai chốt](#10-lộ-trình-triển-khai-chốt). Phần dưới đây giữ lại để tham khảo.
+
 ### P0: lỗi, cần sửa ngay
 
 | # | Việc | Màn hình |
@@ -483,6 +488,8 @@ Trả lời: (1) thay đổi chính, (2) file sửa, (3) ảnh hưởng responsi
 ---
 
 ## 8. Kế hoạch xử lý chi tiết theo thứ tự ưu tiên
+
+> **Thứ tự giai đoạn ở mục này đã được thay thế** bởi [mục 10](#10-lộ-trình-triển-khai-chốt). Mục 8 vẫn là danh mục chi tiết (nguyên nhân, cách sửa, cách kiểm tra) cho từng mã việc.
 
 Mỗi việc ghi theo 5 ý:
 - **Vấn đề:** người dùng gặp gì.
@@ -694,3 +701,369 @@ Sau khi đối chiếu lại mã nguồn, các nhận định sau của bản đ
 | Mobile không có cách ẩn sidebar | Có nút ☰ để ẩn, nhưng sidebar mặc định mở và trạng thái lưu chung với desktop | 2.1 |
 | Avatar Jira vỡ do URL Jira cần đăng nhập | Ảnh lấy từ file upload trong hồ sơ; nguyên nhân cụ thể cần kiểm tra trên máy thật | 2.2, 8 (1.8) |
 | Việc 1.1 khuyên nạp thêm `@progress/kendo-drawing` | Gói này là phần mềm thương mại của Progress, trái với nguyên tắc không dùng thư viện có ràng buộc giấy phép. Chỉ dùng biến rỗng tự viết | 8 (1.1) |
+
+---
+
+## 10. Lộ trình triển khai chốt
+
+> Mục này **thay thế thứ tự ưu tiên** ở mục 6 và thứ tự giai đoạn ở mục 8. Mục 8 vẫn được giữ làm **danh mục chi tiết** (nguyên nhân, cách sửa, cách kiểm tra); các mã việc như `1.1`, `2.4` bên dưới trỏ về mục 8.
+
+### 10.1 Vì sao phải xếp lại
+
+Bản kế hoạch ở mục 8 có bốn lỗi về thứ tự:
+
+1. **Quy chuẩn prompt đứng cuối Giai đoạn 2**, trong khi đây là nguyên nhân gốc. Mọi bản sửa sau đó đều do AI thực hiện, nên nếu chưa có chuẩn thì vừa sửa vừa tạo thêm sự thiếu nhất quán.
+2. **Có việc "đánh bóng thứ sắp bị thay".** Ví dụ: sửa mẹo `::first-letter` của sidebar thu gọn (1.3), hay làm menu trượt cho mobile trên sidebar cũ (1.5), trong khi toàn bộ khung app sẽ được làm lại ở bước nền tảng. Làm hai lần là lãng phí.
+3. **Xây nền tảng trước khi chốt quyết định.** Bộ token (2.1) cần biết trước màu nhấn, font, bộ icon và hướng phong cách (Linear). Các quyết định này chưa được ghi lại ở đâu.
+4. **Kiểm tra tự động đứng cuối (4.4).** Đáng lẽ phải có ảnh "trước khi sửa" ngay từ đầu để so sánh và để phát hiện khi một bản sửa làm hỏng trang khác.
+
+### 10.2 Tám nguyên tắc xếp ưu tiên
+
+| # | Nguyên tắc | Hệ quả |
+|---|---|---|
+| 1 | **Luật trước, code sau** | `AGENTS.md`, chính sách giấy phép và prompt được chuẩn hóa đầu tiên |
+| 2 | **Đo trước khi sửa** | Chụp ảnh mốc và kiểm tra lỗi console trước mọi thay đổi |
+| 3 | **Mức độ nghiêm trọng**: mất dữ liệu hoặc gây hiểu sai > chặn chức năng > sai hiển thị > thẩm mỹ | Nút "Lưu" không lưu và xóa không hỏi lại được xử lý ngay |
+| 4 | **Không đánh bóng thứ sắp bị thay** | Lỗi nằm trong phần sẽ làm lại (sidebar, topbar) thì gộp vào lần làm lại, trừ khi lần làm lại còn xa |
+| 5 | **Quyết định trước khi xây** | Có một bước riêng để chốt phong cách, màu, font, icon và thư viện |
+| 6 | **Chung trước riêng**: token → component → khung app → mẫu theo nhóm → từng màn hình | Sửa một chỗ chung thì nhiều trang được hưởng; làm màn hình trước nền tảng thì phải làm lại |
+| 7 | **Theo giá trị**: tần suất dùng × giá trị nghiệp vụ × mức hỏng hiện tại | Nhóm Jira đi trước trong các màn hình |
+| 8 | **Nhỏ và độc lập** | Mỗi việc là một PR riêng, merge được riêng, có tiêu chí hoàn thành |
+
+### 10.3 Tổng quan lộ trình
+
+| Giai đoạn | Mục tiêu | Ước lượng | Ai quyết | Tiêu chí hoàn thành |
+|---|---|---|---|---|
+| **0. Quy trình và luật** | AI và người cùng làm theo một chuẩn; có ảnh mốc | 0,5–1 ngày | Chủ dự án duyệt `AGENTS.md` | `AGENTS.md` mới đã merge; script kiểm tra chạy được và có ảnh mốc |
+| **1. Lỗi độc lập với giao diện** | Hết lỗi gây hiểu sai, mất dữ liệu, chặn chức năng | 2–3 ngày | — | Console sạch mọi trang; mọi thao tác xóa đều hỏi lại; không còn nút "Lưu" mà không lưu |
+| **2. Chốt quyết định thiết kế** | Có đủ dữ kiện để xây nền tảng | 1–2 ngày (+ thời gian chủ dự án xem) | **Chủ dự án** | `docs/DESIGN_DECISIONS.md` được duyệt; bản mẫu tĩnh được duyệt |
+| **3. Nền tảng chung** | Toàn app đổi sang ngôn ngữ thiết kế mới cùng lúc | 5–7 ngày | Chủ dự án duyệt khung app | Mọi trang chạy trong khung mới; trang Component Hub thành bảng mẫu component |
+| **4. Mẫu dùng chung theo nhóm** | Có sẵn khối dựng cho Jira, DB, Identity, trang danh sách | 4–6 ngày | — | Mỗi mẫu đã được dùng ở ít nhất một màn hình |
+| **5. Từng màn hình** | Áp dụng nền tảng và mẫu vào từng trang | 8–12 ngày | Chủ dự án duyệt trang thí điểm (Jira Dashboard) | Không còn trang nào dùng kiểu cũ |
+| **6. Tính năng mới và tối ưu** | Nâng giá trị, giảm dung lượng tải, tự động hóa kiểm tra | liên tục | Chủ dự án chọn thứ tự | Theo từng việc |
+
+**Tổng ước lượng:** khoảng **4–6 tuần làm việc** cho giai đoạn 0–5 với một người. Đây là ước lượng thô, chưa tính thời gian chờ duyệt.
+
+**Bốn điểm dừng để chủ dự án duyệt:** sau GĐ0 (luật), sau GĐ2 (quyết định thiết kế và bản mẫu), sau khung app ở GĐ3, sau trang thí điểm Jira Dashboard ở GĐ5. Không làm tiếp khi điểm dừng trước chưa được duyệt.
+
+### 10.4 Giai đoạn 0 – Quy trình và luật (làm đầu tiên)
+
+| # | Việc | Chi tiết | Công sức |
+|---|---|---|---|
+| 0.1 | **Chính sách giấy phép** trong `AGENTS.md` | Chỉ chấp nhận MIT, Apache-2.0, BSD, ISC, OFL. Cấm `@progress/kendo-drawing` và mọi gói Kendo thương mại. Trước khi thêm thư viện phải kiểm tra `LICENSE` của **cả các gói phụ thuộc**: bài học từ việc 1.1 là Kendo Core dùng Apache-2.0 nhưng lại cần một gói thương mại | S |
+| 0.2 | **`THIRD-PARTY-NOTICES.md`** | Liệt kê thư viện, phiên bản, giấy phép (theo bảng đã kiểm tra); giữ header bản quyền trong file `.min.js` | S |
+| 0.3 | **Quy chuẩn UI** trong `AGENTS.md` (phần không phụ thuộc giá trị cụ thể) | Ô nhập luôn có label; xóa và ghi ra hệ thống ngoài phải xác nhận; mỗi trang một tiêu đề; đủ trạng thái trống/đang tải/lỗi; không đặt chữ lên ảnh nền; không thêm mã hex mới; chữ tối thiểu 12px; không trộn Anh–Việt trong một nhãn; trang Ghi chú là mẫu; kiểm tra ở 1440px, 390px và chế độ tối; định hướng phong cách Linear (học nguyên tắc, không sao chép tài sản). Bỏ đường dẫn `D:\Source_Toolbox\.codegraph` | S |
+| 0.4 | **Định nghĩa "hoàn thành"** trong `AGENTS.md` | `dotnet build` sạch; script kiểm tra (0.6) không báo lỗi console; ảnh mới đã so với ảnh mốc; với trang Jira, chủ dự án đã kiểm tra trên Jira thật | S |
+| 0.5 | **Đồng bộ prompt** | `docs/FEATURE_PROMPTS.md`, `docs/MAINTENANCE_PROMPTS.md` và `SeedPrompt.*` (vi/en) cùng một nội dung; thống nhất tên biến `{{ten_bien}}`; thêm đoạn ngữ cảnh về stack; thêm prompt "Đánh giá UX/accessibility" và "Kiểm tra giấy phép thư viện". **Lưu ý:** `Data/SeedData.cs` chỉ thêm prompt khi người dùng **chưa có** prompt cùng loại, nên tài khoản cũ sẽ không nhận bản mới. Cần chọn một trong hai: chấp nhận điều đó, hoặc thêm nút "Khôi phục prompt mẫu" (làm ở 5.10) | S–M |
+| 0.6 | **Script kiểm tra giao diện và ảnh mốc** | Script Playwright đặt trong `tests/ui/` (kết quả ghi ra thư mục tạm, không ghi vào repo): đăng nhập tài khoản thử, chụp các trang chính ở 1440px/390px, sáng/tối; báo lỗi console; chạy axe-core. Lưu bộ ảnh "trước khi sửa" | M |
+| 0.7 | **Dữ liệu Jira giả cho môi trường Development** *(khuyến nghị)* | Một chế độ chỉ bật ở Development, trả dữ liệu Jira mẫu, để chụp và kiểm tra các trang Jira mà không cần tài khoản Jira thật | M |
+
+**Vì sao 0.7 đáng làm sớm:** Jira là nhóm màn hình ưu tiên số một ở GĐ5 nhưng hiện chỉ kiểm tra được khi có tài khoản Jira thật. Không có 0.7 thì mọi thay đổi Jira đều phải chờ chủ dự án tự kiểm tra.
+
+### 10.5 Giai đoạn 1 – Lỗi độc lập với giao diện
+
+Chỉ gồm những bản sửa **vẫn còn giá trị sau khi làm lại giao diện**. Xếp theo mức độ nghiêm trọng:
+
+| Thứ tự | Mã (mục 8) | Việc | Loại lỗi | Công sức |
+|---|---|---|---|---|
+| 1 | 1.2 (phần đổi tên) | Jira: đổi "Lưu đề xuất" thành "Áp dụng vào lưới"; thanh "N thay đổi chưa lưu"; cảnh báo khi rời trang. Ghi thật lên Jira chuyển sang GĐ6 | Gây hiểu sai, mất thay đổi | S–M |
+| 2 | 1.6 | Xác nhận khi xóa, dùng `_ConfirmModal` dùng chung. Đây là component chung **đầu tiên**, nên làm đúng quy chuẩn GĐ0 để không phải làm lại | Mất dữ liệu | S |
+| 3 | 1.1 | Biến rỗng `_progress_kendo_drawing` trong partial `_KendoScripts` (**không** nạp gói thương mại) | Chặn chức năng, lỗi trên 7 trang | S |
+| 4 | 1.11 | "Công việc hôm nay" lọc đúng dữ liệu (sửa ở service) | Hiển thị sai dữ liệu | S |
+| 5 | 1.12 | Hẹn giờ không cho lưu phiên khi chưa chạy | Dữ liệu sai | S |
+| 6 | 1.9 (phần dữ liệu) | Jira Tìm kiếm: mã issue có link và không bẻ dòng; đổi tên cột "Logged" cho đúng nghĩa. Chuyển sang Tabulator để ở GĐ5 | Hiển thị sai nghĩa | S |
+| 7 | 1.10 | Jira: cột số canh phải, định dạng `17,5h` (sửa trong cấu hình bảng, vẫn giữ sau khi đổi giao diện) | Sai quy ước | S |
+| 8 | 1.7 | Label đè chữ ở các ô floating (sửa 2 selector CSS); người dùng mới đăng ký đang gặp lỗi này | Sai hiển thị | S |
+| 9 | 1.8 | Avatar lỗi thì hiện chữ viết tắt; kiểm tra file trong `Storage:UploadsPath` | Sai hiển thị | S |
+| 10 | 1.4 (phần logic) | Helper xác định trang đang mở và thêm `aria-current`. Phần logic này dùng lại được cho khung app mới; phần màu sắc làm ở GĐ3 | Điều hướng | S |
+| 11 | 1.13 | Trang Access denied tối thiểu (tiếng Việt, có giải thích, có nút); lỗi khoảng trắng ở Liên kết nhanh; xóa `Index.cshtml.bak` | Sai hiển thị | S |
+
+**Chuyển sang giai đoạn sau, không sửa ở GĐ1:**
+- **1.3** (sidebar thu gọn) và **1.5** (mobile): gộp vào khung app ở GĐ3. Sửa mẹo `::first-letter` bây giờ thì GĐ3 sẽ bỏ đi. *Ngoại lệ:* nếu GĐ3 phải lùi quá 3 tuần, làm bản tạm cho 1.5 vì mobile đang gần như không dùng được.
+
+### 10.6 Giai đoạn 2 – Chốt quyết định thiết kế (chủ dự án quyết)
+
+Kết quả của giai đoạn này là file `docs/DESIGN_DECISIONS.md`, ghi lại từng quyết định cùng lý do:
+
+| # | Cần quyết định | Phương án đề xuất | Lý do |
+|---|---|---|---|
+| 2.A | Hướng phong cách | Lấy cảm hứng từ Linear: nền trung tính, một màu nhấn, mật độ cao cho danh sách, rộng rãi cho form | Hợp với công cụ quản lý issue; chữa trực tiếp bệnh thiếu nhất quán |
+| 2.B | Màu nhấn | Màu riêng của ToolboxWeb, **không** dùng tông tím đặc trưng của Linear | Tránh bị coi là nhái nhận diện thương hiệu |
+| 2.C | Font | Inter (OFL), tự host | Miễn phí, hợp phong cách |
+| 2.D | Bộ icon | Lucide (ISC), hoặc mở rộng Bootstrap Icons (MIT, đã có trong repo) | Giấy phép mở; Lucide gần phong cách Linear nhất |
+| 2.E | Thư viện control | **Giữ:** Bootstrap (nền), Tabulator (bảng), Kendo Core (chỉ DatePicker, ComboBox, MultiSelect, AutoComplete, NumericTextBox, Notification). **Không dùng:** ColorPicker và mọi thứ cần kendo-drawing. **Để dành:** ECharts, FullCalendar, Quill — chỉ nối vào khi có màn hình cần | Đúng chính sách giấy phép; giảm phạm vi |
+| 2.F | Widget thời tiết và hình nền động | Bỏ widget thời tiết; hình nền động thành tùy chọn, mặc định tắt | Không phục vụ công việc; làm giảm độ tương phản |
+| 2.G | Mật độ và điểm ngắt màn hình | Dòng danh sách 36–40px; form 40px; điểm ngắt 900px và 600px | Cân bằng giữa danh sách dày và form dễ nhập |
+| 2.H | Múi giờ và định dạng | Một cách duy nhất (khuyến nghị: múi giờ trình duyệt; `dd/MM/yyyy HH:mm`; số `17,5`) | Hết tình trạng lệch ngày |
+| 2.I | **Bản mẫu tĩnh** | Mẫu Jira Dashboard và một trang form, dùng token dự kiến | Kiểm tra token trên giao diện thật trước khi áp cho cả app |
+
+Sau khi các quyết định được duyệt, **điền giá trị cụ thể vào `AGENTS.md`**: tên biến token, thang cỡ chữ, danh sách component dùng chung.
+
+### 10.7 Giai đoạn 3 – Nền tảng chung
+
+Làm theo đúng thứ tự, vì mỗi bước dùng kết quả của bước trước:
+
+| Thứ tự | Việc | Mã gốc | Ghi chú |
+|---|---|---|---|
+| 3.1 | `tokens.css`: màu (sáng/tối), khoảng cách, bo góc, cỡ chữ, bóng, chuyển động | 2.1 | Nền móng của mọi thứ phía sau |
+| 3.2 | Font tự host, kiểu chữ nền | 2.2 | |
+| 3.3 | Giao diện thư viện bên thứ ba theo token: Bootstrap, Kendo (viết lại `vendor-sync.css`), Tabulator | 2.1 | Không làm bước này thì ô Kendo và bảng Tabulator lạc tông |
+| 3.4 | Component nền: nút, ô nhập (label/gợi ý/lỗi), tiêu đề trang, trạng thái trống, toast, modal xác nhận (đã có từ GĐ1), nhãn/icon trạng thái, dòng danh sách, chip lọc, panel trượt | 2.3, 2.4 | |
+| 3.5 | **Khung app**: sidebar phân nhóm có icon, trạng thái đang chọn, thu gọn còn icon, menu trượt trên mobile, header mỏng có breadcrumb, menu tài khoản (theme/ngôn ngữ/đăng xuất), bỏ dòng chữ nhỏ và widget thời tiết, hình nền mặc định tắt | 1.3, 1.4, 1.5, 2.5, 2.6, 2.7 | **Cả app đổi giọng cùng lúc**, tránh cảnh nửa cũ nửa mới. Điểm dừng duyệt |
+| 3.6 | Component Hub thành **bảng mẫu component** (chỉ hiện ở Development hoặc theo role), có cột "Giấy phép" và trạng thái: *Dùng được* / *Không dùng – phụ thuộc thư viện thương mại* / *Không có trong Kendo Core* | 3.13 | Giải quyết phần demo "dang dở" |
+
+### 10.8 Giai đoạn 4 – Mẫu dùng chung theo nhóm màn hình
+
+| Thứ tự | Việc | Mã gốc | Dùng cho |
+|---|---|---|---|
+| 4.1 | Bản địa hóa và định dạng: helper số/ngày, múi giờ theo quyết định 2.H, bảng thuật ngữ Jira, dịch `Profile.Nav.*` | 2.8 | Mọi trang |
+| 4.2 | Identity: `_AuthLayout`; Đăng nhập, Đăng ký (tab), Access denied, các trang Manage được scaffold và dịch; menu tài khoản có nền đặc | 2.8, 3.5, 3.10 | Đăng nhập, tài khoản |
+| 4.3 | Module Jira dùng chung: bộ chọn kỳ, cấu hình bảng mặc định, bảng màu trạng thái, khối JQL thu gọn, thanh chip lọc | 2.4 | 4 màn hình Jira |
+| 4.4 | Form kết nối SQL dùng chung | 2.4 | So sánh DB, Bắt SQL |
+| 4.5 | Mẫu trang danh sách | Lấy từ trang Ghi chú, mô tả ở `docs/LIST_PAGE_TEMPLATE.md`: `_ListToolbar` (số liệu, ô tìm kiếm, nút chính), `_FilterChips` (chip là liên kết, có số đếm), dòng `.tbx-list`/`.tbx-row` (checkbox ở đầu dòng, dòng mô tả phụ, nút xóa hiện khi rê chuột), form trong modal, `_EmptyState`, `Content/js/list-page.js` (phím `/` và `N`, mở lại form khi nhập sai, Kendo DatePicker gửi ngày dạng ISO). **Áp dụng cho Việc cần làm:** thanh công cụ + tìm kiếm, chip Tất cả / Cần làm / Quá hạn / Đã xong, đánh dấu xong bằng checkbox (giữ nguyên bộ lọc), nhãn "Quá hạn · 20/10/2026" và "Hạn hôm nay", form "Thêm việc" trong modal có label, thông báo lỗi tiếng Việt/Anh và Kendo DatePicker theo định dạng ngôn ngữ, trạng thái trống khi chưa có việc và khi không khớp bộ lọc, xóa có hộp xác nhận nêu tên việc. "Quá hạn" và "hôm nay" tính theo múi giờ của app. **Chưa làm:** Liên kết nhanh và Prompt (để GĐ5 theo cùng mẫu); sửa nội dung một việc (trang chưa từng có chức năng này) |
+
+#### Giai đoạn 5 – đã làm xong (23/10/2026)
+
+Cách làm từ 5.2 (chủ dự án chốt 21/10/2026): trước mỗi màn hình, liệt kê các việc định sửa thành danh sách ngắn để chủ dự án đánh dấu chọn trong hộp hỏi; chỉ làm những việc được chọn.
+
+| # | Màn hình | Kết quả |
+|---|---|---|
+| 5.1 | **Jira Dashboard (thí điểm, dừng chờ chủ dự án duyệt)** | **Thẻ số liệu** (4 thẻ thay cho 6 thẻ cũ, chỉ có màu khi có điều cần báo): *Đã log so với ước tính* (103%, thanh so sánh, "Vượt ước tính 3%" màu cam); *Tiến độ subtask* (10/13, thanh tiến độ, "Kỳ trước: …"); *Giờ log trong kỳ* (19h so với số giờ cần log tính tới hôm nay = ngày làm việc × 8h, "Thiếu 5h" hoặc "Đủ giờ", tăng/giảm so với kỳ trước); *Subtask quá hạn* (số đỏ khi > 0, kèm số subtask đang mở chưa ước tính). **Biểu đồ giờ log theo ngày** bằng Apache ECharts (Năm: theo tháng), đường 8h/ngày, ngày làm việc đã qua mà chưa đủ 8h tô cam, ngày tương lai xám, câu tóm tắt "1/3 ngày làm việc đã log đủ 8h", mô tả cho trình đọc màn hình theo ngôn ngữ giao diện. **Bảng subtask** nhóm theo issue cha (dòng nhóm: mã + tên issue + số subtask + giờ đã log), bỏ cột STT, Dự án và hai cột issue trùng nên hết cuộn ngang ở 1440px; "Chưa ước tính" màu cam; "Trễ N ngày"; mũi tên sắp xếp chỉ hiện ở cột đang sắp xếp (áp cho mọi bảng Tabulator); bỏ chiều cao cố định nên không còn hai thanh cuộn; trên điện thoại bấm "+" để xem các cột bị ẩn. **Thanh công cụ:** ô tuần hiện luôn khoảng ngày ("Tuần 43 · 19/10 – 25/10", dùng chung cho Bảng việc), bỏ dòng "Dữ liệu từ … đến …". **Server:** số liệu tính ở `Services/JiraDashboardMetrics.cs`; tải thêm kỳ trước song song với kỳ hiện tại (mỗi lần tải gọi Jira 2 lần); ngày của worklog tính theo múi giờ của app. **Thư viện:** `Content/js/charts.js` là lớp vẽ biểu đồ dùng chung (màu lấy từ token, tự đổi theo sáng/tối). File ECharts trước đây thực ra là bản 5.5.1 dù ghi 5.6.0; đã thay bằng bản 5.6.0 chính thức kèm `LICENSE`, `NOTICE` và giấy phép d3. **Chưa kiểm tra:** Jira thật (chỉ dùng dữ liệu giả); ngày lễ chưa được trừ khỏi số giờ cần log |
+| 5.2 | Jira – Tìm kiếm (chủ dự án chọn cả 16 việc) | **Form:** hai chế độ loại trừ nhau "Bộ lọc" / "JQL"; lưới 4 cột không còn ô lẻ (Người thực hiện, Hạn từ/đến ngày bằng Kendo DatePicker, Trạng thái, Dự án, Mã issue, Người báo cáo, nút Tìm kiếm/Đặt lại); bộ lọc Jira đã lưu chuyển vào chế độ JQL; ô JQL chữ đơn cách, nút "Xuống dòng theo điều kiện", Ctrl+Enter để tìm, chuyển sang JQL thì điền sẵn JQL vừa tìm. **Sau khi tìm:** không tải lại trang (POST `/Jira/Search`, có chống giả mạo yêu cầu); form thu thành một dòng tóm tắt "Người thực hiện: Tôi · Hạn: …" kèm nút "Sửa bộ lọc"; bộ lọc nằm trên URL và được nhớ trong trình duyệt, mở lại tab là tự tìm lại; chip Tất cả / Chưa xong / Quá hạn / Đã xong. **Bảng:** Tabulator nhóm theo issue cha (khi có), sắp xếp được, cột "Đã log" là số giờ (rê chuột xem từng ngày), "Chưa ước tính", "Trễ N ngày", trên điện thoại bấm "+" xem cột ẩn; chia trang 50 dòng khi nhiều hơn 50; báo khi Jira cắt ở 200 kết quả. **Trạng thái:** đang tìm, lỗi (có nút Thử lại), không có kết quả (có nút Sửa bộ lọc), lỗi nhập (thiếu người thực hiện, ngày bắt đầu sau ngày kết thúc). **Xuất Excel** bằng SheetJS (chỉ nạp khi bấm), xuất đúng những dòng đang lọc và đang sắp xếp. **Dùng chung với Tổng quan Jira** (`jira-common.js`): dòng nhóm theo issue cha, "Trễ N ngày", "Chưa ước tính", cột "+" trên điện thoại, bộ lọc trạng thái, định dạng JQL. **Kiểm tra bộ `tests/ui`:** phát hiện ảnh mốc trang Tìm kiếm trên desktop vẫn là bản cũ mà test vẫn qua, vì mức cho phép (2% điểm ảnh, dung sai màu mặc định) quá rộng với trang chữ nhạt trên nền trắng; đã làm mới toàn bộ ảnh mốc. Nên siết mức này ở mục 6 của GĐ6. **Chưa kiểm tra:** Jira thật; file Excel mới kiểm tra nội dung bằng script, chưa mở bằng Excel |
+| 5.3 | Jira – Quản lý công việc (Kanban theo ngày; chủ dự án chọn cả 16 việc) | **Thẻ:** gọn hơn, chữ không nhỏ hơn 12px (trước đây 204 chỗ dưới 12px trên các trang, nay 0); bỏ ngày hạn lặp lại trong thẻ (cột đã cho biết ngày); việc xong lùi xuống nền xám, chữ nhạt nhưng vẫn đủ tương phản; thẻ quá hạn có vạch đỏ bên trái và "Trễ N ngày"; thẻ đã đổi hạn có viền nét đứt và ghi "19/10 → 21/10"; nút lịch trên thẻ mở hộp "Đổi hạn" (Kendo DatePicker, nút "Áp dụng"). **Cột ngày:** đầu cột ghi "Hôm nay 22/10" thay cho ★; thanh tải "6h / 8h" có chú thích màu (xanh lá = đã log của việc xong, màu nhấn = ước tính còn lại), vượt 8h thì chữ đỏ "Vượt Xh"; Thứ 7, CN hẹp lại khi không có việc. **Lọc:** chip Tất cả / Chưa xong / Quá hạn (có số đếm), "Ẩn việc đã xong" và "Ẩn cuối tuần" (nhớ trong trình duyệt); tổng tuần/tháng trên thanh công cụ: Đã log, Còn ước tính, Công suất (ngày làm việc × 8h). **Tháng:** ô lịch gọn (số ngày, tổng giờ, đỏ khi vượt 8h, tối đa 3 mã issue, "+N việc"), bấm mở bảng bên với đủ thẻ của ngày. **Trạng thái:** khung xương khi đang tải, lỗi có nút Thử lại, trống. **Lưu:** thanh nổi "N thay đổi hạn chưa ghi lên Jira" với "Bỏ các thay đổi" (trả thẻ về chỗ cũ, không tải lại trang) và "Ghi lên Jira"; hộp xác nhận liệt kê từng issue "hạn cũ → hạn mới", ghi thật lên Jira (`POST /Jira/UpdateDueDates`, chống giả mạo yêu cầu, tối đa 100 thay đổi, `IJiraDueDateService`), báo kết quả từng dòng; thẻ lỗi giữ trạng thái chưa ghi và hiện lý do; mỗi lần ghi thành công có một dòng nhật ký hoạt động. Đây là mục 1 của GĐ6, kéo lên làm ở 5.3. **Điện thoại:** dải 7 ngày, xem từng ngày; lịch tháng chỉ hiện số giờ và số việc. **Bàn phím:** chọn thẻ, Space để nhấc, ← → đổi ngày (↑ ↓ đổi tuần ở chế độ Tháng), Enter để thả, Esc để hủy; trình đọc màn hình được báo từng bước. **Chưa làm:** tab Sắp xếp tự động vẫn chỉ có "Bỏ các thay đổi" (tải lại trang), chưa có nút Ghi lên Jira (để 5.4). **Chưa kiểm tra:** Jira thật (chỉ kiểm tra với dữ liệu giả, gồm cả trường hợp Jira từ chối một issue) |
+| 5.4 | Jira – Sắp xếp tự động (chủ dự án chọn cả 16 việc) | **Luồng 3 bước** (khối `.tbx-steps` mới trong `components.css`), mỗi bước một nút chính: 1 *Chọn subtask cần xếp lịch* (bộ lọc dạng lưới đều, ô ngày bằng Kendo DatePicker, nút "Tìm subtask"), 2 *Xếp lịch* (nút "Xếp lịch…" kèm dòng tóm tắt cấu hình: từ ngày nào, mấy giờ mỗi ngày, bỏ cuối tuần, tính việc đã có hạn), 3 *Lịch đề xuất* (chỉ hiện khi đã có đề xuất, thay cho bảng trống bên phải). **Bước 1:** tiêu đề "Subtask cần xếp lịch (N)"; bảng có cột Ước tính / Đã log / Còn lại, "Trễ N ngày", chỉ nhóm theo issue cha khi một issue cha có từ 2 subtask; cảnh báo "N subtask chưa có ước tính" kèm link mở từng issue trên Jira; trạng thái đang tải, lỗi (Thử lại), trống (Sửa bộ lọc); bộ lọc được nhớ cho lần sau; ô trạng thái đổi chữ thành "Tất cả việc chưa xong" (hết bị cắt). **Hộp cấu hình gọn:** ngày bắt đầu (mặc định Thứ Hai tới), số giờ mỗi ngày (Kendo NumericTextBox, 0,5–24), bỏ Thứ 7/CN, *tính cả giờ của việc đã có hạn trong ngày* (đọc các subtask của bạn đã có hạn trong 120 ngày tới qua `GET /Jira/ScheduledSubtasks`, đọc lỗi thì báo và xếp như ngày trống), "Xếp trước" (Kendo MultiSelect), thứ tự tiêu chí có nút lên/xuống; mọi lựa chọn trừ ngày bắt đầu và "Xếp trước" được nhớ. Bỏ chế độ "theo %" (thay bằng số giờ) và lựa chọn "chỉ subtask chưa đổi hạn trong phiên" (giờ chỉ có một chỗ sửa ngày). Việc xếp dùng giờ *còn lại* (ước tính trừ đã log). **Bước 3:** xem dạng Bảng (nhóm theo ngày, mỗi nhóm ghi "N subtask · 6h / 8h", đỏ khi vượt) hoặc Lịch (cột theo ngày như tab Quản lý, thanh tải gồm việc đã có hạn + việc vừa xếp, vượt thì đỏ, kéo thẻ sang ngày khác); cột "Hạn cũ → Hạn mới", dòng đổi hạn có vạch màu nhấn, dòng giữ nguyên ghi "giữ nguyên"; nút lịch trên từng dòng/thẻ mở hộp đổi ngày đề xuất; "Bỏ đề xuất" và "Ghi lên Jira" dùng chung hộp xác nhận và cách báo kết quả từng dòng với 5.3; dòng lỗi giữ lại kèm lý do. Trên điện thoại mặc định xem dạng Lịch (các ngày xếp dọc). **Sửa thêm:** thanh "N thay đổi chưa ghi" trên điện thoại trải hết bề ngang và trang chừa chỗ để thanh không che nút cuối; ô Kendo NumericTextBox không còn cao gấp đôi ô khác (`vendor-sync.css`); thanh tải của tab Quản lý giờ tính ước tính *còn lại* cho khớp chú thích (`ToolboxJira.loadHours`, `remainingHours`); lọc dự án trong JQL thoát dấu ngoặc kép. Xóa 25 khóa ngôn ngữ cũ. **Chưa kiểm tra:** Jira thật (chỉ dữ liệu giả; dữ liệu giả không lọc theo mã/tên subtask) |
+| 5.5 | Tổng quan (chủ dự án chọn cả 16 việc) | **Đầu trang:** lời chào theo buổi kèm tên và ngày hôm nay (không lặp tiêu đề trang), nút "Tùy chỉnh" để ẩn/hiện từng panel (nhớ trên trình duyệt, `toolbox.dashboard.hidden`). **Hàng số liệu**, mỗi ô là link: việc quá hạn (đỏ khi có), hạn hôm nay kèm số việc đang mở, phút tập trung hôm nay và tuần này, và khi đang có phiên Jira là *giờ log Jira hôm nay* so với 8h (thanh tiến độ; tải riêng qua `GET /Jira/TodayHours` nên Jira chậm không làm chậm trang; ngày nghỉ ghi "ngày nghỉ"). **Panel giữ chiều cao tự nhiên** (`align-items: start`), lưới 12 cột: Việc cần làm 7 + Ghi chú 5, rồi Liên kết / Prompt / Tập trung, rồi Lịch sử. **Việc cần làm:** ô thêm việc nhanh (tên + hạn Hôm nay/Không có hạn), việc chia nhóm *Quá hạn / Hôm nay / Sắp tới / Chưa có hạn* (sửa lỗi 1.11: việc không hạn không còn nằm dưới "hôm nay"), mỗi nhóm tối đa 5 việc kèm "+N việc nữa", ô tích để đánh dấu xong ngay tại Tổng quan. **Ghi chú:** 5 ghi chú, ghim lên đầu, ghi "Sửa …" theo giờ ứng dụng, bấm mở đúng ghi chú; nút "Ghi chú mới" mở form trong popup (ghi chú văn bản; thiếu tiêu đề thì mở lại popup kèm lỗi). **Liên kết nhanh** dạng ô: chữ cái đầu + tên + tên miền (không tải favicon từ máy chủ ngoài). **Prompt:** không còn lặp "Báo lỗi / Báo lỗi" (dòng phụ là mô tả, hoặc loại khi khác tên), nút Sao chép một chạm. **Tập trung:** phút hôm nay/tuần này, nút "Bắt đầu 25 phút" mở trang Hẹn giờ và tự chạy (`?minutes=25&start=true`). **Lịch sử:** 5 dòng dạng dòng thời gian, "Xem tất cả" mở trang mới **Lịch sử hoạt động** (`/activity.html`: lọc theo loại, 30 dòng mỗi trang, trạng thái trống; trong menu đánh dấu thuộc Tổng quan). Mọi panel có trạng thái trống kèm nút. Phần dữ liệu chuyển vào service (`DashboardService`, `IActivityLogService.GetRecentAsync/GetPageAsync`, `IFocusSessionService.GetMinutesSinceAsync`). `tests/ui` thêm trang `activity`. **Chưa kiểm tra:** giờ log Jira với Jira thật (chỉ dữ liệu giả); lựa chọn ẩn panel chỉ nhớ trên từng trình duyệt |
+| 5.6 | Việc cần làm (chủ dự án chọn cả 16 việc) | **Danh sách:** việc chia nhóm *Quá hạn / Hôm nay / Sắp tới / Chưa có hạn / Đã xong*; chip mới "Hôm nay"; ô "Sắp xếp" (theo hạn, mới tạo trước, ưu tiên cao trước) tự áp dụng và được nhớ (cookie); mô tả chỉ hiện một dòng, bấm để mở hết. **Thao tác:** sửa việc trong popup (dùng chung popup với "Thêm việc"); menu đổi hạn nhanh trên từng dòng (Hôm nay / Ngày mai / Thứ Hai tuần sau / Bỏ hạn / Chọn ngày…); sau khi đánh dấu xong hoặc xóa có thanh "Hoàn tác" (xóa là xóa mềm, giữ một ngày rồi mới xóa hẳn: cột `DeletedAt`); nút "Dọn việc đã xong" có xác nhận và hoàn tác được. **Thông tin:** "Trễ N ngày" thay cho ngày quá hạn (rê chuột thấy ngày); việc xong ghi "Xong dd/MM/yyyy"; "Tuần này: xong X/Y" kèm thanh tiến độ (xong trong tuần so với việc hạn đến hết tuần, kể cả quá hạn); **mức ưu tiên** Cao / Thường / Thấp (cột mới `Priority`, việc cũ thành "Thường"), nhãn "Ưu tiên cao" / "Ưu tiên thấp" trên dòng. **Bàn phím và điện thoại:** dòng nhận focus; ↑ ↓ (hoặc J K) đi giữa các dòng, X xong, E hoặc Enter sửa, Delete xóa (có xác nhận), Space chọn; ô "Thêm nhanh" ngay trên danh sách (tên + hạn Hôm nay/Không có hạn, Enter để thêm); chế độ "Chọn nhiều" với thanh nổi "Đã chọn N việc · Đánh dấu xong · Xóa"; trên điện thoại nút thao tác luôn hiện, ô tích to hơn, ngày nằm dưới tiêu đề. **Phía server:** `ChecklistService` thêm Update, SetDue, Complete (nhiều việc), Delete mềm, ClearDone, Undo; migration `AddChecklistPriorityAndSoftDelete` (thêm 2 cột, không đổi dữ liệu cũ ngoài mức ưu tiên mặc định). Ô "Đánh dấu xong" ở Tổng quan dùng `CompleteAsync` (bấm hai lần không mở lại việc). **Chưa kiểm tra:** migration trên CSDL thật của chủ dự án (chỉ chạy trên CSDL thử); tên phím "Delete", "Space" trong dòng phím tắt giữ nguyên chữ in trên bàn phím |
+| 5.7 | Ghi chú (chủ dự án chọn cả 16 việc) | **Token:** 9 màu định dạng và 2 màu trạng thái checklist chuyển vào `tokens.css` (`--format-*`, `--state-review`, `--state-high`, có giá trị tối), `notes.css` không còn mã màu viết thẳng; mọi cỡ chữ theo `--text-*` (hết chữ 11px), độ đậm theo `--weight-*` (bỏ 700), bán kính và chuyển động theo token, focus dùng `--focus-ring`; bỏ các biến `--nv-1…8`, `--nv-radius`, `--nv-mono`, `--nv-ok`, `--nv-danger` trùng token (còn lại `--nv-fmt`, `--nv-row` là màu theo từng phần tử). **Thành phần chung:** nút riêng `.nv-btn` thay bằng `.btn` / `.tbx-icon-button`; bộ icon vẽ tay `_NoteIcons` thay bằng sprite Lucide (thêm pin, pin-off, arrow-left, plug, lock, wand-sparkles); chip định dạng dùng `.tbx-chip` (giữ chấm màu định dạng); popup xóa riêng `_NoteDeleteModal` thay bằng hộp xác nhận chung (`data-confirm`), vẫn bỏ qua cảnh báo "chưa lưu" khi đã xác nhận xóa; trạng thái trống dùng `_EmptyState` / `.tbx-empty`; nhãn và ô nhập dùng `.tbx-field`. **Danh sách:** dòng số liệu "N ghi chú · M đã ghim" (bỏ "N định dạng" khó hiểu), chữ màu thường và số đậm; nút ghim ngay trên từng dòng (hiện khi rê chuột, luôn hiện với ghi chú đã ghim; ghim từ dòng không đổi ghi chú đang mở); ô "Sắp xếp" (Mới sửa trước / Tên A–Z / Mới tạo trước), tự áp dụng, nhớ bằng cookie, ghi chú ghim luôn ở đầu; ↑ ↓ đi giữa các ghi chú, Enter mở; dòng phím tắt nằm dưới danh sách. **Chưa kiểm tra:** ảnh mốc `tests/ui` của trang Ghi chú chỉ có trạng thái trống (tài khoản thử không có ghi chú); danh sách có dữ liệu kiểm tra bằng script riêng |
+| 5.8 | So sánh DB (chủ dự án chọn cả 16 việc) | **Token và thành phần chung:** `schema-compare.css` viết lại theo token (hết `#fff`/`rgba`, hết cỡ chữ rem viết thẳng, bỏ toàn bộ biến `--sc-*`), nút riêng `.sc-btn` thay bằng `.btn`, ba bước dùng `.tbx-steps` (bước 3 "So sánh" chứa thanh chạy và kết quả), chip phạm vi, loại đối tượng và bộ lọc thay đổi dùng `.tbx-chip` (`aria-pressed`), icon Lucide (thêm arrow-left-right, chevron-up). **Luồng:** nút So sánh khóa tới khi cả hai kết nối đã kiểm tra thành công và đã chọn database, dòng bên dưới nói còn thiếu gì; sửa máy chủ, tài khoản hoặc mật khẩu sau khi kiểm tra thì khóa lại; Nguồn trùng Đích (cùng máy chủ và database) thì cảnh báo và khóa; nút "Đổi chiều" hoán đổi hai kết nối (kể cả danh sách database, trạng thái kiểm tra, mã ánh xạ). **Form kết nối dùng chung:** "Tin cậy chứng chỉ của máy chủ" mặc định tắt (cả phía server), bật thì hiện cảnh báo; lỗi chứng chỉ báo đúng nguyên nhân thay vì "không tìm thấy máy chủ"; menu "Gần đây" (tối đa 6 kết nối đã kiểm tra, không lưu mật khẩu, xóa từng dòng), bật cho cả trang Bắt SQL. **Kết quả:** trạng thái trống/đang tải/lỗi theo chuẩn (chưa chạy, hai DB giống nhau, lọc không ra, chi tiết, script, lỗi so sánh); trạng thái tiến trình dịch sang tiếng Việt; J / K đi giữa các đối tượng theo thứ tự đang hiện. **Script:** hiện dạng mã có số dòng, lệnh xóa (DROP và ALTER TABLE … DROP COLUMN ngoài thân procedure) tô đỏ, đếm số lệnh, nút "Đến lệnh xóa kế"; cảnh báo từ server trả về có cấu trúc và hiển thị theo ngôn ngữ giao diện (server thêm nhận diện DROP COLUMN); tải về hoặc sao chép script có lệnh xóa phải xác nhận trong hộp thoại liệt kê các lệnh. **Tiện ích:** nhớ phạm vi, giảm nhiễu, mã ánh xạ và trạng thái mở "Tuỳ chọn nâng cao"; nút "Đặt lại mặc định". **Chưa kiểm tra:** không có SQL Server trong môi trường thử nên mọi lời gọi SQL được giả lập trong Playwright; chưa chạy với DacFx thật; người dùng cũ có "Tin cậy chứng chỉ" đã lưu trong trình duyệt vẫn giữ giá trị đó |
+| 5.9 | Bắt SQL (chủ dự án chọn cả 16 việc) | **Token và thành phần chung:** `sql-profiler.css` viết lại theo token (hết `rgba`/`#hex`, px và cỡ chữ viết thẳng), pill loại dùng `.tbx-pill`, nhãn ô nhập `.tbx-field`, trang thành 3 bước `.tbx-steps` (1 Kết nối · 2 Cách xem: Ghi phiên / Xem nhanh · 3 Kết quả); trạng thái trống/đang tải/lỗi cho bảng ghi, bảng xem nhanh, định nghĩa và lỗi đọc dữ liệu khi đang ghi (trước đây lỗi này bị bỏ qua). **Luồng:** "Bắt đầu ghi" khóa tới khi kết nối đã kiểm tra và đủ quyền, dòng bên dưới nói lý do; sửa kết nối sau khi kiểm tra thì khóa lại; bấm ghi mở hộp xác nhận nêu máy chủ, database, số phút tự dừng (vì ghi tạo phiên Extended Events trên máy chủ); bộ lọc người dùng/máy trạm/ứng dụng/thời gian tối thiểu và các loại cần ghi gom vào "Bộ lọc nâng cao" (có số bộ lọc đang bật), chỉ để ngoài ngưỡng cam/đỏ và thời gian tự dừng; đếm ngược "Tự dừng sau mm:ss". **Kết quả:** mới nhất ở trên; chip Tất cả / Chậm / Lỗi có số đếm; ô tìm theo đối tượng, người dùng, máy trạm, ứng dụng; dòng số liệu tính trên danh sách đang hiện; chế độ "Gộp theo đối tượng" (số lần gọi, trung bình, chậm nhất, tổng, lỗi; bấm một dòng để xem các lần gọi của đối tượng đó); chi tiết là panel bên phải (`.tbx-sidepanel`, không che danh sách, toàn màn hình trên điện thoại). **Tiện ích:** nhớ ngưỡng, bộ lọc, số phút xem nhanh và trạng thái mở bộ lọc; "Đặt lại mặc định"; J / K đi giữa các dòng và cập nhật panel; "Xóa danh sách" (chỉ ẩn các dòng đang có, file xuất vẫn đủ); "Tạm dừng cập nhật", và tự giữ dòng mới khi đang mở chi tiết, kèm thanh "N dòng mới · Hiện ngay"; menu "Gần đây" của form kết nối. Sửa thêm: màu dòng chọn ở So sánh DB bị quy tắc zebra của `vendor-sync.css` đè. **Chưa kiểm tra:** không có SQL Server nên mọi lời gọi được giả lập trong Playwright; chưa chạy phiên Extended Events thật |
+| 5.10 | Prompt (chủ dự án chọn cả 16 việc) | **Khung:** trang theo mẫu danh sách chung (`_ListToolbar` có số liệu "N prompt · M đã ghim", ô tìm, nút "Tạo prompt"; `_FilterChips` theo nhóm có số đếm, nhóm trống tự ẩn; dòng `.tbx-list` gọn hai dòng; `_EmptyState` khi chưa có prompt và trạng thái "không khớp" có nút "Bỏ lọc"); form Tạo/Sửa trong popup với nhãn hiện rõ cho mọi ô (trước đây chỉ có placeholder), giữ chỗ cho lỗi, mở lại kèm lỗi khi lưu không được; nội dung đầy đủ (biến, định dạng đầu ra, prompt) xem ở panel bên phải thay vì bung hết trong danh sách; nút trên dòng là icon Lucide (thêm copy-plus, braces, upload). **Tìm và lọc:** tìm không phân biệt hoa thường và dấu trên tên, mô tả, biến, định dạng, nội dung; sắp xếp Tên A–Z / Dùng nhiều nhất / Mới dùng gần đây, nhớ bằng cookie, prompt ghim luôn ở đầu; dòng hiện "Đã dùng N lần · ngày giờ dùng lần cuối". **Dùng prompt:** sao chép tự tính một lần dùng (gọi nền, số đếm cập nhật ngay), bỏ nút "Đánh dấu đã dùng"; "Điền biến rồi sao chép" mở popup có ô cho từng `{{biến}}` (gợi ý lấy từ dòng khai báo), xem trước, đếm biến chưa điền; "Nhân bản" tạo bản "(bản sao)" và mở popup sửa ngay; cảnh báo "Biến lệch" trên dòng, trong panel và trực tiếp khi soạn (biến dùng mà chưa khai báo, khai báo mà không dùng). **Tiện ích:** ghim prompt (cột `IsPinned`, migration `AddPromptTemplatePin`, mặc định không ghim); phím ↑ ↓ / Enter / C / E / N / "/"; xuất toàn bộ prompt ra file JSON và nhập lại (bỏ qua prompt trùng tên + nội dung hoặc sai giới hạn, tối đa 2 MB / 500 prompt, một dòng nhật ký); bộ đếm ký tự cho mô tả, biến, định dạng và "ký tự · dòng · biến" cho nội dung. Ô Tổng quan lấy prompt ghim trước rồi dùng nhiều. **Chưa kiểm tra:** migration trên DB thật của chủ dự án (đã chạy trên DB thử); file JSON từ nguồn khác ToolboxWeb |
+| 5.11 | Liên kết nhanh (chủ dự án chọn cả 16 việc) | **Khung:** trang theo mẫu danh sách chung (thanh công cụ có "N liên kết · M đã ghim", ô tìm, nút "Thêm liên kết"; trạng thái trống có nút thêm và "Nhập bookmark trình duyệt"; trạng thái không khớp có "Bỏ lọc"); form Thêm/Sửa trong popup (trước đây không sửa được liên kết, và có ô nhập số "Thứ tự hiển thị" — đã bỏ); danh sách chia khối "Đã ghim" rồi từng nhóm có tiêu đề và số đếm, "Chưa có nhóm" ở cuối; mỗi dòng có ô chữ cái đầu (một kiểu trung tính, không tải favicon từ trang ngoài). **Tìm và lọc:** tìm không phân biệt hoa thường và dấu trên tên, địa chỉ, nhóm; chip theo nhóm có số đếm; sắp xếp Tự xếp / Tên A–Z / Mở nhiều nhất, nhớ bằng cookie; dòng hiện tên miền gọn (bỏ `https://`, `www.`) thay cho cả địa chỉ. **Dùng:** đếm số lần mở và lúc mở lần cuối (cột `OpenCount`, `LastOpenedAt`; mở bằng chuột, chuột giữa, Enter đều được đếm, ghi nhật ký "đã mở"); kéo thả hoặc Alt + ↑ ↓ để đổi thứ tự trong một khối (chỉ ở "Tự xếp" và khi không tìm); nút sao chép địa chỉ; ghim (cột `IsPinned`), liên kết ghim đứng đầu trang và đầu ô Tổng quan (sau đó đến liên kết mở nhiều). Migration `AddQuickLinkUsageAndPin` (3 cột có giá trị mặc định). **Tiện ích:** địa chỉ gõ thiếu `https://` được tự thêm, địa chỉ sai báo ngay khi rời ô và cả phía server; tiêu đề trống tự lấy tên miền; cảnh báo khi địa chỉ đã có ở liên kết khác (vẫn cho lưu); ô Nhóm là Kendo AutoComplete gợi ý các nhóm đang có (thêm `.k-autocomplete` vào style chung trong `vendor-sync.css`); phím ↑ ↓ / Enter / C / E / N / "/"; nhập file bookmark HTML của Chrome, Edge, Firefox (thư mục trong cùng thành nhóm, bỏ qua địa chỉ đã có và địa chỉ không phải web, tối đa 5 MB / 1.000 liên kết) và xuất ra cùng định dạng để trình duyệt nhập lại. `tests/ui/global-setup.js` tạo dữ liệu mẫu theo form mới. **Chưa kiểm tra:** migration trên DB thật; file bookmark thật xuất từ từng trình duyệt (đã thử file mẫu đúng định dạng, có thư mục lồng nhau, ký tự đặc biệt, `javascript:` và địa chỉ trùng); bấm liên kết trên ô Tổng quan chưa được đếm |
+| 5.12 | Hẹn giờ tập trung (chủ dự án chọn cả 16 việc) | **Đồng hồ chạy ở mọi trang:** trạng thái nằm trong trình duyệt (`Content/js/focus-clock.js`, `window.ToolboxFocus`, khóa `toolbox.focus.v1`), nên chuyển trang hay tải lại vẫn chạy tiếp và mọi tab thấy cùng một giờ; khi đang chạy, thanh tiêu đề có ô thời gian còn lại (bấm để về trang Hẹn giờ) và tiêu đề tab có giờ ở đầu. **Hết giờ tự lưu** phiên (POST `FocusTimer/Complete`, trả JSON; nhiều tab cùng hết giờ chỉ lưu một lần nhờ giờ bắt đầu), phát âm báo ngắn (Web Audio, tắt được, có nút "Nghe thử") và thông báo trình duyệt nếu người dùng bật (trình duyệt hỏi quyền một lần; bị chặn thì ghi rõ cách bật lại). **Chu kỳ:** sau mỗi phiên là nghỉ ngắn, cứ N phiên thì nghỉ dài (mặc định 25/5/15, nghỉ dài sau 4 phiên), có chip Tập trung / Nghỉ ngắn / Nghỉ dài và dòng "Phiên 2/4". **Trang:** vòng tiến độ SVG, nút chính Bắt đầu/Tạm dừng/Tiếp tục, "Dừng" hỏi trong popup (lưu số phút đã làm / bỏ phiên / tiếp tục; dưới 1 phút chỉ cho bỏ), "Đặt lại"; mức nhanh 15/25/50 phút và ô số phút (Kendo NumericTextBox); gắn phiên với một việc cần làm đang mở (Kendo ComboBox) và ghi chú; "Tùy chọn" (nghỉ ngắn, nghỉ dài, số phiên trước nghỉ dài, mục tiêu phút mỗi ngày, âm báo, thông báo) được nhớ trên trình duyệt; phím Space bắt đầu/tạm dừng, R đặt lại. **Số liệu:** phút hôm nay và tuần này theo `App:TimeZone`, thanh mục tiêu ngày, biểu đồ cột 7 ngày (ECharts qua `charts.js`, có đường mục tiêu, mô tả cho trình đọc màn hình bằng tiếng của giao diện). **Lịch sử** 14 ngày theo mẫu danh sách, chia theo ngày kèm tổng phút, mỗi dòng có việc cần làm, ghi chú, giờ bắt đầu–kết thúc, sửa ghi chú (popup) và xóa (popup xác nhận nêu số phút và thời điểm); trạng thái trống. Sửa lỗi 1.12: không còn nút lưu phiên giả. Schema: `FocusSession.ChecklistItemId` (khóa ngoại, xóa việc thì để trống) — migration `AddFocusSessionTodoLink`. Nút "Bắt đầu 25 phút" ở Tổng quan vẫn dùng `?minutes=25&start=true`. **Chưa kiểm tra:** migration trên DB thật; âm báo và thông báo trình duyệt chỉ thử trong trình duyệt tự động (thông báo luôn bị chặn ở đó), chưa nghe/thấy trên máy thật; trình duyệt có thể làm chậm bộ đếm ở tab nền, nên việc lưu có thể trễ vài giây đến khi tab được mở lại |
+| 5.13 | Kendo Demo, Tabulator Demo (trang Dev; chủ dự án chọn cả 16 việc) | **Khung chung:** hai trang dùng lại bố cục của Bảng mẫu component (`component-hub.css`) cộng `dev-demo.css`; bỏ phần giới thiệu dài và 4 ô Bundle/Theme/Culture, thay bằng một dòng và nút sang Bảng mẫu component / trang demo còn lại; CSS và JS viết thẳng trong view chuyển ra `dev-demo.css`, `kendo-demo.js`, `tabulator-demo.js` (chỉ dùng token, bỏ mã màu cứng); mọi chữ (kể cả dữ liệu mẫu) đi qua khóa ngôn ngữ, ngày/giờ/số theo ngôn ngữ giao diện (bỏ việc ép văn hóa vi-VN). Mỗi thẻ demo có tên, thư viện, **nhãn trạng thái lấy từ `ComponentCatalog`** và ghi chú của catalog (partial `_DemoCardHead`). **Kendo Demo:** 4 tab giữ địa chỉ riêng; tab danh sách theo mẫu chung (ô tìm, ComboBox danh mục, sắp xếp, Đặt lại, dòng tóm tắt, dòng `.tbx-row` với nhãn trạng thái/ưu tiên và thanh tiến độ, trạng thái trống có "Bỏ lọc", chia trang); xem chi tiết mở Kendo Window, **xóa hỏi lại trong popup nêu tên việc**; Validator báo kết quả cả khi hợp lệ lẫn không; widget thiếu trong bộ Kendo hiện ghi chú trên thẻ thay cho hộp đỏ kiểu lập trình viên; `vendor-sync.css` thêm MaskedTextBox vào nhóm ô nhập. **Tabulator Demo:** thanh công cụ dùng nút chuẩn và icon; "Lưu thay đổi (N)" chỉ bật khi có thay đổi, nhãn "Không có thay đổi chưa lưu" / "N thay đổi chưa lưu", "N dòng"; nút xóa tách sang phải, chỉ bật khi có dòng chọn, ghi số dòng, **popup nêu tên các dòng sẽ xóa**; chỉ chọn dòng bằng ô tích (bấm vào ô để sửa không còn chọn dòng); dòng mới mở sẵn ô tiêu đề; dòng chưa có tiêu đề không cho lưu và trỏ tới ô đó; tải lại khi còn thay đổi chưa lưu thì hỏi, rời trang thì trình duyệt hỏi; trạng thái đang tải (khung xám), lỗi (kèm "Thử lại") và trống (icon + một câu) thay chỗ bảng; quy ước lưới (tiêu đề cột ở giữa, chữ trái, ngân sách phải, tiến độ và ngày ở giữa), số/ngày theo ngôn ngữ giao diện, trạng thái và ưu tiên hiện thành nhãn màu. Thông báo lỗi kiểm tra dữ liệu phía server dùng khóa ngôn ngữ (trước đây có câu tiếng Anh mặc định). Thẻ Tabulator nhỏ trong Bảng mẫu component dùng cùng nhãn mới. **Chưa kiểm tra:** thiết bị cảm ứng thật (nút trên dòng danh sách Kendo chỉ hiện khi rê chuột trên máy có chuột; trên màn hình cảm ứng luôn hiện theo CSS chung) |
+| Sau rà soát | Sửa sau khi rà toàn bộ 5.1–5.13 | **Hẹn giờ:** phiên không lưu được (mất kết nối tới máy chủ, hết phiên đăng nhập) được giữ trên trình duyệt (`toolbox.focus.unsaved.v1`) và tự gửi lại mỗi 30 giây hoặc khi có kết nối lại; trình duyệt gửi giờ kết thúc thật (`EndedAtMs`) nên phiên hết giờ lúc trình duyệt đóng được tính đúng ngày và lưu im lặng; âm báo dài khoảng 7 giây (3 nốt × 4 lần), bấm chuột hoặc phím bất kỳ để tắt. **Thông báo (`Toolbox.notify`):** vẫn hiện khi không nạp được Kendo; nạp lại Kendo khi có kết nối; CSS Kendo nạp khi cần được chèn trước `vendor-sync.css` (trước đây thông báo thành công nền xanh chói, chữ khó đọc ở trang không dùng Kendo). **Khác:** nhập prompt bỏ qua phần tử `null` thay vì lỗi 500; liên kết nhanh gõ tên nhóm khác hoa/thường vào đúng nhóm có sẵn. **Chưa kiểm tra:** âm báo trên loa thật |
+| 4.5 | **Mẫu trang danh sách** (toolbar, tìm kiếm, chip lọc, danh sách, form trong modal, trạng thái trống), lấy từ trang Ghi chú | 2.4 | Việc cần làm, Liên kết nhanh, Prompt |
+
+**Kết thúc Giai đoạn 5:** mọi màn hình đã chuyển sang nền tảng và mẫu dùng chung. Việc tiếp theo là Giai đoạn 6 (mục 10.10), chủ dự án chọn thứ tự; việc tự chạy kiểm tra trên mỗi PR đã được hoãn, chủ dự án tự kiểm tra.
+
+### 10.9 Giai đoạn 5 – Từng màn hình
+
+Thứ tự tính theo **tần suất dùng × giá trị nghiệp vụ × mức hỏng hiện tại**. Tần suất là **ước đoán** từ vai trò của từng trang; chủ dự án nên điều chỉnh theo thực tế sử dụng.
+
+| Thứ tự | Màn hình | Tần suất (ước) | Giá trị | Mức hỏng | Mã gốc | Công sức |
+|---|---|---|---|---|---|---|
+| 5.1 | **Jira Dashboard** – trang thí điểm, điểm dừng duyệt | Hằng ngày | Cao | Trung bình | 3.1 (mục 8) | M–L |
+| 5.2 | Jira – Tìm kiếm (chuyển sang Tabulator, chế độ chip lọc / JQL) | Hằng ngày | Cao | Cao | 3.2 | M |
+| 5.3 | Jira – Kanban | Hằng ngày | Cao | Trung bình | 3.3 | M |
+| 5.4 | Jira – Sắp xếp tự động (dạng các bước, cột "Hạn cũ → Hạn mới") | Hằng tuần | Cao | Cao | 3.4 | M |
+| 5.5 | Tổng quan (trang đầu của tài khoản thường) | Hằng ngày | Trung bình | Cao | 3.7 | M |
+| 5.6 | Việc cần làm | Hằng ngày | Trung bình | Cao | 3.6 | M |
+| 5.7 | Ghi chú (chỉ áp token, vì đã là mẫu) | Hằng ngày | Trung bình | Thấp | — | S |
+| 5.8 | So sánh DB | Theo đợt | Cao | Thấp | 3.9 | S–M |
+| 5.9 | Bắt SQL | Theo đợt | Cao | Trung bình | 3.9 | M |
+| 5.10 | Không gian prompt (kèm tính năng: sao chép đầy đủ, điền biến, tìm kiếm, khôi phục prompt mẫu) | Hằng tuần | Trung bình | Cao | 3.8 | M |
+| 5.11 | Liên kết nhanh | Hằng tuần | Thấp | Cao | 3.11 | S |
+| 5.12 | Hẹn giờ tập trung | Thỉnh thoảng | Thấp | Trung bình | 3.12 | S–M |
+| 5.13 | Kendo Demo, Tabulator Demo (trang Dev) | Hiếm | Thấp | — | 3.13 | S |
+
+### 10.10 Giai đoạn 6 – Tính năng mới và tối ưu
+
+Chủ dự án chọn thứ tự. Đề xuất theo giá trị:
+
+1. **Ghi hạn mới lên Jira thật** (phần còn lại của 1.2): modal xác nhận "hạn cũ → hạn mới", báo kết quả từng dòng, ghi activity log — **L**. *Đã làm ở 5.3 (tab Quản lý công việc) và 5.4 (tab Sắp xếp tự động), 22/10/2026.*
+2. **Ctrl/⌘+K và phím tắt** — M. *Đã làm, 23/10/2026 (xem trạng thái bên dưới).*
+3. **Biểu đồ giờ log theo ngày** bằng ECharts (Apache-2.0); nhắc khi chưa đủ 8h — M.
+4. **Hiệu năng**: chỉ nạp Kendo/Tabulator ở trang cần; cache dài cho `/vendor`; cân nhắc thay widget Kendo bằng flatpickr (MIT) và Tom Select (Apache-2.0) nếu muốn bỏ hẳn Kendo — M. *Đã làm phần cache, nén và dọn file, 23/10/2026; Kendo giữ cách nạp khi cần như hiện tại (chủ dự án chọn).*
+5. **Dọn mã**: tách CSS theo module, tách `Components/Index.cshtml` thành partial, thêm stylelint — M.
+6. **Chạy script kiểm tra (0.6) tự động trên mỗi PR** — M. *Hoãn: chủ dự án tự kiểm tra.*
+
+#### Giai đoạn 6 – trạng thái (23/10/2026)
+
+| # | Việc | Kết quả |
+|---|---|---|
+| 6.2 | Ctrl/⌘+K và phím tắt (chủ dự án chọn cả 8 việc) | **Bảng lệnh Ctrl/⌘+K** (nút trên thanh tiêu đề, mọi trang sau đăng nhập): nhảy tới trang (danh sách lấy từ `ViewModels/AppNavigation.cs`, cùng nguồn với sidebar, nên trang mới chỉ cần thêm một chỗ); lệnh nhanh (tạo ghi chú / việc cần làm / liên kết / prompt bằng `?new=1`, bắt đầu – tạm dừng hẹn giờ, đổi giao diện sáng/tối/theo máy, đổi ngôn ngữ, xem phím tắt, đăng xuất); tìm trong dữ liệu của mình (ghi chú, việc cần làm, liên kết, prompt; không phân biệt dấu; `GET /Search/Mine`, `IQuickSearchService`, lọc theo `UserId`); mục mở gần đây (trình duyệt, `toolbox.palette.recent.v1`). Mở việc cần làm thì tô sáng dòng đó (`?focus=`), mở prompt thì hiện panel (`?open=`), mở liên kết thì tính một lần mở. **Phím tắt:** `Content/js/shortcuts.js` (`Toolbox.keys`) là nơi duy nhất nghe phím; các trang Ghi chú, Việc cần làm, Liên kết nhanh, Prompt, Hẹn giờ, So sánh DB, Bắt SQL chuyển sang đăng ký ở đó; phím `?` mở bảng phím tắt (chung / trang này / đi tới trang); G rồi một chữ để nhảy trang (G D Tổng quan, G N Ghi chú, G T Việc cần làm, G F Hẹn giờ, G L Liên kết, G P Prompt, G A Hoạt động, G J / G W Jira, G S / G Q công cụ DB…); dòng phím tắt dưới mỗi trang tự sinh từ danh sách đã đăng ký; nút có phím tắt hiện gợi ý phím nhỏ (ẩn trên màn hình cảm ứng và dưới 900px). **Chưa kiểm tra:** trang Jira trong bảng lệnh chỉ với dữ liệu giả; bàn phím Mac thật (⌘) |
+| 6.4 | Hiệu năng (chủ dự án chọn cả 4 việc) | **Cache:** file có `?v=` (`asp-append-version`, nay gắn cho cả thư viện trong `Content/lib`) được cache 1 năm, file trong `/vendor` và `/lib` không có phiên bản cache 7 ngày (`Infrastructure/Web/StaticAssetDelivery.cs`). **Nén** Brotli/Gzip chỉ cho CSS, JS, SVG (không nén HTML/JSON để tránh lỗ hổng BREACH). **Dọn:** bỏ 54 file không dùng (11,3 MB: bản Bootstrap/jQuery chưa nén, file `.map`, bản RTL/ESM, 3 ảnh nền đăng nhập cũ). **Đo trước/sau** (lần tải đầu, KB truyền qua mạng): Tổng quan 914 → 463, Ghi chú 883 → 407, Việc cần làm 3.290 → 1.188, Liên kết nhanh 3.250 → 1.146, Hẹn giờ 4.327 → 1.634, Jira Dashboard 3.559 → 1.443, So sánh DB 3.891 → 1.413. Kendo vẫn nạp khi trang cần như trước. **Chưa kiểm tra:** trên IIS thật (IIS có thể tự nén thêm một lớp) |
+| Prompt | Rà prompt mẫu cho khớp thiết kế (chủ dự án chọn cả 4 việc) | **Đoạn ngữ cảnh chung** của mọi prompt nêu token, component chung, mẫu trang danh sách, icon, `Toolbox.confirm/notify/format/keys`, `AppNavigation`, giới hạn Kendo, ECharts, bản địa hóa. **6 prompt cũ** được cập nhật theo các quy ước đã chốt (trạng thái trống/đang tải/lỗi, modal xác nhận, phím tắt, kiểm tra 1440/390 sáng/tối, ghi vào `UI_UX_REVIEW.md`). **Prompt mới "Màn hình mới"** (`NewScreen`) là danh sách việc cho một màn hình mới. **`AGENTS.md`** thêm quy ước `AppNavigation`, `Toolbox.keys`, bảng lệnh, file tĩnh, và yêu cầu sửa prompt cùng lúc khi đổi quy ước. **Nút "Khôi phục prompt mẫu"** trên trang Prompt (menu "…" và khi chưa có prompt): thêm lại prompt mẫu đang thiếu, và nếu người dùng tích thì đưa prompt đã sửa về bản mẫu mới nhất (so theo tên, giữ ghim và số lần dùng; một dòng nhật ký). **Lưu ý:** tài khoản đang có vẫn giữ prompt cũ cho tới khi bấm "Khôi phục prompt mẫu" |
+| Jira Dashboard | Ô "Đã log so với ước tính" (chủ dự án chọn 3 việc) | **Trước đây** ô lấy toàn bộ giờ log trong kỳ chia cho tổng ước tính, nên giờ log trên subtask hỗ trợ (không ước tính được) bị tính như vượt ước tính, ra 107–125%. **Nay:** subtask không có ước tính được coi là việc hỗ trợ; phép so chỉ dùng các subtask **đã xong có ước tính**, lấy toàn bộ giờ đã log trên subtask đó (mọi người, kể cả ngoài kỳ, vì ước tính là cho cả subtask) chia cho ước tính; ô ghi "Đã log Xh · Ước tính Yh · N subtask đã xong" và thêm dòng "Hỗ trợ: Xh trên N subtask (Y% giờ log)"; nút (i) "Cách tính" mở lời giải thích ngay trong ô. Ô "Giờ log trong kỳ" giữ nguyên. **Chưa kiểm tra:** trên Jira thật (mới dùng dữ liệu giả); dòng "N subtask đang mở chưa ước tính" ở ô Quá hạn vẫn giữ |
+
+### 10.11 Những việc quyết định không làm
+
+| Việc | Lý do |
+|---|---|
+| Nạp `@progress/kendo-drawing` | Phần mềm thương mại |
+| Dùng ColorPicker của Kendo | Phụ thuộc kendo-drawing; dùng `<input type="color">` thay thế |
+| Sửa mẹo `::first-letter` của sidebar | Sidebar được làm lại ở GĐ3 |
+| Giữ widget thời tiết trên topbar | Không phục vụ công việc; hỏi quyền vị trí không cần thiết |
+| Sao chép icon, logo, màu hay CSS của Linear | Rủi ro bản quyền và nhận diện thương hiệu; chỉ học nguyên tắc |
+
+### 10.12 Rủi ro và cách giảm
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Giai đoạn chuyển tiếp có trang cũ lẫn trang mới | Đổi khung app và token cho cả app cùng lúc (GĐ3), để trang cũ ít nhất cũng cùng màu, chữ và khung |
+| Ghi đè giao diện Kendo/Tabulator dễ vỡ khi nâng phiên bản | Bảng mẫu component (3.6) và ảnh mốc (0.6) để phát hiện ngay |
+| Không kiểm tra được trang Jira nếu không có tài khoản thật | Dữ liệu Jira giả ở Development (0.7); chủ dự án kiểm tra lần cuối trên Jira thật |
+| Tài khoản cũ không nhận prompt mẫu mới | Nút "Khôi phục prompt mẫu" (5.10), hoặc chấp nhận và ghi rõ trong tài liệu |
+| AI làm lệch chuẩn ở các bản sửa sau | Chuẩn trong `AGENTS.md` (GĐ0) cộng script kiểm tra trong định nghĩa "hoàn thành" |
+| Phạm vi phình to | Mỗi việc một PR; GĐ6 chỉ bắt đầu khi GĐ5 xong |
+
+### 10.13 Bảng chuyển đổi từ kế hoạch cũ (mục 8)
+
+| Mã cũ | Vị trí mới | Thay đổi |
+|---|---|---|
+| 1.1 | GĐ1 #3 | Chỉ dùng biến rỗng, không nạp gói thương mại |
+| 1.2 | GĐ1 #1 + GĐ6 #1 | Tách: đổi tên ngay, ghi thật lên Jira để sau |
+| 1.3 | GĐ3 (3.5) | Không sửa riêng, gộp vào khung app |
+| 1.4 | GĐ1 #10 (logic) + GĐ3 (giao diện) | Tách |
+| 1.5 | GĐ3 (3.5) | Gộp vào khung app; có ngoại lệ nếu GĐ3 bị lùi |
+| 1.6–1.12 | GĐ1 | Giữ, sắp lại theo mức nghiêm trọng |
+| 1.13 | GĐ1 #11 | Giữ |
+| 2.1–2.7 | GĐ2 (quyết định) + GĐ3 (xây) | Thêm bước chốt quyết định trước khi xây |
+| 2.8 | GĐ4 (4.1, 4.2) | Giữ |
+| 2.9 | **GĐ0** | **Đưa lên đầu tiên**; riêng tính năng trang Prompt chuyển sang 5.10 |
+| 3.1–3.13 | GĐ4 + GĐ5 | Phần dùng chung tách sang GĐ4; Đăng nhập/Đăng ký và tài khoản chuyển vào 4.2 |
+| 4.1–4.3, 4.5 | GĐ6 | Giữ |
+| 4.4 | **GĐ0 (0.6)** + GĐ6 #6 | **Đưa lên đầu** để có ảnh mốc; chạy tự động trên PR để sau |
+
+### 10.14 Trạng thái thực hiện
+
+#### Giai đoạn 0 – đã làm xong (20/10/2026), chờ chủ dự án duyệt
+
+| # | Việc | Kết quả |
+|---|---|---|
+| 0.1 | Chính sách giấy phép | Mục "Third-Party License Policy" trong `AGENTS.md`: 3 mức (được phép / cần duyệt / cấm), bắt buộc đọc `LICENSE` của cả gói phụ thuộc |
+| 0.2 | `THIRD-PARTY-NOTICES.md` | Liệt kê 13 tài nguyên giao diện, 8 gói NuGet trực tiếp; đã kiểm tra **138 gói NuGet** trong cây phụ thuộc |
+| 0.3 | Quy chuẩn UI | Mục "UI Standard" trong `AGENTS.md`. Đường dẫn CodeGraph `D:\...` được **giữ lại** nhưng ghi rõ là riêng máy của chủ dự án, vì kỹ năng CodeGraph trên máy đó vẫn dùng |
+| 0.4 | Định nghĩa "hoàn thành" | Mục "Definition Of Done" trong `AGENTS.md` |
+| 0.5 | Đồng bộ prompt | `docs/FEATURE_PROMPTS.md` và `docs/MAINTENANCE_PROMPTS.md` là nguồn chính, dùng biến `{{ten_bien}}`, có đoạn ngữ cảnh và định dạng đầu ra; 6 prompt tạo sẵn (vi/en) đã khớp; thêm 2 prompt chỉ có trong tài liệu (đánh giá UX, kiểm tra giấy phép). Tài khoản cũ **không** tự nhận bản mới |
+| 0.6 | Script kiểm tra và ảnh mốc | `tests/ui/`: 22 trang × 3 kiểu màn hình = 66 lượt; cơ chế "chỉ được giảm"; ảnh mốc đã tạo, chạy lại 2 lần đều ổn định |
+| 0.7 | Dữ liệu Jira giả | `Infrastructure/Jira/FakeJiraClient.cs`, bật bằng `Jira__UseFakeData=true`, **chỉ có tác dụng ở Development**; đã thử đăng nhập Jira và chụp đủ 4 màn hình Jira |
+
+Ghi chú khác:
+- `docs/kendo-self-host.md` đã ghi cách dùng biến rỗng thay cho `@progress/kendo-drawing`.
+- `docs/ARCHITECTURE.md` đã bỏ ý "thay bằng Aspose sau này", vì Aspose là phần mềm thương mại.
+
+#### Phát hiện mới trong Giai đoạn 0
+
+1. **Giấy phép NuGet: chủ dự án cần quyết** (chi tiết trong `THIRD-PARTY-NOTICES.md`, mục "Open decisions"):
+   - `Microsoft.SqlServer.DacFx` (trang So sánh DB) dùng *Microsoft Software License Terms*: miễn phí, nhưng không phải giấy phép mã nguồn mở.
+   - `Microsoft.SqlServer.Types` 170.1000.7 (DacFx bắt buộc kéo theo) đi kèm file giấy phép **pre-release**: *"You may not test the software in a live operating environment…"*.
+   - `Microsoft.Data.SqlClient.SNI.runtime` dùng giấy phép riêng của Microsoft, và là thành phần bắt buộc để kết nối SQL Server trên Windows.
+2. **Jira Dashboard tràn ngang ở 1440px** (688px; trên mobile 1.474px). Thanh công cụ và hàng thẻ số liệu không co lại theo khung. Ảnh chụp của chủ dự án ở 1712px không thấy lỗi này vì màn hình đủ rộng. **Bổ sung vào GĐ1** (mức "chặn chức năng" trên màn hình laptop phổ biến).
+3. **Kendo Demo tràn ngang trên mobile** (210px). Để vào GĐ5 (trang Dev).
+4. **Ảnh mốc (số lỗi hiện có, theo trang):**
+   - Lỗi console `parseColor`: 8 trang. Hết ở GĐ1 (việc 1.1).
+   - Ô nhập không có label: Prompt 6, Liên kết nhanh 4, Công việc 3, Hồ sơ 2, Jira Sắp xếp 5, Jira Dashboard 1, Kanban 1.
+   - Chữ nhỏ hơn 12px: mọi trang có ít nhất 1 (ngày trên topbar 10,88px); Kanban Jira có **69**.
+
+#### Quyết định của chủ dự án sau Giai đoạn 0 (21/10/2026)
+
+- Duyệt `AGENTS.md`.
+- **Chấp nhận** cả ba thành phần Microsoft (DacFx và chuỗi phụ thuộc, `Microsoft.SqlServer.Types`, `Microsoft.Data.SqlClient.SNI.runtime`). Đã ghi vào `THIRD-PARTY-NOTICES.md`.
+- Đồng ý đưa lỗi tràn ngang của Jira Dashboard vào Giai đoạn 1.
+
+#### Giai đoạn 1 – đã làm xong (21/10/2026)
+
+| # | Việc | Kết quả |
+|---|---|---|
+| 1.6 | Xác nhận khi xóa | `_ConfirmModal` dùng chung, kèm `Toolbox.confirm()` và thuộc tính `data-confirm`. Đã gắn cho Công việc, Liên kết nhanh, Prompt. Nút "Xóa dòng chọn" của Tabulator bị vô hiệu khi chưa chọn dòng. *Làm trước 1.2 vì 1.2 dùng lại modal này.* |
+| 1.2 | Nút "Lưu" của Jira không lưu | Đổi tên thành "Áp dụng vào lưới". Thêm thanh cảnh báo "N thay đổi chưa lưu lên Jira" và nút "Bỏ các thay đổi". Hỏi lại trước khi chuyển tab, tìm lại, về "Hôm nay"; trình duyệt cảnh báo khi rời trang. Thẻ đã kéo có viền vàng nét đứt và dòng "Hạn cũ". Thông báo dùng kiểu "thông tin" thay vì "thành công" |
+| 1.1 | Lỗi nạp Kendo | `_KendoScripts.cshtml` là nơi duy nhất nạp Kendo (có biến rỗng thay cho gói thương mại; mỗi request chỉ render một lần). **Hết lỗi console trên mọi trang.** Catalog trong Component Hub đã sửa cho đúng |
+| 1.11 | "Công việc hôm nay" sai dữ liệu | Đổi thành "Việc đang mở", xếp theo thứ tự quá hạn → hôm nay → sắp tới → chưa có hạn, có nhãn "Quá hạn · ngày" |
+| 1.12 | Hẹn giờ lưu phiên giả | Nút lưu chỉ bật khi bộ đếm chạy hết |
+| 1.9 | Bảng Tìm kiếm Jira | Mã issue có link và không bẻ dòng, trạng thái có nhãn màu, cột ngày log đổi đúng tên, ẩn cột trống. Nhận diện trạng thái chuyển sang `Services/JiraStatus.cs`; "In Developing" được nhận là "đang làm" |
+| 1.10 | Số trong bảng Jira | `18,5` thay cho `18.50`; cột Ước tính và Log canh phải |
+| *mới* | Tràn ngang và bị cắt ở Jira | Jira Dashboard không còn tràn ngang ở 1440px và trên mobile. **Tìm thêm được và đã sửa:** 7 nút trên thanh công cụ tab kanban (có cả Tìm kiếm, Hôm nay) và 6–9 nút ở tab Sắp xếp bị cắt khuất ở 1440px. Cùng nguyên nhân: grid không khai báo cột |
+| *mới* | Ô chọn tuần nhân bản nút × | Mỗi lần quay lại tab kanban lại thêm một nút × (lỗi có từ trước). Đã sửa |
+| 1.7 | Label đè chữ | Đăng ký và Manage/Email hiển thị đúng |
+| 1.8 | Avatar vỡ | Server không trả ảnh khi file đã mất; trình duyệt tự gỡ ảnh lỗi và hiện chữ viết tắt |
+| 1.4 | Menu đang chọn | `active` và `aria-current="page"` theo controller/action. Màu sắc chính thức làm ở GĐ3 |
+| 1.13 | Lỗi nhỏ | Trang Access denied tiếng Việt, có nút "Đăng nhập bằng Jira" (đăng xuất, mở sẵn tab Jira, đăng nhập xong quay về đúng trang) và "Về Tổng quan". Form Liên kết nhanh có đủ label. Sửa lỗi "AI· https". Xóa file `.bak` |
+
+**Chưa làm trong Giai đoạn 1, theo đúng kế hoạch:** 1.3 (sidebar thu gọn) và 1.5 (menu trượt trên mobile), gộp vào khung app ở GĐ3.
+
+**Chưa kiểm tra:** các màn hình Jira trên Jira thật (mới chỉ kiểm tra với dữ liệu giả); hành vi trên Windows/IIS Express.
+
+**Còn tồn tại, đã ghi nhận cho giai đoạn sau:**
+- Ở 1440px, bảng Jira Dashboard phải cuộn ngang mới thấy các cột Trạng thái, Hạn, Ước tính, Log. Gốc rễ là hai cột tóm tắt trùng nhau; xử lý ở 5.1 (nhóm theo issue cha).
+- Kendo Demo tràn ngang trên mobile; xử lý ở 5.13.
+- Lỗi chập chờn: trang Tabulator Demo trên mobile **một lần** báo lỗi console `Cannot read properties of null (reading 'verticalFillMode')` (lỗi nội bộ của Tabulator) trong một lượt chạy bộ kiểm tra đầy đủ. Chạy lại hơn 20 lần, cả trên code trước và sau thay đổi, đều không tái hiện được. Có thể là lỗi tranh chấp thời điểm của Tabulator khi khung nhìn đổi kích thước lúc chụp ảnh toàn trang. Cần theo dõi; nếu lặp lại thì điều tra ở 5.13.
+
+**Kết quả bộ kiểm tra `tests/ui` (66 lượt), trước và sau Giai đoạn 1:**
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Lỗi console | 24 | **0** |
+| Tràn ngang (tổng px) | 3.060 | **167** (chỉ còn Kendo Demo trên mobile) |
+| Ô nhập thiếu label | 66 | 54 |
+| Chữ nhỏ hơn 12px | 276 | 276 (xử lý bằng thang cỡ chữ ở GĐ3) |
+
+Ảnh mốc đã được tạo lại theo giao diện sau Giai đoạn 1.
+
+#### Giai đoạn 3 (3.1–3.5) – đã làm xong (21/10/2026), **dừng chờ chủ dự án duyệt khung app**
+
+| # | Việc | Kết quả |
+|---|---|---|
+| 3.1 | `tokens.css` | Toàn bộ token đã duyệt (màu sáng/tối, cỡ chữ, khoảng cách, bo góc, kích thước) nằm trong `Content/css/tokens.css`, nạp đầu tiên. Biến cũ (`--ui-*`, `--jira-*`, `--nv-*`, `--sc-*`) trỏ về token. Lần đầu vào app theo chế độ sáng/tối của máy; sau đó nhớ lựa chọn |
+| 3.2 | Font Inter | Tự host từ `@fontsource/inter` 5.3.0 (OFL 1.1): latin, latin-ext, vietnamese; 400/500/600/700. Có `LICENSE` và dòng trong `THIRD-PARTY-NOTICES.md` |
+| 3.3 | Giao diện thư viện | Bootstrap (`--bs-*`, nút, tab, dropdown, modal, alert, bảng), Kendo (`--kendo-color-*`, nút, lịch, thông báo) và Tabulator (đầu bảng, dòng 36px, bỏ sọc ngựa vằn) đọc cùng token trong `vendor-sync.css`. **Một kiểu nút chính** trên toàn app, bỏ gradient. Thông báo (toast) thành thẻ nền đặc có vạch màu trạng thái |
+| 3.4 | Component nền | `components.css`: panel, toolbar + ô tìm kiếm, dòng danh sách, nhãn trạng thái, chip, ô form có chỗ dành sẵn cho lỗi, side panel, trạng thái trống / lỗi / đang tải. Icon Lucide 1.60.0 (ISC) dạng sprite 43 icon, dùng bằng thẻ `<tbx-icon>`. `_EmptyState` dùng chung |
+| 3.5 | Khung app | Sidebar 232px chia 4 nhóm có icon (JIRA / CÁ NHÂN / CÔNG CỤ DB / DEV); DEV chỉ hiện ở Development. Đổi tên "Công việc Jira", "Việc cần làm"; thêm "Không gian prompt". Thu gọn còn icon (nhớ lựa chọn, có tooltip); dưới 900px thành ngăn trượt (Esc để đóng, focus quay về nút mở). Header 48px có breadcrumb "Nhóm › Trang" và một tiêu đề trang. Menu avatar: hồ sơ, giao diện Sáng / Tối / Theo máy, ngôn ngữ, đăng xuất. **Bỏ** dòng chữ nhỏ trên topbar, đồng hồ và thời tiết. Hình nền động **mặc định tắt**, bật trong Hồ sơ tài khoản › Hiển thị; thời tiết là công tắc riêng và chỉ khi bật mới hỏi quyền vị trí |
+
+**Sửa thêm trong lúc làm:**
+- Kendo Demo hết tràn ngang trên mobile (lưới `1fr` → `minmax(0, 1fr)` ở bố cục chung `.tool-grid`), nên việc này không còn nằm ở 5.13.
+- **Lỗi Tabulator `verticalFillMode` đã tìm ra nguyên nhân:** trang Tabulator Demo và bản demo trong Component Hub gọi `setData` trước khi Tabulator dựng xong bảng. Sau khi đổi font và khung, lỗi xuất hiện 2/3 lần tải trang. Đã sửa bằng cách chờ sự kiện `tableBuilt`; 8/8 lần tải sau đó không lỗi.
+- Trang đăng nhập được thiết kế cho nền bầu trời, nên khi nền tắt thì chế độ tối gần như không đọc được. Đã chuyển khung đăng nhập sang nền đặc theo token; thiết kế lại đầy đủ vẫn để ở 4.2.
+
+**Kết quả bộ kiểm tra `tests/ui` (66 lượt):** chỉ còn khác biệt ảnh chụp, đúng như dự kiến vì cả app đổi giao diện; không trang nào có chỉ số xấu hơn mốc.
+
+| Chỉ số | Sau GĐ1 | Sau GĐ3 (3.1–3.5) |
+|---|---|---|
+| Lỗi console | 0 | **0** |
+| Tràn ngang (tổng px) | 167 | **0** |
+| Ô nhập thiếu label | 54 | 54 (sửa theo từng màn hình ở GĐ4–5) |
+| Chữ nhỏ hơn 12px | 276 | **210** (còn lại: thẻ Kanban Jira 68 × 3 và So sánh DB 2 × 3) |
+
+**Chưa kiểm tra:** Jira thật (mới dùng dữ liệu giả); Windows/IIS Express; Safari.
+
+**Ghi chú:**
+- Tùy chọn hình nền và thời tiết lưu trong trình duyệt (`localStorage`), không lưu vào tài khoản, nên không cần migration. Đổi máy thì phải bật lại.
+- Ở Production, nhóm DEV bị ẩn khỏi menu nhưng đường dẫn `/component.html` vẫn mở được. Việc chặn hẳn làm ở 3.6.
+- Thêm một token dẫn xuất `--on-danger` (chữ trên nút đỏ: trắng ở chế độ sáng, gần đen ở chế độ tối), vì `#F87171` không đủ tương phản với chữ trắng.
+- Các màn hình bên trong (Ghi chú, Việc cần làm, Jira…) mới chỉ được "đổi giọng" qua token và component chung. Bố cục từng màn hình làm ở GĐ4–5.
+
+Chủ dự án đã duyệt khung app và cho làm tiếp 3.6.
+
+#### Giai đoạn 3.6 – đã làm xong (21/10/2026)
+
+| Việc | Kết quả |
+|---|---|
+| Chỉ dành cho người phát triển | Component Hub, Kendo Demo, Tabulator Demo (kể cả API dữ liệu của Tabulator Demo) có `[DevToolsOnly]`: mở ở Development hoặc với role `Developer`, nơi khác trả **404**. Nhóm DEV trong sidebar dùng cùng điều kiện. Đã chạy thử bản Production: 5 đường dẫn dev đều 404, nhóm DEV không hiện, Tổng quan vẫn 200 |
+| Bảng mẫu component | Tab mặc định mới **Nền tảng**: màu (17 token), cỡ chữ, khoảng cách và bo góc, nút, ô nhập (gợi ý và lỗi), nhãn trạng thái, chip lọc, dòng danh sách, trạng thái trống / lỗi / đang tải, thông báo, modal xác nhận, panel bên, 43 icon |
+| Danh mục và giấy phép | Một bảng duy nhất 68 component, cột **Giấy phép**, tìm kiếm không dấu, lọc theo 4 trạng thái: *Dùng được* (27) / *Có sẵn, chưa dùng* (36) / *Không dùng – phụ thuộc thư viện thương mại* (2) / *Không có trong Kendo Core* (3). Có trạng thái trống khi không khớp bộ lọc |
+| Một nguồn dữ liệu | `ViewModels/ComponentCatalog.cs`; nhãn trên các thẻ demo (`<tbx-component-status>`) đọc cùng nguồn nên không thể lệch với bảng. Trang chỉ đổi nhãn thành "Không tải được" khi widget thật sự không khởi tạo được |
+| Dọn trang (3.13 cũ) | Bỏ tiêu đề trùng với topbar và 4 ô "Chế độ / Cách nhóm…"; bỏ 2 thẻ ẩn chứa chữ lỗi mã hóa; nút của demo Tabulator dùng kiểu nút chuẩn; CSS inline (có nhiều mã màu cứng) chuyển sang `component-hub.css` chỉ dùng token; tên tab và tên trang tiếng Việt ("Bảng mẫu component") |
+
+**Kiểm tra:** 8 tab × 1440/390px × sáng/tối: không lỗi console, không tràn ngang, không chữ nhỏ hơn 12px, mọi widget Kendo khởi tạo được. Đã thử tìm kiếm, lọc, bỏ lọc, toast, modal xác nhận, panel bên.
+
+**Còn lại / chưa làm:**
+- Role `Developer` chưa có tác dụng vì ASP.NET Identity của app chưa bật roles; hiện tại ngoài Development không ai mở được trang dev.
+- Nội dung các thẻ demo cũ vẫn dùng chuỗi song ngữ viết thẳng trong view (`LocalText`), chưa chuyển sang khóa ngôn ngữ. Trang Kendo Demo và Tabulator Demo chưa đổi (để ở 5.13).
+
+#### Điều chỉnh sau khi chủ dự án xem khung app (21/10/2026)
+
+Ở 3.5, đồng hồ, thời tiết và hình nền bị tắt trên **mọi** trang, kể cả trang đăng nhập; đồng hồ bị bỏ hẳn. Như vậy là áp dụng quá tay. Chủ dự án chốt lại:
+- **Trước khi đăng nhập** (Đăng nhập, Đăng ký): không còn sidebar trống; thanh trên cùng có logo, đồng hồ + ngày, thời tiết, đổi ngôn ngữ VI/EN, đổi sáng/tối, và nút Đăng ký hoặc Đăng nhập (bỏ nút trùng với trang đang mở). Hình nền thời tiết luôn bật. Trên màn hình dưới 600px chỉ hiện giờ, ẩn ô thời tiết để không tràn.
+- **Bên trong sau khi đăng nhập:** giữ như 3.5.
+- Đã kiểm tra: 1440/390px, sáng/tối, không lỗi console, không tràn ngang. Phần thời tiết kiểm tra bằng phản hồi giả của Open-Meteo vì môi trường thử nghiệm chặn mạng ra ngoài; chưa thử với Open-Meteo thật.
+- **Bổ sung theo yêu cầu (21/10/2026):** thanh trên cùng bên trong app cũng có đồng hồ và thời tiết (dưới 900px ẩn ngày, dưới 600px chỉ còn giờ); hình nền thời tiết bên trong vẫn tắt mặc định. Bỏ công tắc "Hiện thời tiết theo vị trí" trong Hồ sơ vì thời tiết giờ luôn hiện. Avatar có ảnh thì hiện thêm chữ viết tắt tên bên cạnh. `tests/ui`: chỉ số không đổi (lỗi console 0, tràn ngang 0, thiếu label 54, chữ nhỏ 210); ảnh mốc đã tạo lại.
+
+#### Giai đoạn 4 – đã làm xong (21/10/2026)
+
+| # | Việc | Kết quả |
+|---|---|---|
+| 4.1 | Bản địa hóa và định dạng | **Múi giờ:** cấu hình `App:TimeZone` (mặc định `Asia/Ho_Chi_Minh`, `Infrastructure/Time/AppClock.cs`); "hôm nay" và giờ lưu dạng UTC ở server đều đi qua đó; đồng hồ trên trình duyệt dùng cùng múi giờ (thử với trình duyệt đặt múi giờ New York vẫn hiện giờ Việt Nam). **Định dạng:** `DisplayFormatExtensions` ở server và `Toolbox.format` (`format.js`) ở trình duyệt: `19/10/2026`, `15:19`, `18,5`, `6,5h` (vi) và `10/19/2026`, `3:19 PM`, `18.5` (en). Đã áp dụng cho Jira (ngày hạn, khoảng kỳ, số giờ, bảng Kanban), Tổng quan, Việc cần làm, Ghi chú, Hẹn giờ, Bắt SQL, Tabulator Demo. Bảng Kanban hết tên thứ viết cứng tiếng Việt và hết chữ "done/todo" tiếng Anh. **Thuật ngữ:** `docs/GLOSSARY.md` (giữ nguyên issue, subtask, JQL, log; Việt hóa phần còn lại); sửa 55 nhãn Jira, tab Hồ sơ và đăng nhập. **Quét ngôn ngữ** từng trang ở cả VI/EN: chỉ còn các trang tài khoản lấy sẵn từ thư viện Identity (Email, Đổi mật khẩu, Xác thực hai lớp, Dữ liệu cá nhân, Đăng ký) — xử lý ở 4.2 |
+| 4.2 | Identity | **Mọi trang tài khoản giờ là trang của ToolboxWeb, đủ tiếng Việt/Anh** (trước đây Email, Đổi mật khẩu, Xác thực hai lớp, Dữ liệu cá nhân, Đăng ký là trang tiếng Anh của thư viện). Thẻ đăng nhập có ba lựa chọn Toolbox / Jira / Đăng ký, một tiêu đề, nút ẩn/hiện mật khẩu. Hồ sơ: menu nền đặc có icon, tên đăng nhập hiện dạng chữ, bỏ chữ "source / input file / file rác". Tài khoản Jira không thấy tab Mật khẩu và Xác thực hai lớp (không có mật khẩu ToolboxWeb). Thông báo lỗi Identity theo ngôn ngữ giao diện. **Sửa lỗi có sẵn:** tài khoản đã bật xác thực hai lớp không đăng nhập được (trang Đăng nhập báo sai mật khẩu); nay có bước nhập mã và bước dùng mã khôi phục. **Xóa tài khoản** giờ xóa cả ghi chú, việc cần làm, liên kết, prompt, phiên tập trung, lịch sử và ảnh đại diện (trước đây để lại dữ liệu mồ côi). Đã thử đầu-cuối 21 bước (đăng ký, lỗi, đổi mật khẩu, bật 2FA bằng mã TOTP thật, đăng nhập bằng mã và mã khôi phục, tải dữ liệu, xóa tài khoản và kiểm tra DB). **Không làm:** "Quên mật khẩu" và đổi email, vì app chưa cấu hình gửi email; mã QR cho ứng dụng xác thực (nhập khóa thủ công) |
+| 4.3 | Module Jira dùng chung | `Content/js/jira-common.js` (`window.ToolboxJira`) gom phần trước đây chép ở ba file: ngày theo tuần/tháng ISO, **một bảng màu trạng thái** (xong = xanh lá, đang làm = màu nhấn, chưa làm = trung tính; dùng nhãn `tbx-pill`, phía server là `JiraStatus.PillClass`), **cấu hình bảng Tabulator mặc định** (canh lề theo quy ước, số giờ và ngày theo ngôn ngữ, trạng thái trống có icon, chỉ hiện tooltip khi chữ bị cắt), **bộ chọn kỳ** (`_JiraPeriodPicker`: Ngày/Tuần/Tháng/Năm, đổi là tự tải lại, không còn nút Tìm kiếm, nút × và « », thêm nút "Hôm nay"), **khối JQL thu gọn** (`_JiraJqlBlock`: sao chép, mở trong Jira) và **thanh chip lọc** (Tất cả / Chưa xong / Quá hạn / Đã xong, có số đếm). Áp dụng: Tổng quan Jira (bộ chọn kỳ, bảng, chip, JQL), Bảng việc (bộ chọn kỳ Tuần/Tháng, vẫn hỏi trước khi bỏ thay đổi chưa lưu), Tìm kiếm (nhãn trạng thái, khối JQL), Sắp xếp tự động (bảng mặc định, nhãn trạng thái, số giờ canh phải). Xóa khoảng 450 dòng CSS cũ có màu viết thẳng. **Sửa thêm:** tên thứ tiếng Việt viết cứng và thông báo tiếng Việt viết cứng ở Sắp xếp tự động; chữ "Est/Log" tiếng Anh trên thẻ Bảng việc. **Chưa làm (để 5.1/5.2):** bố cục lại thẻ số liệu và cột bảng Tổng quan (ở 1440px bảng vẫn cuộn ngang trong khung), chuyển bảng Tìm kiếm sang Tabulator |
+| 4.4 | Form kết nối SQL dùng chung | `Views/Shared/_SqlConnectionForm.cshtml` + `Content/js/sql-connection.js` (`window.ToolboxSqlConnection`) + `Content/css/sql-connection.css`, dùng cho hai thẻ Nguồn/Đích của So sánh cấu trúc DB và cho Bắt câu lệnh SQL. Cùng một thứ tự ô (Máy chủ, Tài khoản, Mật khẩu, Database), label luôn hiện, dòng gợi ý giữ chỗ ("Kiểm tra kết nối để chọn từ danh sách"), nút ẩn/hiện mật khẩu, kết quả kiểm tra có ký hiệu kèm màu. Khóa ngôn ngữ chung `SqlConnection.*` thay cho các khóa `SchemaCompare.Field.*` mà Bắt SQL đang mượn. Thẻ Nguồn/Đích không còn kéo giãn các ô khi thẻ bên kia cao hơn. Tiêu đề panel (`.panel-header`) được xuống dòng thay vì bị ép hẹp trên điện thoại. **Chưa kiểm tra:** kết nối thành công tới SQL Server thật (môi trường thử không có SQL Server); đã thử đường lỗi, gửi dữ liệu, chống giả mạo yêu cầu, lưu và khôi phục kết nối |
+

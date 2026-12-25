@@ -1,0 +1,57 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@model string
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Changing the status of issues on a Jira screen (Content/js/jira-move.js; the model is the Jira
+    address). Every change asks in the dialog first: the issues, old → new status, the steps of a
+    longer path, what Jira says about each issue now, and the resolution when a step asks for one.
+    The page loads css/jira-workflow.css, _KendoScripts, jira-common.js and _JiraCatalogScript.
+*@
+@{
+    string[] keys =
+    [
+        "OpenInJira", "ShowInTree", "CopyKey", "Copied", "Move.CardTitle", "Move.CardIntro", "Move.CardIntroLive", "Move.Label", "Move.Pick", "Move.Button",
+        "Move.Menu", "Move.LoadingSteps", "Move.NoSteps", "Move.Intro", "Move.MultiTitle", "Move.MultiWarn", "Move.MixedTitle", "Move.MixedWarn",
+        "Move.Skipped", "Move.Checking", "Move.CheckFailed", "Move.Resolution", "Move.ResolutionNeeded", "Move.ResolutionOptional",
+        "Move.Confirm", "Move.ConfirmOne", "Move.ConfirmMulti", "Move.Running", "Move.Done", "Move.Partial", "Move.ResultOk", "Move.ResultSteps",
+        "Move.Close", "Move.NoneOk", "Move.Failed",
+        "Cluster.issue", "Cluster.subtask", "Parent.Sync", "Parent.SyncHint", "Parent.Due", "Parent.DueNew", "Parent.DueLater", "Due.Changing", "Due.Changed", "Due.NotChanged", "Parent.Label", "Parent.Keep", "Parent.Next", "Parent.Reading", "Parent.Failed", "Parent.AllDone", "Parent.Left", "Parent.Path",
+        "Parent.WarnOpen", "Parent.WarnReview", "Parent.WarnForeign", "Parent.WarnUnassigned", "Parent.Moving", "Parent.Moved", "Parent.NotMoved", "Parent.Waits"
+    ];
+    var config = new
+    {
+        browseBase = Model.TrimEnd('/'),
+        treeUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraTreeHtml),
+        transitionsUrl = Url.Action("Transitions", "JiraWorkflow"),
+        checkUrl = Url.Action("Check", "JiraWorkflow"),
+        parentsUrl = Url.Action("Parents", "JiraWorkflow"),
+        transitionUrl = Url.Action("Transition", "JiraWorkflow"),
+        dueUrl = Url.Action("Save", "JiraSchedule"),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        text = keys.ToDictionary(k => k, k => T["JiraWorkflow." + k].Value)
+    };
+}
+
+<div class="modal fade" id="wf-move-modal" tabindex="-1" aria-labelledby="wf-move-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" data-wf-move-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="wf-move-title">@T["JiraWorkflow.Move.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div data-wf-move-body></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-wf-move-cancel>@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary" data-wf-move-ok disabled></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="wf-menu" role="menu" data-wf-menu hidden></div>
+
+<script id="jira-move-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>

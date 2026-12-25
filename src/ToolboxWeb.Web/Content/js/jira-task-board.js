@@ -1,146 +1,78 @@
-(function (window, document, $) {
+// Jira Worklist, Board tab (stage 5.3). Subtasks by due date: one column a day (a calendar in the
+// Month view). A card moves by drag and drop, by keyboard (Space, ← →, Enter / Esc) or with
+// "Change due date"; moves stay in the browser until "Write to Jira" (jira-worklist-tabs.js).
+(function (window, document) {
     "use strict";
 
-    const DAY_MS = 24 * 60 * 60 * 1000;
-    const WEEKDAY_NAMES_VI = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
-    const WEEKDAY_HEADER_VI = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+    const jira = window.ToolboxJira;
+    if (!jira) {
+        return;
+    }
 
-    function parseJsonScript(id, fallback) {
-        const el = document.getElementById(id);
-        if (!el) {
-            return fallback;
-        }
+    const { escapeHtml, template, dates } = jira;
+    const LOCALE = window.Toolbox?.format?.locale || document.documentElement.lang || "vi-VN";
+    const VIETNAMESE = LOCALE.toLowerCase().startsWith("vi");
+    // Index by Date.getDay(): 0 = Sunday. Vietnamese keeps the usual short names T2…CN.
+    const WEEKDAY_SHORT = VIETNAMESE
+        ? ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+        : Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(LOCALE, { weekday: "short" }).format(new Date(2026, 0, 4 + i)));
+    const WEEKDAY_LONG = new Intl.DateTimeFormat(LOCALE, { weekday: "long" });
+    const PREFS_KEY = "toolbox.jira.board";
+    const CHIPS_ON_CELL = 3;
 
+    function hours(value) {
+        return jira.displayHours(Number(value) || 0);
+    }
+
+    function readPrefs() {
         try {
-            return JSON.parse(el.textContent || "");
+            return JSON.parse(window.localStorage.getItem(PREFS_KEY) || "{}") || {};
         } catch {
-            return fallback;
+            return {};
         }
     }
 
-    function pad2(value) {
-        return String(value).padStart(2, "0");
-    }
-
-    function startOfDay(date) {
-        const result = new Date(date);
-        result.setHours(0, 0, 0, 0);
-        return result;
-    }
-
-    function addDays(date, amount) {
-        const result = new Date(date);
-        result.setDate(result.getDate() + amount);
-        return result;
-    }
-
-    function toDateInputValue(date) {
-        return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-    }
-
-    function fmtShort(date) {
-        return `${pad2(date.getDate())}-${pad2(date.getMonth() + 1)}`;
-    }
-
-    function sameDay(a, b) {
-        return toDateInputValue(a) === toDateInputValue(b);
-    }
-
-    function parseIsoDate(value) {
-        if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-            return null;
-        }
-
-        const [year, month, day] = value.split("-").map(Number);
-        return new Date(year, month - 1, day);
-    }
-
-    function parseIsoMonth(value) {
-        if (!value || !/^\d{4}-\d{2}$/.test(value)) {
-            return null;
-        }
-
-        const [year, month] = value.split("-").map(Number);
-        return new Date(year, month - 1, 1);
-    }
-
-    function formatIsoMonth(date) {
-        return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`;
-    }
-
-    function getIsoWeekMonday(date) {
-        const normalized = startOfDay(date);
-        const day = normalized.getDay() || 7;
-        normalized.setDate(normalized.getDate() + 1 - day);
-        return normalized;
-    }
-
-    function parseIsoWeek(value) {
-        const match = /^(\d{4})-W(\d{2})$/.exec(value || "");
-        if (!match) {
-            return null;
-        }
-
-        const year = Number(match[1]);
-        const week = Number(match[2]);
-        const januaryFourth = new Date(year, 0, 4);
-        const januaryFourthDay = januaryFourth.getDay() || 7;
-        const firstMonday = new Date(year, 0, 4 - januaryFourthDay + 1);
-        firstMonday.setDate(firstMonday.getDate() + (week - 1) * 7);
-        return firstMonday;
-    }
-
-    function formatIsoWeek(date) {
-        const monday = getIsoWeekMonday(date);
-        const thursday = addDays(monday, 3);
-        const januaryFourth = new Date(thursday.getFullYear(), 0, 4);
-        const januaryFourthDay = januaryFourth.getDay() || 7;
-        const firstWeekMonday = addDays(januaryFourth, 1 - januaryFourthDay);
-        const week = 1 + Math.round((thursday - addDays(firstWeekMonday, 3)) / (7 * DAY_MS));
-        return `${thursday.getFullYear()}-W${pad2(week)}`;
-    }
-
-    function escapeHtml(value) {
-        return String(value ?? "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
-    }
-
-    function notify(message, type) {
-        if (window.Toolbox && typeof window.Toolbox.notify === "function") {
-            window.Toolbox.notify(message, type || "info");
+    function writePrefs(prefs) {
+        try {
+            window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        } catch {
+            // Storage can be off; the switches still work for this visit.
         }
     }
 
     function createModule() {
         let root = null;
+        let board = null;
         let toolbar = null;
         let alertHost = null;
         let rangeLabelEl = null;
-        let periodButtons = [];
-        let inputWraps = [];
-        let navButtons = [];
-        let inputs = {};
-        let widgets = { week: null, month: null };
+        let totalsEl = null;
+        let liveEl = null;
+        let picker = null;
         let config = {};
-        let boardConfig = {};
+        let text = {};
         let rows = [];
+        // subTaskKey -> due date (yyyy-MM-dd or "") before the first move; moves exist only here.
+        let moved = new Map();
+        // subTaskKey -> message, for moves Jira refused.
+        let errors = new Map();
         let periodType = "week";
-        let referenceDate = null;
-        let syncingPickers = false;
-        let weekOptionsCenterYear = new Date().getFullYear();
+        let rangeStart = null;
+        let rangeEnd = null;
+        let selectedDay = null;
+        let picked = null;
+        let chipValue = "all";
+        let prefs = {};
+        let loaded = false;
         let boundHandlers = [];
+        let moveKey = null;
+        let movePicker = null;
 
         function on(el, event, handler) {
-            if (!el) {
-                return;
+            if (el) {
+                el.addEventListener(event, handler);
+                boundHandlers.push([el, event, handler]);
             }
-
-            el.addEventListener(event, handler);
-            boundHandlers.push([el, event, handler]);
         }
 
         function offAll() {
@@ -148,414 +80,523 @@
             boundHandlers = [];
         }
 
-        function renderAlert(message) {
-            if (!alertHost) {
-                return;
-            }
-
-            alertHost.innerHTML = message
-                ? `<div class="alert alert-danger jira-dashboard-alert" role="alert">${escapeHtml(message)}</div>`
-                : "";
-        }
-
-        function formatWeekOption(week, year) {
-            return (boardConfig.weekPickerOption || "Week {0}, {1}")
-                .replace("{0}", String(week))
-                .replace("{1}", String(year));
-        }
-
-        function buildWeekOptions(centerYear) {
-            const options = [];
-            for (let year = centerYear - 3; year <= centerYear + 3; year += 1) {
-                for (let week = 1; week <= 53; week += 1) {
-                    const value = `${year}-W${pad2(week)}`;
-                    const weekStart = parseIsoWeek(value);
-                    if (!weekStart || !formatIsoWeek(weekStart).startsWith(`${year}-W`)) {
-                        continue;
-                    }
-
-                    const weekEnd = addDays(weekStart, 6);
-                    options.push({
-                        value,
-                        text: formatWeekOption(week, year),
-                        range: `${pad2(weekStart.getDate())}/${pad2(weekStart.getMonth() + 1)} - ${pad2(weekEnd.getDate())}/${pad2(weekEnd.getMonth() + 1)}/${weekEnd.getFullYear()}`
-                    });
-                }
-            }
-
-            return options;
-        }
-
-        function ensureWeekOptionForDate(date) {
-            if (!widgets.week) {
-                return;
-            }
-
-            const year = date.getFullYear();
-            if (Math.abs(year - weekOptionsCenterYear) > 2) {
-                weekOptionsCenterYear = year;
-                widgets.week.dataSource.data(buildWeekOptions(weekOptionsCenterYear));
+        function announce(message) {
+            if (liveEl) {
+                liveEl.textContent = "";
+                liveEl.textContent = message;
             }
         }
 
-        function applyReferenceDate(date) {
-            if (!(date instanceof Date) || Number.isNaN(date.getTime()) || syncingPickers) {
-                return;
-            }
-
-            referenceDate = date;
-            syncingPickers = true;
-
-            try {
-                const monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
-
-                if (widgets.week) {
-                    ensureWeekOptionForDate(date);
-                    widgets.week.value(formatIsoWeek(date));
-                } else if (inputs.week) {
-                    inputs.week.value = formatIsoWeek(date);
-                }
-
-                if (widgets.month) {
-                    widgets.month.value(monthStart);
-                } else if (inputs.month) {
-                    inputs.month.value = formatIsoMonth(monthStart);
-                }
-            } finally {
-                syncingPickers = false;
-            }
+        function reportUnsaved() {
+            window.ToolboxJiraUnsaved?.set("board", moved.size);
         }
 
-        function shiftReferenceDate(steps) {
-            if (!referenceDate) {
-                return;
-            }
-
-            const next = new Date(referenceDate);
-            if (periodType === "month") {
-                next.setMonth(next.getMonth() + steps);
-            } else {
-                next.setDate(next.getDate() + steps * 7);
-            }
-
-            applyReferenceDate(next);
+        // Reloading replaces the rows, so ask before throwing away moves that are not in Jira.
+        function confirmReload() {
+            return window.ToolboxJiraUnsaved ? window.ToolboxJiraUnsaved.confirmDiscard("board") : Promise.resolve(true);
         }
 
-        function initNativeFallback() {
-            if (inputs.week) {
-                inputs.week.type = "week";
-                inputs.week.addEventListener("change", () => {
-                    const parsed = parseIsoWeek(inputs.week.value);
-                    if (parsed) {
-                        applyReferenceDate(parsed);
-                    }
-                });
+        // ------------------------------------------------------------------ rows
+
+        const todayIso = () => dates.formatIsoDate(dates.today());
+        const dueIso = (row) => (row?.dueDate ? String(row.dueDate).slice(0, 10) : "");
+        const isDone = (row) => row?.statusTone === "done";
+        const isOverdue = (row) => !isDone(row) && !!dueIso(row) && dueIso(row) < todayIso();
+        const findRow = (key) => rows.find((row) => row.subTaskKey === key);
+
+        function filterRow(row) {
+            if (prefs.hideDone && isDone(row)) {
+                return false;
             }
 
-            if (inputs.month) {
-                inputs.month.type = "month";
-                inputs.month.addEventListener("change", () => applyReferenceDate(parseIsoMonth(inputs.month.value)));
-            }
-        }
-
-        function initKendoPickers() {
-            if (!(window.kendo && $ && $.fn && typeof $.fn.kendoDatePicker === "function")) {
-                initNativeFallback();
-                return;
+            if (chipValue === "open") {
+                return !isDone(row);
             }
 
-            if (config.currentCulture === "vi-VN" && typeof window.kendo.culture === "function") {
-                window.kendo.culture("vi-VN");
+            return chipValue === "overdue" ? isOverdue(row) : true;
+        }
+
+        function rowsOn(iso) {
+            return rows.filter((row) => dueIso(row) === iso && filterRow(row));
+        }
+
+        // Done work counts its logged time; open work what is left of its estimate.
+        function summarise(dayRows) {
+            const done = dayRows.filter(isDone).reduce((sum, row) => sum + jira.loadHours(row), 0);
+            const open = dayRows.filter((row) => !isDone(row)).reduce((sum, row) => sum + jira.loadHours(row), 0);
+            return { done, open, total: done + open };
+        }
+
+        function shortDate(date) {
+            return jira.shortDate(date);
+        }
+
+        function daysBetween(start, end) {
+            const result = [];
+            for (let day = dates.startOfDay(start); day <= end; day = dates.addDays(day, 1)) {
+                result.push(day);
             }
 
-            const popupOptions = { appendTo: $(document.body), collision: "fit flip" };
-
-            weekOptionsCenterYear = new Date().getFullYear();
-            widgets.week = $(inputs.week).kendoComboBox({
-                dataSource: buildWeekOptions(weekOptionsCenterYear),
-                dataTextField: "text",
-                dataValueField: "value",
-                filter: "contains",
-                placeholder: boardConfig.weekPickerPlaceholder || "Select week",
-                suggest: true,
-                template: "<div class='jira-dashboard-week-option'><strong>#: text #</strong><span>#: range #</span></div>"
-            }).data("kendoComboBox");
-            widgets.week.bind("change", () => {
-                const parsed = parseIsoWeek(widgets.week.value());
-                if (parsed) {
-                    applyReferenceDate(parsed);
-                }
-            });
-
-            widgets.month = $(inputs.month).kendoDatePicker({
-                format: "MM/yyyy",
-                start: "year",
-                depth: "year",
-                popup: popupOptions
-            }).data("kendoDatePicker");
-            widgets.month.bind("change", () => applyReferenceDate(widgets.month.value()));
+            return result;
         }
 
-        function resolvePeriodValue() {
-            if (periodType === "month") {
-                return widgets.month ? formatIsoMonth(widgets.month.value()) : (inputs.month?.value || "");
-            }
+        const isWeekend = (date) => date.getDay() === 0 || date.getDay() === 6;
 
-            if (widgets.week) {
-                const selected = widgets.week.value();
-                return /^\d{4}-W\d{2}$/.test(selected || "") ? selected : "";
-            }
+        // ------------------------------------------------------------------ pieces
 
-            return inputs.week?.value || "";
-        }
-
-        function setActivePeriod(nextPeriod) {
-            periodType = nextPeriod;
-            periodButtons.forEach((button) => button.classList.toggle("is-active", button.dataset.period === nextPeriod));
-            inputWraps.forEach((wrap) => wrap.classList.toggle("is-active", wrap.dataset.periodInput === nextPeriod));
-        }
-
-        function issueLinkHtml(issueKey) {
-            const text = escapeHtml(issueKey || "-");
-            const baseUrl = (config.browseBaseUrl || "").replace(/\/+$/, "");
-
-            if (!baseUrl || !issueKey) {
-                return `<span class="jira-board-card-key">${text}</span>`;
-            }
-
-            const href = `${baseUrl}/browse/${encodeURIComponent(issueKey)}`;
-            // draggable="false" so grabbing the key still drags the card, not the link itself
-            return `<a class="jira-board-card-key jira-dashboard-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" draggable="false">${text}</a>`;
-        }
-
-        function isDoneRow(row) {
-            return row?.statusTone === "done";
-        }
-
-        // Done work is measured by the time actually logged; outstanding work by its estimate.
-        function summariseDay(dayRows) {
-            const doneHours = dayRows
-                .filter(isDoneRow)
-                .reduce((total, row) => total + Number(row.loggedHours || 0), 0);
-            const openHours = dayRows
-                .filter((row) => !isDoneRow(row))
-                .reduce((total, row) => total + Number(row.estimateHours || 0), 0);
-
-            return { doneHours, openHours, totalHours: doneHours + openHours };
-        }
-
-        function loadBarHtml(dayRows) {
-            const capacity = boardConfig.dayCapacityHours || 8;
-            const { doneHours, openHours, totalHours } = summariseDay(dayRows);
-            // Segments are scaled against whichever is larger so an over-capacity day still
-            // shows the done/open split correctly instead of clipping one segment away.
-            const scale = Math.max(capacity, totalHours) || 1;
-            const donePct = (doneHours / scale) * 100;
-            const openPct = (openHours / scale) * 100;
-
-            return `<span class="jira-board-load-bar" title="${doneHours.toFixed(1)}h done + ${openHours.toFixed(1)}h todo">
-                <span class="jira-board-load-fill jira-board-load-fill--done" style="width:${donePct}%"></span>
-                <span class="jira-board-load-fill jira-board-load-fill--open" style="width:${openPct}%"></span>
-            </span>`;
+        function loadHtml(dayRows, capacity) {
+            const { done, open, total } = summarise(dayRows);
+            const scale = Math.max(capacity, total) || 1;
+            const over = capacity > 0 && total > capacity;
+            // A day off has no capacity: show the hours alone.
+            const label = capacity === 0
+                ? hours(total)
+                : over
+                    ? template(text.over, hours(total - capacity))
+                    : template(text.load, hours(total), hours(capacity));
+            return `<div class="jira-load ${over ? "is-over" : ""}">
+                <span class="jira-load-text">${escapeHtml(over ? `${hours(total)} · ${label}` : label)}</span>
+                <span class="jira-load-bar" aria-hidden="true">
+                    <span class="jira-load-fill is-done" style="width:${(done / scale) * 100}%"></span>
+                    <span class="jira-load-fill is-open" style="width:${(open / scale) * 100}%"></span>
+                </span>
+            </div>`;
         }
 
         function cardHtml(row) {
-            const done = isDoneRow(row);
-            const overdue = !done && row.dueDate && startOfDay(new Date(row.dueDate)) < startOfDay(new Date());
-            const dueLabel = row.dueDate ? fmtShort(new Date(row.dueDate)) : "-";
-            return `<div class="jira-board-card ${done ? "is-done" : ""}" draggable="${done ? "false" : "true"}" data-key="${escapeHtml(row.subTaskKey)}" data-done="${done}">
-                <div class="jira-board-card-top">
-                    ${issueLinkHtml(row.subTaskKey)}
-                    <span class="jira-board-card-project">${escapeHtml(row.project)}</span>
-                </div>
-                <div class="jira-board-card-title">${escapeHtml(row.subTaskSummary)}</div>
-                <div class="jira-board-card-bottom">
-                    <span class="badge jira-dashboard-status jira-dashboard-status--${escapeHtml(row.statusTone)}">${escapeHtml(row.status)}</span>
-                    <span class="jira-board-card-due ${overdue ? "jira-board-overdue" : ""}">${dueLabel}</span>
-                </div>
-                <div class="jira-board-card-hours">Est: ${Number(row.estimateHours || 0)}h · Log: ${Number(row.loggedHours || 0)}h</div>
-            </div>`;
-        }
-
-        function renderDayColumns(rangeStart, rangeEnd) {
-            const days = [];
-            let cursor = new Date(rangeStart);
-            while (cursor <= rangeEnd) {
-                days.push(new Date(cursor));
-                cursor = addDays(cursor, 1);
+            const done = isDone(row);
+            const key = row.subTaskKey;
+            const origin = moved.get(key);
+            const overdue = isOverdue(row);
+            const late = overdue ? Math.round((dates.parseIsoDate(todayIso()) - dates.parseIsoDate(dueIso(row))) / dates.DAY_MS) : 0;
+            const notes = [];
+            if (moved.has(key)) {
+                const from = origin ? shortDate(dates.parseIsoDate(origin)) : "–";
+                const to = dueIso(row) ? shortDate(dates.parseIsoDate(dueIso(row))) : "–";
+                notes.push(`<span class="jira-card-moved">${escapeHtml(from)} → ${escapeHtml(to)}</span>`);
             }
 
-            const today = startOfDay(new Date());
-            const capacity = boardConfig.dayCapacityHours || 8;
+            if (late > 0) {
+                notes.push(`<span class="jira-late">${escapeHtml(template(text.late, late))}</span>`);
+            }
 
-            root.innerHTML = `<div class="jira-board-columns">${days.map((day) => {
-                const dateStr = toDateInputValue(day);
-                const dayRows = rows.filter((row) => row.dueDate && sameDay(new Date(row.dueDate), day));
-                const { totalHours } = summariseDay(dayRows);
-                const isToday = sameDay(day, today);
+            if (errors.has(key)) {
+                notes.push(`<span class="jira-card-error">${escapeHtml(template(text.saveError, errors.get(key)))}</span>`);
+            }
 
-                return `<div class="jira-board-day-col ${isToday ? "is-today" : ""}" data-date="${dateStr}">
-                    <div class="jira-board-day-head">
-                        <span class="jira-board-day-label">${WEEKDAY_NAMES_VI[day.getDay()]}, ${fmtShort(day)}${isToday ? " ★" : ""}</span>
-                        <span class="jira-board-day-count">${dayRows.length}</span>
+            return `<article class="jira-card ${done ? "is-done" : ""} ${moved.has(key) ? "is-moved" : ""} ${overdue ? "is-overdue" : ""} ${errors.has(key) ? "has-error" : ""} ${picked?.key === key ? "is-picked" : ""}"
+                        data-card data-key="${escapeHtml(key)}" draggable="${done ? "false" : "true"}" tabindex="0"
+                        title="${escapeHtml(row.project)}" aria-label="${escapeHtml(`${key}: ${row.subTaskSummary}`)}">
+                <div class="jira-card-top">
+                    ${jira.issueLink(key, config.browseBaseUrl, "jira-card-key")}
+                    ${done ? "" : `<button type="button" class="jira-card-move" data-move="${escapeHtml(key)}" title="${escapeHtml(template(text.moveButton, key))}" aria-label="${escapeHtml(template(text.moveButton, key))}">${jira.iconSvg("calendar", 14)}</button>`}
+                </div>
+                <p class="jira-card-title">${escapeHtml(row.subTaskSummary)}</p>
+                <div class="jira-card-meta">
+                    ${jira.statusPill(row.status, row.statusTone)}
+                    <span class="jira-card-hours">${escapeHtml(template(text.cardHours, hours(row.estimateHours), hours(row.loggedHours)))}</span>
+                </div>
+                ${notes.length ? `<div class="jira-card-notes">${notes.join("")}</div>` : ""}
+            </article>`;
+        }
+
+        function chipHtml(row) {
+            const key = row.subTaskKey;
+            return `<div class="jira-cal-chip ${isDone(row) ? "is-done" : ""} ${moved.has(key) ? "is-moved" : ""} ${isOverdue(row) ? "is-overdue" : ""} ${picked?.key === key ? "is-picked" : ""}"
+                        data-card data-key="${escapeHtml(key)}" draggable="${isDone(row) ? "false" : "true"}" tabindex="0"
+                        title="${escapeHtml(`${key} — ${row.subTaskSummary}`)}" aria-label="${escapeHtml(`${key}: ${row.subTaskSummary}`)}">${escapeHtml(key)}</div>`;
+        }
+
+        // ------------------------------------------------------------------ views
+
+        function visibleDays() {
+            return daysBetween(rangeStart, rangeEnd).filter((day) => !(prefs.hideWeekend && isWeekend(day)));
+        }
+
+        function renderDayStrip(days) {
+            const strip = board.querySelector("[data-board-daystrip]");
+            if (!strip) {
+                return;
+            }
+
+            strip.hidden = periodType !== "week";
+            strip.innerHTML = periodType !== "week" ? "" : days.map((day) => {
+                const iso = dates.formatIsoDate(day);
+                const active = iso === selectedDay;
+                return `<button type="button" class="jira-daystrip-day ${active ? "is-active" : ""} ${iso === todayIso() ? "is-today" : ""}" data-select-day="${iso}" aria-pressed="${active}">
+                    <span>${escapeHtml(WEEKDAY_SHORT[day.getDay()])}</span><strong>${day.getDate()}</strong>
+                </button>`;
+            }).join("");
+        }
+
+        function renderWeek() {
+            const days = visibleDays();
+            const isos = days.map(dates.formatIsoDate);
+            if (!isos.includes(selectedDay)) {
+                selectedDay = isos.includes(todayIso()) ? todayIso() : isos[0];
+            }
+
+            renderDayStrip(days);
+            // Saturday and Sunday get a narrow column unless they hold work.
+            const columns = days.map((day) => (isWeekend(day) && rowsOn(dates.formatIsoDate(day)).length === 0
+                ? "minmax(96px, .55fr)"
+                : "minmax(150px, 1fr)")).join(" ");
+            root.innerHTML = `<div class="jira-week" style="--week-columns: ${columns}">${days.map((day) => {
+                const iso = dates.formatIsoDate(day);
+                const dayRows = rowsOn(iso);
+                const capacity = isWeekend(day) ? 0 : config.dayCapacityHours || 8;
+                const today = iso === todayIso();
+                return `<section class="jira-day ${today ? "is-today" : ""} ${isWeekend(day) ? "is-weekend" : ""} ${iso === selectedDay ? "is-selected" : ""}" data-drop-date="${iso}" aria-label="${escapeHtml(`${WEEKDAY_LONG.format(day)}, ${jira.displayDate(day)}`)}">
+                    <header class="jira-day-head">
+                        <span class="jira-day-name">${escapeHtml(today ? text.today : WEEKDAY_SHORT[day.getDay()])} <strong>${escapeHtml(shortDate(day))}</strong></span>
+                        ${dayRows.length ? `<span class="jira-day-count">${dayRows.length}</span>` : ""}
+                    </header>
+                    ${capacity || dayRows.length ? loadHtml(dayRows, capacity) : ""}
+                    <div class="jira-day-body">
+                        ${dayRows.length ? dayRows.map(cardHtml).join("") : `<p class="jira-day-empty">${escapeHtml(text.noTasks)}</p>`}
                     </div>
-                    <div class="jira-board-day-load">
-                        <span>${totalHours.toFixed(1)}h/${capacity}h</span>
-                        ${loadBarHtml(dayRows)}
-                    </div>
-                    <div class="jira-board-day-body" data-date="${dateStr}">
-                        ${dayRows.length ? dayRows.map(cardHtml).join("") : `<div class="jira-board-day-empty">${escapeHtml(boardConfig.noTasks || "")}</div>`}
-                    </div>
-                </div>`;
+                </section>`;
             }).join("")}</div>`;
-
-            wireDragAndDrop();
         }
 
-        // Completed subtasks are history — they stay pinned to the day they were finished.
-        function wireCardDragging(cardSelector) {
-            root.querySelectorAll(cardSelector).forEach((card) => {
-                if (card.dataset.done === "true") {
-                    return;
-                }
-
-                on(card, "dragstart", (event) => {
-                    card.classList.add("is-dragging");
-                    event.dataTransfer.setData("text/plain", card.dataset.key);
-                });
-                on(card, "dragend", () => card.classList.remove("is-dragging"));
-            });
-        }
-
-        function wireDropZones(zoneSelector) {
-            root.querySelectorAll(zoneSelector).forEach((zone) => {
-                on(zone, "dragover", (event) => {
-                    event.preventDefault();
-                    zone.classList.add("is-drag-over");
-                });
-                on(zone, "dragleave", () => zone.classList.remove("is-drag-over"));
-                on(zone, "drop", (event) => {
-                    event.preventDefault();
-                    zone.classList.remove("is-drag-over");
-                    const key = event.dataTransfer.getData("text/plain");
-                    const targetDate = zone.dataset.date;
-                    const row = rows.find((item) => item.subTaskKey === key);
-                    if (!row || isDoneRow(row) || sameDay(new Date(row.dueDate || targetDate), parseIsoDate(targetDate))) {
-                        return;
-                    }
-
-                    row.dueDate = `${targetDate}T00:00:00`;
-                    render();
-                    notify(
-                        (boardConfig.movedToast || "Moved {0} to {1}").replace("{0}", key).replace("{1}", targetDate),
-                        "success"
-                    );
-                });
-            });
-        }
-
-        function wireDragAndDrop() {
-            wireCardDragging(".jira-board-card");
-            wireDropZones(".jira-board-day-body");
-        }
-
-        function calCardHtml(row) {
-            const done = isDoneRow(row);
-            const label = `${escapeHtml(row.subTaskKey)} — ${escapeHtml(row.subTaskSummary)}`;
-            return `<div class="jira-cal-card ${done ? "is-done" : ""}" draggable="${done ? "false" : "true"}" data-key="${escapeHtml(row.subTaskKey)}" data-done="${done}" title="${label}">
-                ${issueLinkHtml(row.subTaskKey)} ${escapeHtml(row.subTaskSummary)}
-            </div>`;
-        }
-
-        function renderMonthCalendar(monthRef) {
-            const monthIndex = monthRef.getMonth();
-            const year = monthRef.getFullYear();
-            const first = new Date(year, monthIndex, 1);
-            const last = new Date(year, monthIndex + 1, 0);
-            const startOffset = (first.getDay() + 6) % 7;
-            const endOffset = (last.getDay() + 6) % 7;
-            const gridStart = addDays(first, -startOffset);
-            const gridEnd = addDays(last, 6 - endOffset);
-
-            const days = [];
-            let cursor = new Date(gridStart);
-            while (cursor <= gridEnd) {
-                days.push(new Date(cursor));
-                cursor = addDays(cursor, 1);
-            }
-
-            const today = startOfDay(new Date());
-            const header = WEEKDAY_HEADER_VI.map((label) => `<span>${label}</span>`).join("");
+        function renderMonth() {
+            renderDayStrip([]);
+            const first = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1);
+            const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+            const gridStart = dates.isoWeekMonday(first);
+            const gridEnd = dates.addDays(dates.isoWeekMonday(last), 6);
+            const days = daysBetween(gridStart, gridEnd).filter((day) => !(prefs.hideWeekend && isWeekend(day)));
+            const header = days.slice(0, prefs.hideWeekend ? 5 : 7)
+                .map((day) => `<span>${escapeHtml(WEEKDAY_SHORT[day.getDay()])}</span>`).join("");
 
             const cells = days.map((day) => {
-                const inMonth = day.getMonth() === monthIndex;
-                if (!inMonth) {
-                    return `<div class="jira-cal-cell is-other-month"><div class="jira-cal-cell-head"><span class="jira-cal-daynum">${day.getDate()}</span></div></div>`;
+                const iso = dates.formatIsoDate(day);
+                if (day.getMonth() !== first.getMonth()) {
+                    return `<div class="jira-cal-cell is-other-month" aria-hidden="true"><span class="jira-cal-num">${day.getDate()}</span></div>`;
                 }
 
-                const dateStr = toDateInputValue(day);
-                const dayRows = rows.filter((row) => row.dueDate && sameDay(new Date(row.dueDate), day));
-                const { doneHours, openHours, totalHours } = summariseDay(dayRows);
-                const isToday = sameDay(day, today);
-                const loadTitle = `${doneHours.toFixed(1)}h done + ${openHours.toFixed(1)}h todo`;
-
-                return `<div class="jira-cal-cell ${isToday ? "is-today" : ""}" data-date="${dateStr}">
-                    <div class="jira-cal-cell-head">
-                        <span class="jira-cal-daynum">${day.getDate()}${isToday ? " •" : ""}</span>
-                        ${dayRows.length ? `<span class="jira-cal-load" title="${loadTitle}">${totalHours.toFixed(1)}h</span>` : ""}
+                const dayRows = rowsOn(iso);
+                const { total } = summarise(dayRows);
+                const capacity = isWeekend(day) ? 0 : config.dayCapacityHours || 8;
+                const over = capacity > 0 && total > capacity;
+                const today = iso === todayIso();
+                const extra = dayRows.length - CHIPS_ON_CELL;
+                return `<div class="jira-cal-cell ${today ? "is-today" : ""} ${isWeekend(day) ? "is-weekend" : ""}" data-drop-date="${iso}">
+                    <div class="jira-cal-head">
+                        <span class="jira-cal-num">${day.getDate()}</span>
+                        ${today ? `<span class="tbx-pill is-accent">${escapeHtml(text.today)}</span>` : ""}
+                        ${dayRows.length ? `<span class="jira-cal-hours ${over ? "is-over" : ""}">${escapeHtml(hours(total))}</span>` : ""}
                     </div>
-                    <div class="jira-cal-cards" data-date="${dateStr}">
-                        ${dayRows.map(calCardHtml).join("")}
-                    </div>
+                    <div class="jira-cal-chips">${dayRows.slice(0, CHIPS_ON_CELL).map(chipHtml).join("")}</div>
+                    ${dayRows.length ? `<button type="button" class="jira-cal-open" data-open-day="${iso}">
+                        <span class="jira-cal-open-wide">${escapeHtml(extra > 0 ? template(text.moreCards, extra) : template(text.dayCount, dayRows.length))}</span>
+                        <span class="jira-cal-open-narrow">${escapeHtml(template(text.dayCount, dayRows.length))}</span>
+                    </button>` : ""}
                 </div>`;
             }).join("");
 
-            root.innerHTML = `<div class="jira-cal-weekday-header">${header}</div><div class="jira-cal-grid">${cells}</div>`;
-            wireCalendarDragAndDrop();
+            root.innerHTML = `<div class="jira-cal ${prefs.hideWeekend ? "is-no-weekend" : ""}"><div class="jira-cal-weekdays">${header}</div><div class="jira-cal-grid">${cells}</div></div>`;
         }
 
-        function wireCalendarDragAndDrop() {
-            wireCardDragging(".jira-cal-card");
-            wireDropZones(".jira-cal-cards");
+        function renderTotals() {
+            if (!totalsEl || !rangeStart) {
+                totalsEl && (totalsEl.innerHTML = "");
+                return;
+            }
+
+            const all = rows;
+            const logged = all.reduce((sum, row) => sum + (Number(row.loggedHours) || 0), 0);
+            const open = all.filter((row) => !isDone(row)).reduce((sum, row) => sum + jira.remainingHours(row), 0);
+            const capacity = daysBetween(rangeStart, rangeEnd).filter((day) => !isWeekend(day)).length * (config.dayCapacityHours || 8);
+            totalsEl.innerHTML = [
+                [text.totalsLogged, hours(logged)],
+                [text.totalsOpen, hours(open)],
+                [text.totalsCapacity, hours(capacity)]
+            ].map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("");
         }
 
         function render() {
+            if (!root || !loaded) {
+                return;
+            }
+
+            renderTotals();
+            chips?.setCounts({
+                all: rows.length,
+                open: rows.filter((row) => !isDone(row)).length,
+                overdue: rows.filter(isOverdue).length
+            });
+
+            if (rows.length === 0) {
+                renderDayStrip([]);
+                root.innerHTML = `<div class="tbx-empty" role="status"><span class="tbx-empty-icon">${jira.iconSvg("inbox", 20)}</span><p class="tbx-empty-text">${escapeHtml(text.empty)}</p></div>`;
+                return;
+            }
+
             if (periodType === "month") {
-                renderMonthCalendar(referenceDate || new Date());
+                renderMonth();
+            } else {
+                renderWeek();
+            }
+        }
+
+        function focusCard(key) {
+            const card = root?.querySelector(`[data-card][data-key="${CSS.escape(key)}"]`);
+            card?.focus();
+            card?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+
+        // ------------------------------------------------------------------ moving
+
+        /** Moves a card to another day (yyyy-MM-dd, or "" for no due date). */
+        function moveRow(key, iso, options) {
+            const row = findRow(key);
+            if (!row || isDone(row)) {
+                return false;
+            }
+
+            const current = dueIso(row);
+            if (current === iso) {
+                return false;
+            }
+
+            const origin = moved.has(key) ? moved.get(key) : current;
+            row.dueDate = iso ? `${iso}T00:00:00` : null;
+            if (iso === origin) {
+                moved.delete(key);
+            } else {
+                moved.set(key, origin);
+            }
+
+            errors.delete(key);
+            reportUnsaved();
+            render();
+            if (!options?.quiet) {
+                window.Toolbox?.notify(template(text.movedToast, key, iso ? jira.displayDate(iso) : "–"), "info");
+            }
+
+            return true;
+        }
+
+        function onKeyDown(event) {
+            const card = event.target.closest?.("[data-card]");
+            if (!card || event.target !== card) {
                 return;
             }
 
-            const range = currentRange();
-            renderDayColumns(range.start, range.end);
-        }
-
-        function currentRange() {
-            const ref = referenceDate || new Date();
-            const monday = getIsoWeekMonday(ref);
-            return { start: monday, end: addDays(monday, 6) };
-        }
-
-        function applyFilterResult(filter) {
-            if (!filter) {
+            const key = card.dataset.key;
+            const row = findRow(key);
+            if (!row || isDone(row)) {
                 return;
             }
 
-            if (rangeLabelEl) {
-                rangeLabelEl.textContent = filter.rangeLabel || "";
+            const label = (iso) => (iso ? jira.displayDate(iso) : "–");
+            if (!picked) {
+                if (event.key === " " || event.key === "Enter") {
+                    event.preventDefault();
+                    picked = { key, origin: dueIso(row) };
+                    card.classList.add("is-picked");
+                    announce(template(text.picked, key));
+                }
+
+                return;
             }
 
-            const derivedDate = filter.periodType === "month"
-                ? parseIsoMonth(filter.monthValue)
-                : parseIsoWeek(filter.weekValue);
-
-            if (derivedDate) {
-                applyReferenceDate(derivedDate);
+            if (picked.key !== key) {
+                return;
             }
+
+            const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: periodType === "month" ? -7 : 0, ArrowDown: periodType === "month" ? 7 : 0 }[event.key];
+            if (step) {
+                event.preventDefault();
+                let next = dates.addDays(dates.parseIsoDate(dueIso(row)) || dates.today(), step);
+                while (prefs.hideWeekend && isWeekend(next)) {
+                    next = dates.addDays(next, Math.sign(step));
+                }
+
+                const iso = dates.formatIsoDate(next);
+                if (periodType === "week" && (next < rangeStart || next > rangeEnd)) {
+                    return;
+                }
+
+                selectedDay = iso;
+                moveRow(key, iso, { quiet: true });
+                focusCard(key);
+                announce(template(text.movedTo, key, label(iso)));
+            } else if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                picked = null;
+                render();
+                focusCard(key);
+                announce(template(text.dropped, key, label(dueIso(row))));
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                const origin = picked.origin;
+                picked = null;
+                moveRow(key, origin, { quiet: true });
+                render();
+                focusCard(key);
+                announce(template(text.cancelled, key, label(origin)));
+            }
+        }
+
+        function onDragStart(event) {
+            const card = event.target.closest?.("[data-card]");
+            if (!card || card.getAttribute("draggable") !== "true") {
+                return;
+            }
+
+            card.classList.add("is-dragging");
+            event.dataTransfer.setData("text/plain", card.dataset.key);
+            event.dataTransfer.effectAllowed = "move";
+        }
+
+        function onDragEnd(event) {
+            event.target.closest?.("[data-card]")?.classList.remove("is-dragging");
+            root.querySelectorAll(".is-drag-over").forEach((el) => el.classList.remove("is-drag-over"));
+        }
+
+        function onDragOver(event) {
+            const zone = event.target.closest?.("[data-drop-date]");
+            if (zone) {
+                event.preventDefault();
+                zone.classList.add("is-drag-over");
+            }
+        }
+
+        function onDragLeave(event) {
+            const zone = event.target.closest?.("[data-drop-date]");
+            if (zone && !zone.contains(event.relatedTarget)) {
+                zone.classList.remove("is-drag-over");
+            }
+        }
+
+        function onDrop(event) {
+            const zone = event.target.closest?.("[data-drop-date]");
+            if (!zone) {
+                return;
+            }
+
+            event.preventDefault();
+            zone.classList.remove("is-drag-over");
+            moveRow(event.dataTransfer.getData("text/plain"), zone.dataset.dropDate);
+        }
+
+        function openMove(key) {
+            const row = findRow(key);
+            const modalEl = document.querySelector("[data-board-move-modal]");
+            if (!row || !modalEl || !window.bootstrap) {
+                return;
+            }
+
+            moveKey = key;
+            modalEl.querySelector("[data-board-move-item]").textContent =
+                template(text.moveItem, `${key} — ${row.subTaskSummary}`, dueIso(row) ? jira.displayDate(dueIso(row)) : "–");
+            const input = modalEl.querySelector("[data-board-move-date]");
+            const $ = window.jQuery;
+            if (!movePicker && $?.fn?.kendoDatePicker) {
+                movePicker = $(input).kendoDatePicker({ format: window.Toolbox?.format?.datePattern || "dd/MM/yyyy" }).data("kendoDatePicker");
+            } else if (!movePicker) {
+                input.type = "date";
+            }
+
+            if (movePicker) {
+                movePicker.value(dates.parseIsoDate(dueIso(row)));
+            } else {
+                input.value = dueIso(row);
+            }
+
+            window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        function applyMove(event) {
+            event.preventDefault();
+            const modalEl = document.querySelector("[data-board-move-modal]");
+            const input = modalEl.querySelector("[data-board-move-date]");
+            const iso = movePicker ? dates.formatIsoDate(movePicker.value()) : input.value;
+            window.bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            if (moveKey) {
+                const next = dates.parseIsoDate(iso);
+                if (next && periodType === "week") {
+                    selectedDay = iso;
+                }
+
+                moveRow(moveKey, iso);
+            }
+        }
+
+        function openDay(iso) {
+            const panel = document.querySelector("[data-board-day-panel]");
+            if (!panel || !window.bootstrap) {
+                return;
+            }
+
+            const day = dates.parseIsoDate(iso);
+            panel.querySelector("[data-board-day-title]").textContent = `${WEEKDAY_LONG.format(day)}, ${jira.displayDate(day)}`;
+            const dayRows = rowsOn(iso);
+            panel.querySelector("[data-board-day-body]").innerHTML = `${loadHtml(dayRows, isWeekend(day) ? 0 : config.dayCapacityHours || 8)}
+                <div class="jira-day-body">${dayRows.map(cardHtml).join("") || `<p class="jira-day-empty">${escapeHtml(text.noTasks)}</p>`}</div>`;
+            window.bootstrap.Offcanvas.getOrCreateInstance(panel).show();
+        }
+
+        function onClick(event) {
+            const move = event.target.closest?.("[data-move]");
+            if (move) {
+                event.preventDefault();
+                openMove(move.dataset.move);
+                return;
+            }
+
+            const open = event.target.closest?.("[data-open-day]");
+            if (open) {
+                openDay(open.dataset.openDay);
+                return;
+            }
+
+            const select = event.target.closest?.("[data-select-day]");
+            if (select) {
+                selectedDay = select.dataset.selectDay;
+                render();
+            }
+        }
+
+        // ------------------------------------------------------------------ loading
+
+        function setRange(state) {
+            periodType = state.periodType;
+            if (periodType === "month") {
+                rangeStart = new Date(state.date.getFullYear(), state.date.getMonth(), 1);
+                rangeEnd = new Date(rangeStart.getFullYear(), rangeStart.getMonth() + 1, 0);
+            } else {
+                rangeStart = dates.isoWeekMonday(state.date);
+                rangeEnd = dates.addDays(rangeStart, 6);
+            }
+        }
+
+        function showLoading() {
+            root.setAttribute("aria-busy", "true");
+            if (!loaded) {
+                root.innerHTML = `<div class="jira-board-loading" role="status">
+                    ${Array.from({ length: 5 }, () => '<span class="tbx-skeleton"></span>').join("")}
+                    <span class="visually-hidden">${escapeHtml(text.loading)}</span></div>`;
+            }
+        }
+
+        function showError(message) {
+            root.setAttribute("aria-busy", "false");
+            loaded = false;
+            renderDayStrip([]);
+            root.innerHTML = `<div class="tbx-error-state" role="alert">${jira.iconSvg("circle-alert")}
+                <div class="jira-search-error-body"><p>${escapeHtml(message)}</p>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-board-retry>${escapeHtml(text.retry)}</button></div></div>`;
+            root.querySelector("[data-board-retry]")?.addEventListener("click", () => fetchAndRender());
         }
 
         async function fetchAndRender() {
-            const periodValue = resolvePeriodValue();
-            const params = new URLSearchParams({ periodType, periodValue });
+            const state = picker.state();
+            setRange(state);
+            const params = new URLSearchParams({ periodType: state.periodType, periodValue: state.periodValue });
+            showLoading();
 
             try {
                 const response = await fetch(`${config.taskBoardApiUrl}?${params.toString()}`, {
@@ -565,111 +606,171 @@
 
                 if (payload?.requiresLogin) {
                     const returnUrl = `${window.location.pathname}${window.location.search}`;
-                    window.location.href = `${config.loginUrl || "/Identity/Account/Login"}?returnUrl=${encodeURIComponent(returnUrl)}`;
+                    window.Toolbox.goTop(`${config.loginUrl || "/Identity/Account/Login"}?returnUrl=${encodeURIComponent(returnUrl)}`);
                     return;
                 }
 
                 if (!response.ok || !payload?.success) {
-                    renderAlert(payload?.message || boardConfig.error);
-                    rows = [];
-                    root.innerHTML = "";
+                    showError(payload?.message || text.error);
                     return;
                 }
 
                 const data = payload.data || {};
-                renderAlert(data.errorMessage);
-                rows = Array.isArray(data.rows) ? data.rows.slice() : [];
-                applyFilterResult(data.filter);
-                render();
-            } catch {
-                renderAlert(boardConfig.error);
-            }
-        }
-
-        // Always reset the filter to the period that contains today (current week / current month)
-        // and reload, then bring today into view.
-        function jumpToToday() {
-            applyReferenceDate(new Date());
-            fetchAndRender().then(() => {
-                root?.querySelector(".jira-board-day-col.is-today, .jira-cal-cell.is-today")
-                    ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-            });
-        }
-
-        return {
-            init() {
-                root = document.getElementById("jira-board-root");
-                toolbar = document.querySelector("[data-jira-board-toolbar]");
-                alertHost = document.querySelector("[data-jira-board-alert]");
-                rangeLabelEl = document.querySelector("[data-jira-board-range-label]");
-
-                if (!root || !toolbar) {
+                if (data.errorMessage) {
+                    showError(data.errorMessage);
                     return;
                 }
 
-                periodButtons = Array.from(toolbar.querySelectorAll("[data-period]"));
-                inputWraps = Array.from(toolbar.querySelectorAll("[data-period-input]"));
-                navButtons = Array.from(toolbar.querySelectorAll("[data-nav-step]"));
-                inputs = {
-                    week: document.getElementById("jira-board-week"),
-                    month: document.getElementById("jira-board-month")
-                };
-                widgets = { week: null, month: null };
+                rows = Array.isArray(data.rows) ? data.rows.slice() : [];
+                moved = new Map();
+                errors = new Map();
+                picked = null;
+                reportUnsaved();
+                const filter = data.filter || {};
+                if (rangeLabelEl) {
+                    rangeLabelEl.textContent = filter.rangeLabel || "";
+                }
 
-                config = parseJsonScript("jira-worklist-config", {});
-                boardConfig = parseJsonScript("jira-task-board-config", {});
-                periodType = "week";
+                if (filter.periodType) {
+                    picker.apply(filter.periodType, filter.periodType === "month" ? filter.monthValue : filter.weekValue);
+                }
+
+                loaded = true;
+                root.setAttribute("aria-busy", "false");
+                render();
+            } catch {
+                showError(text.error);
+            }
+        }
+
+        // ------------------------------------------------------------------ chips (built once)
+
+        let chips = null;
+
+        return {
+            init() {
+                board = document.querySelector("[data-jira-board]");
+                root = document.querySelector("[data-board-root]");
+                toolbar = document.querySelector("[data-jira-board-toolbar]");
+                alertHost = document.querySelector("[data-jira-board-alert]");
+                rangeLabelEl = document.querySelector("[data-jira-board-range-label]");
+                totalsEl = document.querySelector("[data-board-totals]");
+                liveEl = document.querySelector("[data-board-live]");
+                if (!board || !root || !toolbar) {
+                    return;
+                }
+
+                config = jira.parseJsonScript("jira-worklist-config", {});
+                text = jira.parseJsonScript("jira-task-board-config", {});
+                prefs = readPrefs();
                 rows = [];
+                loaded = false;
+                if (alertHost) {
+                    alertHost.innerHTML = "";
+                }
 
-                setActivePeriod("week");
-                initKendoPickers();
-                referenceDate = new Date();
-                applyReferenceDate(referenceDate);
+                // The chip buttons stay in the page between visits, so their listeners are added once.
+                chips = chips || jira.chipBar(board.querySelector("[data-board-chips]"), (value) => {
+                    chipValue = value;
+                    render();
+                });
+                chipValue = chips.value();
 
-                periodButtons.forEach((button) => {
-                    on(button, "click", () => setActivePeriod(button.dataset.period));
+                const hideDone = board.querySelector("[data-board-hide-done]");
+                const hideWeekend = board.querySelector("[data-board-hide-weekend]");
+                hideDone.checked = !!prefs.hideDone;
+                hideWeekend.checked = !!prefs.hideWeekend;
+                on(hideDone, "change", () => { prefs.hideDone = hideDone.checked; writePrefs(prefs); render(); });
+                on(hideWeekend, "change", () => { prefs.hideWeekend = hideWeekend.checked; writePrefs(prefs); render(); });
+
+                on(root, "dragstart", onDragStart);
+                on(root, "dragend", onDragEnd);
+                on(root, "dragover", onDragOver);
+                on(root, "dragleave", onDragLeave);
+                on(root, "drop", onDrop);
+                on(root, "keydown", onKeyDown);
+                on(root, "click", onClick);
+                on(board.querySelector("[data-board-daystrip]"), "click", onClick);
+                on(document.querySelector("[data-board-day-panel]"), "click", onClick);
+                on(document.querySelector("[data-board-move-form]"), "submit", applyMove);
+
+                window.ToolboxJiraUnsaved?.register("board", {
+                    changes: () => Array.from(moved.entries()).map(([key, origin]) => ({
+                        issueKey: key,
+                        summary: findRow(key)?.subTaskSummary || "",
+                        dueDate: dueIso(findRow(key)),
+                        previousDueDate: origin
+                    })),
+                    applyResults: (results) => {
+                        results.forEach((result) => {
+                            if (result.success) {
+                                moved.delete(result.issueKey);
+                                errors.delete(result.issueKey);
+                            } else {
+                                errors.set(result.issueKey, result.message || "");
+                            }
+                        });
+                        reportUnsaved();
+                        render();
+                    },
+                    discard: () => {
+                        moved.forEach((origin, key) => {
+                            const row = findRow(key);
+                            if (row) {
+                                row.dueDate = origin ? `${origin}T00:00:00` : null;
+                            }
+                        });
+                        moved = new Map();
+                        errors = new Map();
+                        picked = null;
+                        reportUnsaved();
+                        render();
+                    }
                 });
 
-                navButtons.forEach((button) => {
-                    on(button, "click", () => {
-                        const steps = Number(button.dataset.navStep || "0");
-                        if (steps) {
-                            shiftReferenceDate(steps);
+                // Every period change reloads; moves that are not in Jira yet are confirmed first.
+                picker = jira.periodPicker(toolbar.querySelector("[data-jira-period]"), {
+                    beforeChange: confirmReload,
+                    onChange: (state) => fetchAndRender().then(() => {
+                        if (state.reason === "today") {
+                            selectedDay = todayIso();
+                            render();
+                            root.querySelector(".jira-day.is-today, .jira-cal-cell.is-today")
+                                ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
                         }
-                    });
+                    })
                 });
-
-                const searchButton = document.querySelector("[data-jira-board-search]");
-                on(searchButton, "click", fetchAndRender);
-
-                const todayButton = document.querySelector("[data-jira-board-today]");
-                on(todayButton, "click", jumpToToday);
 
                 fetchAndRender();
             },
             destroy() {
                 offAll();
-                if (widgets.week) { widgets.week.destroy(); }
-                if (widgets.month) { widgets.month.destroy(); }
-                widgets = { week: null, month: null };
+                picker?.destroy();
+                picker = null;
+                window.ToolboxJiraUnsaved?.unregister("board");
                 if (root) {
                     root.innerHTML = "";
                 }
-                if (alertHost) {
-                    alertHost.innerHTML = "";
+
+                if (totalsEl) {
+                    totalsEl.innerHTML = "";
                 }
+
                 if (rangeLabelEl) {
                     rangeLabelEl.textContent = "";
                 }
+
                 rows = [];
-                referenceDate = null;
+                moved = new Map();
+                errors = new Map();
+                picked = null;
+                loaded = false;
+                reportUnsaved();
                 root = null;
                 toolbar = null;
-                alertHost = null;
-                rangeLabelEl = null;
             }
         };
     }
 
     window.ToolboxJiraTaskBoard = createModule();
-})(window, document, window.jQuery);
+})(window, document);

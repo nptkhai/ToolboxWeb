@@ -7,10 +7,14 @@ using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Infrastructure.SqlSchema;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.ViewModels.SchemaCompare;
+using ToolboxWeb.Web.Infrastructure.Hosting;
 
 namespace ToolboxWeb.Web.Controllers;
 
+[NotInWebMode]
 [Authorize]
+// Only reads the two databases and makes a script, so it stays usable on an ended desktop license.
+[AllowWhenUnlicensed]
 public class SchemaCompareController : Controller
 {
     private const string SessionMarkerKey = "Toolbox.SchemaCompare.Active";
@@ -230,7 +234,8 @@ public class SchemaCompareController : Controller
             _localizer["SchemaCompare.Error.ServerNotFound"].Value,
             _localizer["SchemaCompare.Error.DatabaseNotFound"].Value,
             _localizer["SchemaCompare.Error.PermissionDenied"].Value,
-            _localizer["SchemaCompare.Error.Timeout"].Value);
+            _localizer["SchemaCompare.Error.Timeout"].Value,
+            _localizer["SqlConnection.Error.CertificateUntrusted"].Value);
     }
 
     /// <summary>

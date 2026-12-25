@@ -1,31 +1,11 @@
+/* Colors, type, spacing and sizes come from tokens.css (loaded first). */
 :root {
-    --app-font-family: "Roboto", sans-serif;
-    --bs-font-sans-serif: var(--app-font-family);
-    --kendo-font-family: var(--app-font-family);
-    --bg: #f5f7fb;
-    --surface: #ffffff;
-    --surface-2: #eef2f7;
-    --text: #172033;
-    --muted: #667085;
-    --line: #d8dee8;
-    --accent: #2563eb;
-    --accent-2: #0f766e;
-    --danger: #b42318;
-    --shadow: 0 10px 30px rgba(23, 32, 51, .08);
+    --app-font-family: var(--font-sans);
+    --bs-font-sans-serif: var(--font-sans);
+    --kendo-font-family: var(--font-sans);
+    /* Legacy alias: the app now has one accent color. */
+    --accent-2: var(--accent-strong);
 }
-
-    :root[data-theme="dark"] {
-        --bg: #111827;
-        --surface: #1f2937;
-        --surface-2: #273449;
-        --text: #f3f4f6;
-        --muted: #aab2c0;
-        --line: #344154;
-        --accent: #60a5fa;
-        --accent-2: #5eead4;
-        --danger: #fca5a5;
-        --shadow: none;
-    }
 
 * {
     box-sizing: border-box;
@@ -37,21 +17,26 @@ html, body {
 
 body {
     margin: 0;
-    background: #0b1730;
+    background: var(--bg);
     color: var(--text);
     font-family: var(--app-font-family);
+    font-size: var(--text-md);
+    line-height: var(--leading);
 }
 
 button,
 input,
 optgroup,
 select,
-textarea,
+textarea {
+    font-family: var(--app-font-family);
+}
+
 code,
 kbd,
 pre,
 samp {
-    font-family: var(--app-font-family);
+    font-family: var(--font-mono);
 }
 
 .tabulator,
@@ -68,6 +53,9 @@ a {
         text-decoration: underline;
     }
 
+/* ================================================================ app shell
+   Sidebar (232px, collapses to icons on wide screens, slides in on narrow screens),
+   48px header with breadcrumb and page actions, avatar menu for theme/language/sign-out. */
 .app-shell {
     background: transparent;
     display: flex;
@@ -77,66 +65,131 @@ a {
 }
 
 .app-sidebar {
-    width: 248px;
-    flex: 0 0 248px;
     background: var(--surface);
     border-right: 1px solid var(--line);
-    padding: 22px 16px;
-    transition: width .2s ease, flex-basis .2s ease;
+    display: flex;
+    flex: 0 0 var(--sidebar-width);
+    flex-direction: column;
+    height: 100vh;
+    overflow-y: auto;
+    position: sticky;
+    top: 0;
+    transition: flex-basis var(--duration) var(--ease), width var(--duration) var(--ease);
+    width: var(--sidebar-width);
 }
 
-.app-shell.sidebar-collapsed .app-sidebar {
-    width: 76px;
-    flex-basis: 76px;
+.sidebar-head {
+    align-items: center;
+    display: flex;
+    flex: 0 0 auto;
+    gap: var(--space-2);
+    height: var(--header-height);
+    justify-content: space-between;
+    padding: 0 var(--space-3);
 }
-
-.app-shell.sidebar-collapsed .side-nav a {
-    font-size: 0;
-    justify-content: center;
-}
-
-    .app-shell.sidebar-collapsed .side-nav a::first-letter {
-        font-size: 1rem;
-    }
-
-.app-shell.sidebar-collapsed .brand {
-    font-size: 0;
-}
-
-    .app-shell.sidebar-collapsed .brand::after {
-        content: "TW";
-        font-size: 1.05rem;
-    }
 
 .brand {
-    display: block;
+    align-items: center;
     color: var(--text);
-    font-size: 1.3rem;
-    font-weight: 750;
-    margin-bottom: 28px;
+    display: inline-flex;
+    font-size: var(--text-md);
+    font-weight: 700;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+    .brand:hover {
+        text-decoration: none;
+    }
+
+/* The Toolkit mark (Content/brand/toolkit-mark.svg, docs/brand/README.md): a dark tile that reads on both themes. */
+.brand-mark {
+    border-radius: var(--radius-control);
+    /* Keeps the tile's edge on the dark sidebar. */
+    box-shadow: 0 0 0 1px var(--line);
+    display: block;
+    flex: 0 0 auto;
+    height: 28px;
+    width: 28px;
+}
+
+.brand-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .side-nav {
     display: grid;
-    gap: 6px;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-2) var(--space-5);
 }
 
-    .side-nav a {
-        border-radius: 8px;
-        color: var(--text);
-        display: flex;
-        font-weight: 600;
-        padding: 10px 12px;
+    .side-nav ul {
+        display: grid;
+        gap: 2px;
+        list-style: none;
+        margin: 0;
+        padding: 0;
     }
 
-        .side-nav a:hover {
-            background: var(--surface-2);
-            text-decoration: none;
-        }
+.nav-group-label {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: .04em;
+    margin: 0 0 var(--space-1);
+    padding: 0 var(--space-2);
+    text-transform: uppercase;
+}
+
+.side-nav-link {
+    align-items: center;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    gap: var(--space-2);
+    min-height: 32px;
+    padding: 0 var(--space-2);
+    transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+    .side-nav-link:hover {
+        background: var(--hover);
+        color: var(--text);
+        text-decoration: none;
+    }
+
+    .side-nav-link:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .side-nav-link.active {
+        background: var(--accent-tint);
+        color: var(--accent-strong);
+    }
+
+.nav-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Only the narrow-screen drawer has a close button and a scrim. */
+.app-sidebar .sidebar-close,
+.sidebar-scrim {
+    display: none;
+}
 
 .app-main {
-    min-width: 0;
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    min-width: 0;
 }
 
 .topbar {
@@ -144,217 +197,490 @@ a {
     background: var(--surface);
     border-bottom: 1px solid var(--line);
     display: flex;
-    gap: 16px;
-    justify-content: space-between;
-    min-height: 76px;
-    padding: 14px 28px;
+    gap: var(--space-3);
+    height: var(--header-height);
+    padding: 0 var(--space-4) 0 var(--space-2);
+    position: sticky;
+    top: 0;
+    z-index: 1020;
 }
 
-    .topbar h1 {
-        font-size: 1.35rem;
-        line-height: 1.2;
-        margin: 0;
-    }
-
-.page-kicker {
-    color: var(--muted);
-    font-size: .82rem;
-    font-weight: 650;
-    text-transform: uppercase;
-}
-
-.topbar-environment {
+.topbar-breadcrumb {
     align-items: center;
-    background: color-mix(in srgb, var(--surface-2) 72%, transparent);
-    border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
-    border-radius: 12px;
-    display: grid;
-    flex: 0 1 300px;
-    gap: 14px;
-    grid-template-columns: auto minmax(0, 1fr);
-    margin-left: auto;
-    min-height: 46px;
-    padding: 6px 12px;
-}
-
-.topbar-clock {
-    display: grid;
-    line-height: 1.05;
-}
-
-.topbar-clock-time {
-    color: var(--text);
-    font-size: 1rem;
-    font-variant-numeric: tabular-nums;
-    font-weight: 800;
-    letter-spacing: .02em;
-}
-
-.topbar-clock-date {
-    color: var(--muted);
-    font-size: .68rem;
-    margin-top: 4px;
-    white-space: nowrap;
-}
-
-.topbar-weather {
-    align-items: center;
-    border-left: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
     display: flex;
-    gap: 8px;
+    flex: 1 1 auto;
+    gap: var(--space-1);
     min-width: 0;
-    padding-left: 14px;
 }
 
-.topbar-weather-indicator {
-    background: #94a3b8;
-    border: 2px solid color-mix(in srgb, #94a3b8 25%, transparent);
-    border-radius: 50%;
-    box-shadow: 0 0 0 4px color-mix(in srgb, #94a3b8 12%, transparent);
+.topbar-crumb {
+    color: var(--muted);
     flex: 0 0 auto;
-    height: 9px;
-    width: 9px;
+    font-size: var(--text-md);
 }
 
-.topbar-weather-text {
+.topbar-crumb-sep {
+    color: var(--muted);
+}
+
+.topbar-title {
     color: var(--text);
-    font-size: .78rem;
-    font-weight: 700;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    line-height: 1.2;
+    margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.topbar-environment[data-weather-kind="clear"] .topbar-weather-indicator {
-    background: #f59e0b;
-    border-color: color-mix(in srgb, #f59e0b 25%, transparent);
-    box-shadow: 0 0 0 4px color-mix(in srgb, #f59e0b 14%, transparent);
-}
-
-.topbar-environment[data-weather-kind="rain"] .topbar-weather-indicator,
-.topbar-environment[data-weather-kind="storm"] .topbar-weather-indicator {
-    background: #3b82f6;
-    border-color: color-mix(in srgb, #3b82f6 25%, transparent);
-    box-shadow: 0 0 0 4px color-mix(in srgb, #3b82f6 14%, transparent);
-}
-
-.topbar-environment[data-weather-kind="snow"] .topbar-weather-indicator {
-    background: #bfdbfe;
-    border-color: color-mix(in srgb, #bfdbfe 30%, transparent);
-    box-shadow: 0 0 0 4px color-mix(in srgb, #bfdbfe 16%, transparent);
 }
 
 .topbar-actions {
     align-items: center;
     display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    justify-content: flex-end;
+    flex: 0 0 auto;
+    gap: var(--space-2);
 }
 
-.language-switcher {
-    align-items: center;
-    display: inline-flex;
-    gap: 6px;
-    margin: 0;
+/* The sidebar toggle shows a menu icon on narrow screens, where it opens the drawer. */
+.topbar .toggle-icon-narrow {
+    display: none;
 }
-
-.language-button {
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    color: var(--text);
-    font-size: .78rem;
-    font-weight: 700;
-    padding: 6px 10px;
-}
-
-    .language-button.active {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #fff;
-    }
 
 .icon-button {
     align-items: center;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    color: var(--text);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    color: var(--muted);
     display: inline-flex;
-    height: 38px;
+    flex: 0 0 auto;
+    height: 32px;
     justify-content: center;
-    width: 38px;
+    transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+    width: 32px;
 }
 
-.account-menu {
-    align-items: center;
-    display: flex;
-    gap: 12px;
-    min-width: 0;
-}
-
-    .account-menu form {
-        margin: 0;
+    .icon-button:hover {
+        background: var(--hover);
+        color: var(--text);
     }
 
-    .account-menu button {
-        background: transparent;
+    .icon-button:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+/* Collapsed to icons (wide screens). The attribute is set before first paint. */
+@media (min-width: 900px) {
+    :root[data-sidebar="collapsed"] .app-sidebar {
+        flex-basis: var(--sidebar-width-collapsed);
+        width: var(--sidebar-width-collapsed);
+    }
+
+    :root[data-sidebar="collapsed"] .brand-name,
+    :root[data-sidebar="collapsed"] .nav-text {
         border: 0;
-        color: var(--accent);
+        clip: rect(0 0 0 0);
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        padding: 0;
+        position: absolute;
+        width: 1px;
+    }
+
+    :root[data-sidebar="collapsed"] .sidebar-head {
+        justify-content: center;
         padding: 0;
     }
 
-.account-link {
-    align-items: center;
-    color: var(--text);
-    display: inline-flex;
-    gap: 10px;
-    min-width: 0;
-}
-
-    .account-link:hover {
-        text-decoration: none;
+    :root[data-sidebar="collapsed"] .nav-group-label {
+        border-top: 1px solid var(--line);
+        font-size: 0;
+        height: 1px;
+        margin: 0 var(--space-2) var(--space-2);
+        padding: 0;
     }
 
-.account-avatar {
-    align-items: center;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    border-radius: 50%;
-    color: #fff;
-    display: inline-flex;
-    flex: 0 0 auto;
-    font-size: .82rem;
-    font-weight: 800;
-    height: 34px;
-    justify-content: center;
-    overflow: hidden;
-    width: 34px;
+    :root[data-sidebar="collapsed"] .nav-group:first-child .nav-group-label {
+        border-top: 0;
+        margin-bottom: 0;
+    }
+
+    :root[data-sidebar="collapsed"] .side-nav-link {
+        justify-content: center;
+        min-height: 36px;
+        padding: 0;
+    }
 }
 
-    .account-avatar img {
+/* Off-canvas drawer (narrow screens). */
+@media (max-width: 899.98px) {
+    .app-sidebar {
+        bottom: 0;
+        box-shadow: var(--shadow-popup);
+        height: auto;
+        left: 0;
+        position: fixed;
+        top: 0;
+        transform: translateX(-100%);
+        transition: transform var(--duration) var(--ease), visibility 0s linear var(--duration);
+        visibility: hidden;
+        width: min(var(--sidebar-width), 86vw);
+        z-index: 1045;
+    }
+
+    .app-shell.sidebar-open .app-sidebar {
+        transform: none;
+        transition: transform var(--duration) var(--ease);
+        visibility: visible;
+    }
+
+    .app-sidebar .sidebar-close {
+        display: inline-flex;
+    }
+
+    .app-shell.sidebar-open .sidebar-scrim {
+        background: var(--backdrop);
         display: block;
-        height: 100%;
-        object-fit: cover;
-        width: 100%;
+        inset: 0;
+        position: fixed;
+        z-index: 1040;
     }
 
-.account-name {
-    max-width: 240px;
+    .topbar {
+        gap: var(--space-2);
+        padding-right: var(--space-3);
+    }
+
+    .topbar .topbar-crumb,
+    .topbar .topbar-crumb-sep,
+    .topbar .toggle-icon-wide {
+        display: none;
+    }
+
+    .topbar .toggle-icon-narrow {
+        display: inline-block;
+    }
+}
+
+/* ---------------------------------------------------------------- before sign-in
+   No sidebar; the header carries the brand, clock, weather, language and theme. The animated
+   background is always on here, so the content area stays transparent around the sign-in card. */
+.app-shell--guest .topbar {
+    gap: var(--space-3);
+    padding: 0 var(--space-4);
+}
+
+.app-shell--guest .topbar-breadcrumb {
+    flex: 1 1 auto;
+}
+
+.app-shell--guest .brand {
+    flex: 0 0 auto;
+}
+
+.topbar-environment {
+    align-items: center;
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    display: flex;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: 2px var(--space-3);
+}
+
+.topbar-clock {
+    display: grid;
+    line-height: 1.15;
+}
+
+.topbar-clock-time {
+    color: var(--text);
+    font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-semibold);
+}
+
+.topbar-clock-date {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+
+.topbar-weather {
+    align-items: center;
+    border-left: 1px solid var(--line);
+    display: flex;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-left: var(--space-3);
+}
+
+.topbar-weather-indicator {
+    --weather-tone: var(--muted);
+    background: var(--weather-tone);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--weather-tone) 18%, transparent);
+    flex: 0 0 auto;
+    height: 8px;
+    width: 8px;
+}
+
+.topbar-environment[data-weather-kind="clear"] .topbar-weather-indicator {
+    --weather-tone: var(--warning);
+}
+
+.topbar-environment[data-weather-kind="rain"] .topbar-weather-indicator,
+.topbar-environment[data-weather-kind="storm"] .topbar-weather-indicator {
+    --weather-tone: var(--accent);
+}
+
+.topbar-environment[data-weather-kind="snow"] .topbar-weather-indicator,
+.topbar-environment[data-weather-kind="fog"] .topbar-weather-indicator {
+    --weather-tone: var(--accent-brand);
+}
+
+.topbar-weather-text {
+    color: var(--text);
+    font-size: var(--text-sm);
+    max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+.guest-language {
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    display: inline-flex;
+    gap: 2px;
+    margin: 0;
+    padding: 2px;
+}
+
+    .guest-language button {
+        background: transparent;
+        border: 0;
+        border-radius: var(--radius-pill);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: var(--weight-medium);
+        min-height: 26px;
+        min-width: 30px;
+    }
+
+        .guest-language button[aria-pressed="true"] {
+            background: var(--surface);
+            box-shadow: var(--shadow);
+            color: var(--text);
+        }
+
+        .guest-language button:focus-visible {
+            box-shadow: var(--focus-ring);
+            outline: none;
+        }
+
+/* The theme button shows the theme it switches to. */
+:root[data-theme="dark"] .theme-icon-light,
+:root:not([data-theme="dark"]) .theme-icon-dark {
+    display: none;
+}
+
+@media (max-width: 899.98px) {
+    .app-shell--guest .topbar {
+        gap: var(--space-2);
+        padding: 0 var(--space-3);
+    }
+
+    .app-shell--guest .brand-name,
+    .topbar-clock-date {
+        display: none;
+    }
+
+    .topbar-weather-text {
+        max-width: 96px;
+    }
+}
+
+@media (max-width: 599.98px) {
+    .topbar-weather {
+        display: none;
+    }
+}
+
+/* ---------------------------------------------------------------- account menu */
+.account-menu {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+}
+
+.account-trigger {
+    align-items: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-chip);
+    color: var(--muted);
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px 4px 2px 2px;
+}
+
+    .account-trigger:hover,
+    .account-trigger[aria-expanded="true"] {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+    .account-trigger:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.account-avatar {
+    align-items: center;
+    background: var(--accent-tint-strong);
+    border-radius: 50%;
+    color: var(--accent-strong);
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    height: 28px;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+    width: 28px;
+}
+
+    .account-avatar img {
+        display: block;
+        height: 100%;
+        inset: 0;
+        object-fit: cover;
+        position: absolute;
+        width: 100%;
+    }
+
+/* Initials next to the profile photo. When there is no photo (or it failed to load and
+   site.js removed it), the initials are already inside the circle, so the label hides. */
+.account-initials {
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    margin-left: var(--space-1);
+}
+
+.account-avatar:not(:has(img)) + .account-initials {
+    display: none;
+}
+
+.account-dropdown {
+    min-width: 288px;
+}
+
+.account-dropdown-head {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-2) var(--space-3);
+}
+
+.account-dropdown-name {
+    font-weight: var(--weight-semibold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account-dropdown-detail {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account-dropdown .dropdown-item {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+}
+
+    .account-dropdown .dropdown-item .tbx-icon {
+        color: var(--muted);
+    }
+
+.account-dropdown form {
+    margin: 0;
+}
+
+    .account-dropdown form.account-segmented {
+        margin: 0 var(--space-2) var(--space-2);
+    }
+
+.account-dropdown-label {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    margin: var(--space-2) var(--space-3) var(--space-1);
+}
+
+.account-segmented {
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    display: grid;
+    gap: 2px;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    margin: 0 var(--space-2) var(--space-2);
+    padding: 2px;
+}
+
+    .account-segmented input[type="hidden"] {
+        display: none;
+    }
+
+    .account-segmented button {
+        align-items: center;
+        background: transparent;
+        border: 0;
+        border-radius: var(--radius-pill);
+        color: var(--muted);
+        display: inline-flex;
+        font-size: var(--text-sm);
+        gap: var(--space-1);
+        justify-content: center;
+        min-height: 28px;
+        padding: 0 var(--space-1);
+        white-space: nowrap;
+    }
+
+        .account-segmented button:hover {
+            color: var(--text);
+        }
+
+        .account-segmented button:focus-visible {
+            box-shadow: var(--focus-ring);
+            outline: none;
+        }
+
+        .account-segmented button[aria-pressed="true"] {
+            background: var(--surface);
+            box-shadow: var(--shadow);
+            color: var(--text);
+            font-weight: var(--weight-medium);
+        }
+
 .tbx-notification-host {
     align-items: flex-end;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-3);
     pointer-events: none;
     position: fixed;
-    right: 24px;
-    top: 92px;
+    right: var(--space-4);
+    top: calc(var(--header-height) + var(--space-3));
     z-index: 20000;
 }
 
@@ -363,34 +689,60 @@ a {
     }
 
 .content-area {
-    background: color-mix(in srgb, var(--bg) 22%, transparent);
-    min-height: calc(100vh - 76px);
-    padding: 26px 28px 40px;
+    flex: 1 0 auto;
+    padding: var(--space-5) var(--space-5) var(--space-6);
+}
+
+/* With the animated background on, the content area lets it show between the panels. */
+:root[data-background="off"] .content-area {
+    background: var(--bg);
 }
 
     .content-area.content-area--login {
-        --login-text-primary: #3f2844;
-        --login-text-secondary: rgba(63, 40, 68, .82);
-        --login-text-muted: rgba(63, 40, 68, .68);
-        --login-line: rgba(63, 40, 68, .88);
+        /* The sign-in panel is a surface, so its text uses the normal tokens in both themes.
+           The full redesign of the sign-in pages is roadmap 4.2. */
+        --login-text-primary: var(--text);
+        --login-text-secondary: var(--muted);
+        --login-text-muted: var(--muted);
+        --login-line: var(--line-strong);
         background: transparent;
         border-radius: 0;
         display: flex;
-        min-height: calc(100vh - 76px);
+        min-height: calc(100vh - var(--header-height));
         overflow: hidden;
         padding: 0;
         position: relative;
     }
 
-:root[data-theme="dark"] .content-area.content-area--login {
-    --login-text-primary: #111111;
-    --login-text-secondary: rgba(17, 17, 17, .84);
-    --login-text-muted: rgba(17, 17, 17, .68);
-    --login-line: rgba(17, 17, 17, .88);
-}
-
 .content-area.content-area--login::before {
     display: none;
+}
+
+.access-denied-panel {
+    display: grid;
+    gap: 12px;
+    max-width: 640px;
+}
+
+    .access-denied-panel h2 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin: 0;
+    }
+
+.tbx-confirm-modal .modal-content {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--text);
+}
+
+    .tbx-confirm-modal .modal-header,
+    .tbx-confirm-modal .modal-footer {
+        border-color: var(--line);
+    }
+
+:root[data-theme="dark"] .tbx-confirm-modal .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
 }
 
 .tool-grid {
@@ -426,6 +778,7 @@ a {
 .panel-header {
     align-items: center;
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     justify-content: space-between;
     margin-bottom: 14px;
@@ -480,13 +833,18 @@ a {
     margin-top: 2px;
 }
 
+    .item-meta.is-overdue {
+        color: var(--danger);
+        font-weight: 600;
+    }
+
 .item-content {
     white-space: pre-wrap;
 }
 
 .chip {
     background: var(--surface-2);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--muted);
     display: inline-flex;
     font-size: .78rem;
@@ -507,41 +865,6 @@ a {
     background-color: var(--surface);
     border-color: var(--line);
     color: var(--text);
-}
-
-.btn-primary {
-    background: var(--accent);
-    border-color: var(--accent);
-}
-
-.btn-outline-danger {
-    color: var(--danger);
-    border-color: var(--danger);
-}
-
-.timer-display {
-    font-size: clamp(2.4rem, 8vw, 4.8rem);
-    font-weight: 800;
-    line-height: 1;
-    text-align: center;
-}
-
-.prompt-content {
-    background: var(--surface-2);
-    border-radius: 8px;
-    max-height: 180px;
-    overflow: auto;
-    padding: 10px;
-    white-space: pre-wrap;
-}
-
-.prompt-section-label {
-    color: var(--muted);
-    font-size: .78rem;
-    font-weight: 700;
-    letter-spacing: .02em;
-    margin: 10px 0 6px;
-    text-transform: uppercase;
 }
 
 .tbx-upload-control {
@@ -845,11 +1168,6 @@ a {
         object-fit: contain;
     }
 
-.identity-manage-shell {
-    display: grid;
-    gap: 18px;
-}
-
 .auth-login-page {
     align-items: center;
     display: flex;
@@ -870,10 +1188,10 @@ a {
 
 .auth-login-panel {
     backdrop-filter: blur(18px);
-    background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .06));
-    border: 1.5px solid rgba(255, 255, 255, .34);
-    border-radius: 26px;
-    box-shadow: 0 30px 60px rgba(15, 23, 42, .24);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-popup);
     display: grid;
     gap: 22px;
     max-width: 430px;
@@ -904,31 +1222,46 @@ a {
     }
 
 .auth-login-methods {
-    background: rgba(255, 255, 255, .1);
-    border: 1px solid rgba(255, 255, 255, .18);
-    border-radius: 999px;
+    background: var(--surface-2);
+    border: 0;
+    border-radius: var(--radius-control);
     display: grid;
     gap: 6px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     padding: 6px;
 }
 
 .auth-login-method {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+    text-align: center;
     background: transparent;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: var(--login-text-secondary);
-    font-size: .95rem;
-    font-weight: 700;
-    min-height: 46px;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    min-height: 40px;
     padding: 10px 16px;
     transition: background-color .24s ease, color .24s ease, transform .24s ease, box-shadow .24s ease;
 }
 
+    .auth-login-method:hover {
+        color: var(--text);
+        text-decoration: none;
+    }
+
+    .auth-login-method:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
     .auth-login-method.is-active {
-        background: rgba(255, 255, 255, .92);
-        box-shadow: 0 12px 24px rgba(15, 23, 42, .2);
-        color: #111827;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        color: var(--text);
         transform: translateY(-1px);
     }
 
@@ -945,8 +1278,20 @@ a {
     width: 200%;
 }
 
-.auth-login-page[data-login-mode="jira"] .auth-login-track {
+.auth-login-page[data-login-mode="local"] .auth-login-track,
+.auth-login-page[data-login-mode="register"] .auth-login-track {
     transform: translateX(-50%);
+}
+
+/* The Toolkit sign-in and register forms share one place on the track. */
+.auth-login-page[data-login-mode="register"] .auth-login-form-panel[data-login-panel="local"],
+.auth-login-page:not([data-login-mode="register"]) .auth-login-form-panel[data-login-panel="register"] {
+    display: none;
+}
+
+/* The web copy signs in with Jira only: one panel, nothing to slide. */
+.auth-login-page[data-login-mode="single"] .auth-login-track {
+    width: 100%;
 }
 
 .auth-login-form-panel {
@@ -959,29 +1304,64 @@ a {
 }
 
 .auth-login-page[data-login-mode="local"] .auth-login-form-panel[data-login-panel="local"],
-.auth-login-page[data-login-mode="jira"] .auth-login-form-panel[data-login-panel="jira"] {
+.auth-login-page[data-login-mode="jira"] .auth-login-form-panel[data-login-panel="jira"],
+.auth-login-page[data-login-mode="register"] .auth-login-form-panel[data-login-panel="register"],
+.auth-login-page[data-login-mode="single"] .auth-login-form-panel {
     opacity: 1;
 }
 
-.auth-login-form-head {
-    display: grid;
-    gap: 8px;
-    justify-items: center;
+.auth-login-page[data-login-mode="single"] .auth-login-form-panel {
+    width: 100%;
+}
+
+/* Floating sign-in inputs: the show/hide button sits on the input line (16px label space +
+   50px input), not at the bottom of the block, which can also hold a hint and an error line. */
+.auth-login-input.tbx-password .tbx-password-toggle {
+    bottom: auto;
+    top: 25px;
+}
+
+.auth-login-input:has(.tbx-field-error) {
+    gap: var(--space-1);
+}
+
+/* One line under the switch that says which account this panel is for. */
+.auth-login-hint {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0;
     text-align: center;
 }
 
-    .auth-login-form-head h3 {
-        margin: 0;
-        color: var(--login-text-primary);
-        font-size: 1.55rem;
-    }
+/* "Download Toolkit for your computer" under the sign-in forms (DesktopDownloadLink). */
+.auth-login-desktop {
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: var(--space-2);
+    justify-items: center;
+    padding-top: var(--space-4);
+}
 
-    .auth-login-form-head p {
-        color: var(--login-text-secondary);
-        font-size: .95rem;
-        line-height: 1.65;
-        margin: 0;
-    }
+.auth-login-desktop-hint {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    margin: 0;
+    text-align: center;
+}
+
+/* Short text blocks on the smaller auth cards (two-factor code, recovery code, lockout). */
+.auth-login-text {
+    color: var(--muted);
+    margin: 0;
+    text-align: center;
+}
+
+.auth-login-links {
+    display: grid;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    justify-items: center;
+}
 
 .auth-login-form {
     display: grid;
@@ -1077,318 +1457,38 @@ a {
         color: var(--login-text-primary);
     }
 
-.auth-login-submit {
-    background: rgba(255, 255, 255, .96);
-    border: 0;
-    border-radius: 999px;
-    color: #111827;
-    font-weight: 700;
-    min-height: 48px;
-}
-
-    .auth-login-submit:hover,
-    .auth-login-submit:focus {
-        background: #fff;
-        color: #111827;
-    }
-
 .auth-login-panel .alert {
-    background: rgba(185, 28, 28, .18);
-    border: 1px solid rgba(254, 202, 202, .28);
-    color: #fff;
     margin-bottom: 0;
 }
 
 .jira-dashboard-shell {
-    --jira-panel: color-mix(in srgb, var(--surface) 94%, var(--accent) 6%);
-    --jira-panel-alt: color-mix(in srgb, var(--surface-2) 88%, var(--accent) 12%);
-    --jira-border: color-mix(in srgb, var(--line) 88%, var(--accent) 12%);
-    --jira-border-soft: color-mix(in srgb, var(--line) 94%, var(--surface) 6%);
+    --jira-panel: var(--surface);
+    --jira-panel-alt: var(--surface-2);
+    --jira-border: var(--line);
+    --jira-border-soft: var(--line);
     --jira-text: var(--text);
     --jira-text-dim: var(--muted);
-    --jira-text-faint: color-mix(in srgb, var(--muted) 74%, transparent);
-    --jira-blue: #3b82f6;
-    --jira-mint: #10b981;
-    --jira-amber: #f59e0b;
-    --jira-rose: #ef4444;
+    --jira-text-faint: var(--muted);
+    --jira-blue: var(--accent);
+    --jira-mint: var(--success);
+    --jira-amber: var(--warning);
+    --jira-rose: var(--danger);
     display: grid;
     gap: 18px;
+    /* Without an explicit track the column grows to the widest child (the Tabulator grid's
+       minimum width), which pushed the whole page sideways at 1440px. */
+    grid-template-columns: minmax(0, 1fr);
 }
 
-:root[data-theme="dark"] .jira-dashboard-shell {
-    --jira-panel: #182131;
-    --jira-panel-alt: #202c3d;
-    --jira-border: #2c374b;
-    --jira-border-soft: #243042;
-    --jira-text: #e8ecf3;
-    --jira-text-dim: #9aa7ba;
-    --jira-text-faint: #758196;
-    --jira-blue: #6c9bff;
-    --jira-mint: #4fd8ae;
-    --jira-amber: #f2a65a;
-    --jira-rose: #f2657c;
-}
-
-.jira-dashboard-toolbar,
-.jira-dashboard-table-card,
-.jira-dashboard-stat-card {
+.jira-dashboard-table-card {
     background: var(--jira-panel);
     border: 1px solid var(--jira-border);
-    border-radius: 18px;
+    border-radius: var(--radius-panel);
     box-shadow: var(--shadow);
 }
 
-.jira-dashboard-toolbar {
-    align-items: center;
-    display: flex;
-    gap: 16px;
-    justify-content: space-between;
-    padding: 16px 18px;
-}
-
-.jira-dashboard-toolbar-label {
-    display: grid;
-    gap: 4px;
-}
-
-.jira-dashboard-toolbar-caption {
-    color: var(--jira-text-faint);
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: .05em;
-    text-transform: uppercase;
-}
-
-.jira-dashboard-toolbar-label strong {
-    color: var(--jira-text);
-    font-size: 1rem;
-}
-
-.jira-dashboard-toolbar-controls {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: flex-end;
-}
-
-.jira-dashboard-period-tabs {
-    background: var(--jira-panel-alt);
-    border: 1px solid var(--jira-border);
-    border-radius: 999px;
-    display: inline-flex;
-    gap: 4px;
-    padding: 4px;
-}
-
-.jira-dashboard-period-button {
-    background: transparent;
-    border: 0;
-    border-radius: 999px;
-    color: var(--jira-text-dim);
-    font-size: .9rem;
-    font-weight: 700;
-    min-width: 92px;
-    padding: 9px 16px;
-    transition: background-color .18s ease, color .18s ease, transform .18s ease;
-}
-
-    .jira-dashboard-period-button:hover {
-        color: var(--jira-text);
-    }
-
-    .jira-dashboard-period-button.is-active {
-        background: #fff;
-        box-shadow: 0 6px 16px rgba(15, 23, 42, .16);
-        color: #111827;
-    }
-
-.jira-dashboard-period-nav {
-    align-items: center;
-    display: flex;
-    gap: 6px;
-}
-
-.jira-dashboard-nav-button {
-    align-items: center;
-    background: color-mix(in srgb, var(--jira-panel-alt) 78%, transparent);
-    border: 1px solid var(--jira-border);
-    border-radius: 10px;
-    color: var(--jira-text-dim);
-    display: flex;
-    font-size: 1rem;
-    font-weight: 700;
-    height: 46px;
-    justify-content: center;
-    transition: background-color .18s ease, color .18s ease, border-color .18s ease;
-    width: 38px;
-}
-
-    .jira-dashboard-nav-button:hover {
-        border-color: color-mix(in srgb, var(--jira-blue) 45%, var(--jira-border));
-        color: var(--jira-text);
-    }
-
-.jira-dashboard-period-input {
-    display: none;
-}
-
-    .jira-dashboard-period-input.is-active {
-        display: block;
-    }
-
-    .jira-dashboard-period-input .form-control:not(.k-input-inner):not(.k-input) {
-        color: var(--jira-text);
-    }
-
-    .jira-dashboard-period-input .form-control:not(.k-input-inner):not(.k-input) {
-        background: color-mix(in srgb, var(--jira-panel-alt) 78%, transparent);
-        border: 1px solid var(--jira-border);
-        border-radius: 12px;
-        min-height: 46px;
-    }
-
-.jira-dashboard-shell .k-picker,
-.jira-dashboard-shell .k-datepicker {
-    background: color-mix(in srgb, var(--jira-panel-alt) 78%, transparent);
-    border: 1px solid var(--jira-border);
-    border-radius: 12px;
-    box-shadow: none;
-    color: var(--jira-text);
-    min-height: 46px;
-    min-width: 220px;
-}
-
-    .jira-dashboard-shell .k-picker:hover,
-    .jira-dashboard-shell .k-picker.k-hover,
-    .jira-dashboard-shell .k-picker.k-focus,
-    .jira-dashboard-shell .k-datepicker:hover,
-    .jira-dashboard-shell .k-datepicker.k-hover,
-    .jira-dashboard-shell .k-datepicker.k-focus {
-        border-color: color-mix(in srgb, var(--jira-blue) 45%, var(--jira-border));
-    }
-
-    .jira-dashboard-shell .k-picker .k-input-inner,
-    .jira-dashboard-shell .k-datepicker .k-input-inner {
-        background: transparent;
-        color: var(--jira-text);
-        font-size: .95rem;
-        min-height: 44px;
-        padding: 0 12px;
-    }
-
-    .jira-dashboard-shell .k-picker .k-input-button,
-    .jira-dashboard-shell .k-datepicker .k-input-button,
-    .jira-dashboard-shell .k-datepicker .k-select {
-        background: transparent;
-        border-left: 1px solid color-mix(in srgb, var(--jira-border) 76%, transparent);
-        border-radius: 0 12px 12px 0;
-        color: var(--jira-text-dim);
-        flex: 0 0 46px;
-        width: 46px;
-    }
-
-    .jira-dashboard-shell .k-picker .k-svg-icon,
-    .jira-dashboard-shell .k-datepicker .k-svg-icon {
-        color: currentColor;
-    }
-
-.jira-dashboard-year-input,
-.jira-dashboard-year-picker {
-    width: 118px;
-    min-width: 118px;
-}
-
-.jira-dashboard-week-option {
-    display: grid;
-    gap: 2px;
-}
-
-    .jira-dashboard-week-option strong {
-        font-size: .88rem;
-    }
-
-    .jira-dashboard-week-option span {
-        color: var(--muted);
-        font-size: .76rem;
-        font-weight: 500;
-    }
-
-.jira-dashboard-search.btn {
-    min-width: 132px;
-}
-
-    .jira-dashboard-search.btn.is-loading {
-        opacity: .7;
-        pointer-events: none;
-    }
-
 .jira-dashboard-alert {
     margin-bottom: 0;
-}
-
-.jira-dashboard-stats {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-.jira-dashboard-stat-card {
-    display: grid;
-    gap: 8px;
-    overflow: hidden;
-    padding: 16px 18px;
-    position: relative;
-}
-
-    .jira-dashboard-stat-card::before {
-        background: var(--jira-accent, var(--jira-blue));
-        content: "";
-        height: 3px;
-        inset: 0 0 auto;
-        position: absolute;
-    }
-
-.jira-dashboard-stat-card--blue {
-    --jira-accent: var(--jira-blue);
-}
-
-.jira-dashboard-stat-card--neutral {
-    --jira-accent: color-mix(in srgb, var(--jira-text-dim) 60%, var(--accent) 40%);
-}
-
-.jira-dashboard-stat-card--mint {
-    --jira-accent: var(--jira-mint);
-}
-
-.jira-dashboard-stat-card--amber {
-    --jira-accent: var(--jira-amber);
-}
-
-.jira-dashboard-stat-card--rose {
-    --jira-accent: var(--jira-rose);
-}
-
-.jira-dashboard-stat-card--violet {
-    --jira-accent: #8b5cf6;
-}
-
-.jira-dashboard-stat-label {
-    color: var(--jira-text-dim);
-    font-size: .82rem;
-    font-weight: 700;
-    line-height: 1.35;
-}
-
-.jira-dashboard-stat-value {
-    color: var(--jira-text);
-    font-size: clamp(1.7rem, 3vw, 2.2rem);
-    line-height: 1;
-}
-
-.jira-dashboard-stat-hint {
-    color: var(--jira-text-faint);
-    font-size: .78rem;
 }
 
 .jira-dashboard-table-card {
@@ -1398,6 +1498,7 @@ a {
 .jira-dashboard-table-head {
     align-items: end;
     display: flex;
+    flex-wrap: wrap;
     gap: 14px;
     justify-content: space-between;
     margin-bottom: 14px;
@@ -1414,199 +1515,673 @@ a {
         margin: 0;
     }
 
-.jira-dashboard-grid-host {
-    border: 1px solid var(--jira-border);
-    border-radius: 14px;
-    min-height: 180px;
-    overflow: hidden;
+/* ---------------------------------------------------------------- Jira, shared
+   Used by every Jira screen: toolbar with the period picker (_JiraPeriodPicker), issue keys,
+   overdue dates, grid empty state, filter chips and the JQL block (_JiraJqlBlock).
+   Behavior: Content/js/jira-common.js. */
+.jira-toolbar {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
 }
 
-.jira-dashboard-jql {
-    align-items: start;
+.jira-toolbar-range {
     display: grid;
-    gap: 8px;
-    margin-top: 14px;
+    gap: 2px;
+    min-width: 0;
 }
 
-.jira-dashboard-jql-label {
-    color: var(--jira-text-dim);
-    font-size: .78rem;
-    font-weight: 800;
-    letter-spacing: .03em;
-    text-transform: uppercase;
+.jira-toolbar-caption {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
 }
 
-.jira-dashboard-jql-code {
-    background: color-mix(in srgb, var(--jira-panel-alt) 74%, transparent);
-    border: 1px solid var(--jira-border);
-    border-radius: 12px;
-    color: var(--jira-text);
-    display: block;
-    font-family: var(--app-font-family);
-    font-size: .8rem;
-    line-height: 1.65;
-    overflow-x: auto;
-    padding: 12px 14px;
-    white-space: pre-wrap;
-    word-break: break-word;
+.jira-toolbar-range strong {
+    color: var(--text);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
 }
 
-.jira-dashboard-grid-fallback {
-    color: var(--jira-text-faint);
-    padding: 28px 18px;
-    text-align: center;
+.jira-period {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
 }
 
-.jira-dashboard-grid-host .tabulator {
+.jira-period-tabs {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+}
+
+.jira-period-tab {
     background: transparent;
     border: 0;
-    color: var(--jira-text);
-    font-size: 13px;
+    border-radius: calc(var(--radius-control) - 2px);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    min-height: 30px;
+    padding: 0 var(--space-3);
+    transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
 }
 
-    .jira-dashboard-grid-host .tabulator .tabulator-header {
-        background: color-mix(in srgb, var(--jira-panel-alt) 84%, transparent);
-        border-bottom: 1px solid var(--jira-border);
+    .jira-period-tab:hover {
+        color: var(--text);
     }
 
-        .jira-dashboard-grid-host .tabulator .tabulator-header .tabulator-col {
-            background: transparent;
-            border-right: 1px solid var(--jira-border-soft);
-            color: var(--jira-text-dim);
-            font-size: 11.5px;
-            text-transform: uppercase;
-        }
-
-            .jira-dashboard-grid-host .tabulator .tabulator-header .tabulator-col:last-child,
-            .jira-dashboard-grid-host .tabulator .tabulator-tableholder .tabulator-row .tabulator-cell:last-child {
-                border-right: 0;
-            }
-
-    .jira-dashboard-grid-host .tabulator .tabulator-col .tabulator-col-content {
-        padding: 12px 14px;
+    .jira-period-tab.is-active {
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        color: var(--text);
     }
 
-    .jira-dashboard-grid-host .tabulator .tabulator-tableholder {
-        background: transparent;
+    .jira-period-tab:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
-    .jira-dashboard-grid-host .tabulator .tabulator-row {
-        background: transparent;
-        border-bottom: 1px solid var(--jira-border-soft);
-    }
-
-        .jira-dashboard-grid-host .tabulator .tabulator-row:nth-child(even) {
-            background: color-mix(in srgb, var(--jira-panel-alt) 28%, transparent);
-        }
-
-        .jira-dashboard-grid-host .tabulator .tabulator-row:hover {
-            background: color-mix(in srgb, var(--jira-panel-alt) 52%, transparent);
-        }
-
-    .jira-dashboard-grid-host .tabulator .tabulator-cell {
-        border-right: 1px solid var(--jira-border-soft);
-        padding: 12px 14px;
-    }
-
-    .jira-dashboard-grid-host .tabulator .tabulator-footer,
-    .jira-dashboard-grid-host .tabulator-placeholder {
-        background: transparent;
-        color: var(--jira-text-faint);
-    }
-
-    .jira-dashboard-grid-host .tabulator .tabulator-placeholder .tabulator-placeholder-contents {
-        padding: 34px 18px;
-    }
-
-    .jira-dashboard-grid-host .tabulator ::-webkit-scrollbar {
-        height: 10px;
-        width: 10px;
-    }
-
-    .jira-dashboard-grid-host .tabulator ::-webkit-scrollbar-thumb {
-        background: color-mix(in srgb, var(--jira-border) 72%, var(--jira-panel-alt) 28%);
-        border-radius: 999px;
-    }
-
-.jira-dashboard-mono {
-    font-family: var(--app-font-family);
+.jira-period-value {
+    align-items: center;
+    display: flex;
+    gap: var(--space-1);
 }
 
-.jira-dashboard-link {
+.jira-period-step.btn {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    display: inline-flex;
+    height: var(--input-height);
+    justify-content: center;
+    padding: 0;
+    width: 34px;
+}
+
+    .jira-period-step.btn:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+.jira-period-input {
+    width: 220px;
+}
+
+.jira-period-input--day,
+.jira-period-input--month {
+    width: 160px;
+}
+
+.jira-period-input--year {
+    width: 120px;
+}
+
+    .jira-period-input .k-picker,
+    .jira-period-input .k-combobox,
+    .jira-period-input .k-datepicker {
+        width: 100%;
+    }
+
+.jira-period-week-option {
+    display: grid;
+    gap: 2px;
+}
+
+    .jira-period-week-option strong {
+        font-size: var(--text-sm);
+        font-weight: var(--weight-medium);
+    }
+
+    .jira-period-week-option span {
+        color: var(--muted);
+        font-size: var(--text-xs);
+    }
+
+.jira-key {
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+}
+
+a.jira-key {
     color: var(--accent);
     text-decoration: none;
 }
 
-    .jira-dashboard-link:hover {
-        color: color-mix(in srgb, var(--accent) 78%, var(--jira-text) 22%);
+    a.jira-key:hover {
         text-decoration: underline;
     }
 
-.jira-dashboard-project-chip {
-    background: color-mix(in srgb, var(--jira-panel-alt) 76%, transparent);
-    border: 1px solid var(--jira-border);
-    border-radius: 999px;
-    color: var(--jira-text-dim);
+.jira-project {
+    color: var(--muted);
+    font-size: var(--text-sm);
+}
+
+.jira-overdue {
+    color: var(--danger);
+    font-weight: var(--weight-medium);
+}
+
+.jira-grid-host {
+    min-height: 180px;
+    transition: opacity var(--duration) var(--ease);
+}
+
+    .jira-grid-host[aria-busy="true"] {
+        opacity: .6;
+    }
+
+.jira-grid-empty {
+    align-items: center;
+    color: var(--muted);
     display: inline-flex;
-    font-size: .77rem;
-    font-weight: 700;
-    justify-content: center;
-    min-width: 92px;
-    padding: 4px 10px;
+    flex-direction: column;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    padding: var(--space-6) var(--space-4);
 }
 
-.jira-dashboard-summary {
-    max-width: 320px;
-    min-width: 220px;
-    white-space: normal;
+.jira-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
 }
 
-.jira-dashboard-status {
-    border-radius: 999px;
+.jira-chip-count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.tbx-chip[aria-pressed="true"] .jira-chip-count {
+    color: inherit;
+}
+
+.jira-jql {
+    border-top: 1px solid var(--line);
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+}
+
+.jira-jql-summary {
+    align-items: center;
+    color: var(--muted);
+    cursor: pointer;
     display: inline-flex;
-    font-size: .76rem;
-    font-weight: 800;
-    justify-content: center;
-    letter-spacing: .02em;
-    min-width: 104px;
-    padding: 5px 10px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    gap: var(--space-1);
+    list-style: none;
 }
 
-.jira-dashboard-status--todo {
-    background: rgba(245, 158, 11, .16);
-    color: #b45309;
+    .jira-jql-summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .jira-jql-summary:hover {
+        color: var(--text);
+    }
+
+.jira-jql-chevron {
+    transition: transform var(--duration) var(--ease);
 }
 
-.jira-dashboard-status--doing {
-    background: rgba(59, 130, 246, .16);
-    color: #1d4ed8;
+.jira-jql[open] .jira-jql-chevron {
+    transform: rotate(90deg);
 }
 
-.jira-dashboard-status--done {
-    background: rgba(16, 185, 129, .16);
-    color: #047857;
+.jira-jql-body {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
 }
 
-:root[data-theme="dark"] .jira-dashboard-status--todo {
-    color: #fcd34d;
+.jira-jql-code {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    padding: var(--space-2) var(--space-3);
+    white-space: pre-wrap;
+    word-break: break-word;
 }
 
-:root[data-theme="dark"] .jira-dashboard-status--doing {
-    color: #93c5fd;
+.jira-jql-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
 }
 
-:root[data-theme="dark"] .jira-dashboard-status--done {
-    color: #86efac;
+    .jira-jql-actions .btn {
+        align-items: center;
+        display: inline-flex;
+        gap: var(--space-1);
+    }
+
+@media (max-width: 600px) {
+    .jira-period {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .jira-period-tabs,
+    .jira-period-value {
+        width: 100%;
+    }
+
+    .jira-period-tab {
+        flex: 1 1 0;
+    }
+
+    .jira-period-input,
+    .jira-period-input--day,
+    .jira-period-input--month,
+    .jira-period-input--year {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: auto;
+    }
 }
 
-.jira-dashboard-overdue {
-    color: var(--jira-rose);
-    font-weight: 700;
+/* ---------------------------------------------------------------- Jira Dashboard (5.1)
+   Four cards, the hours-logged chart and the subtask table grouped by parent issue. Color is
+   only used where a card has something to say (over the estimate, short of hours, overdue). */
+/* ---------------------------------------------------------------- Jira Search (5.2)
+   Filters or JQL in one panel that folds into a summary line after a search; results below. */
+.jira-search {
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.jira-search-panel {
+    padding: var(--space-4);
+}
+
+.jira-search-form {
+    display: grid;
+    gap: var(--space-4);
+}
+
+.jira-search-modes {
+    justify-self: start;
+}
+
+.jira-search-grid {
+    align-items: start;
+    display: grid;
+    gap: var(--space-2) var(--space-4);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+    .jira-search-grid .k-datepicker {
+        width: 100%;
+    }
+
+.jira-search-actions {
+    align-items: center;
+    align-self: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .jira-search-actions .btn {
+        align-items: center;
+        display: inline-flex;
+        gap: var(--space-1);
+    }
+
+.jira-search-jql {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 960px;
+}
+
+/* Outranks the shared .form-control font in vendor-sync.css. */
+.content-area textarea.jira-jql-input.form-control:not(.k-input-inner):not(.k-input) {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    white-space: pre-wrap;
+}
+
+.jira-search-error {
+    color: var(--danger);
+    font-size: var(--text-sm);
+    margin: 0;
+    min-height: calc(var(--text-sm) * 1.5);
+}
+
+.jira-search-summary {
+    align-items: center;
+    display: flex;
+    gap: var(--space-3);
+}
+
+    .jira-search-summary > .tbx-icon {
+        color: var(--muted);
+    }
+
+.jira-search-summary-text {
+    color: var(--text);
+    flex: 1 1 auto;
+    font-size: var(--text-sm);
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jira-search-summary .btn {
+    align-items: center;
+    display: inline-flex;
+    flex: none;
+    gap: var(--space-1);
+}
+
+.jira-search-tools {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .jira-search-tools .btn {
+        align-items: center;
+        display: inline-flex;
+        gap: var(--space-1);
+    }
+
+.jira-search-note {
+    background: var(--warning-tint);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: var(--text-sm);
+    margin: 0 0 var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+.jira-search-loading {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+}
+
+.jira-search-error-body {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+}
+
+    .jira-search-error-body p {
+        margin: 0;
+    }
+
+/* Tabulator's pager, in the app's buttons. */
+.jira-search-results .tabulator .tabulator-footer {
+    padding: var(--space-2);
+}
+
+@media (max-width: 1200px) {
+    .jira-search-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .jira-search-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jira-search-summary {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .jira-search-summary-text {
+        white-space: normal;
+    }
+}
+
+.jira-kpis {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.jira-kpi {
+    align-content: start;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+}
+
+.jira-kpi-skeleton {
+    height: 72px;
+}
+
+.jira-kpi-label {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    gap: var(--space-1);
+    min-height: 24px;
+}
+
+    .jira-kpi-label .jira-kpi-info.btn {
+        height: 24px;
+        margin-left: auto;
+        width: 24px;
+    }
+
+.jira-kpi-help {
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    margin: 0;
+    padding: var(--space-2);
+}
+
+.jira-kpi-value {
+    color: var(--text);
+    font-size: var(--text-2xl);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-semibold);
+    line-height: 1.1;
+}
+
+.jira-kpi.is-danger .jira-kpi-value {
+    color: var(--danger);
+}
+
+.jira-kpi-detail {
+    color: var(--muted);
+    font-size: var(--text-sm);
+}
+
+.jira-kpi-note {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+    .jira-kpi-note.is-warning {
+        color: var(--warning);
+        font-weight: var(--weight-medium);
+    }
+
+    .jira-kpi-note.is-success {
+        color: var(--success);
+        font-weight: var(--weight-medium);
+    }
+
+.jira-meter {
+    background: var(--surface-2);
+    border-radius: var(--radius-round);
+    height: 6px;
+    overflow: hidden;
+}
+
+    .jira-meter > span {
+        background: var(--accent-brand);
+        border-radius: inherit;
+        display: block;
+        height: 100%;
+        transition: width var(--duration) var(--ease);
+    }
+
+    .jira-meter.is-warning > span {
+        background: var(--warning);
+    }
+
+    .jira-meter.is-success > span {
+        background: var(--success);
+    }
+
+.jira-table-panel {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.jira-panel-head {
+    align-items: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    justify-content: space-between;
+    margin-bottom: var(--space-3);
+}
+
+    .jira-panel-head h2 {
+        font-size: var(--text-lg);
+        font-weight: var(--weight-semibold);
+        margin: 0;
+    }
+
+.jira-panel-sub {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 2px 0 0;
+}
+
+.jira-chart {
+    height: 220px;
+    transition: opacity var(--duration) var(--ease);
+    width: 100%;
+}
+
+    .jira-chart.is-busy {
+        opacity: .6;
+    }
+
+/* Group rows of the subtask table: parent key, parent summary, totals. */
+.jira-table-panel .tabulator-row.tabulator-group {
+    align-items: center;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    gap: var(--space-2);
+    min-height: var(--row-height);
+    padding: 0 var(--space-3);
+}
+
+    .jira-table-panel .tabulator-row.tabulator-group:hover {
+        background: var(--hover);
+    }
+
+/* Tabulator colors group-row spans red and spaces them by 10px; the group row is ours. */
+.jira-table-panel .tabulator-row.tabulator-group span {
+    color: inherit;
+    margin-left: 0;
+}
+
+.jira-group-key {
+    flex: none;
+}
+
+.jira-table-panel .tabulator-row.tabulator-group .jira-group-title {
+    color: var(--text);
+    font-weight: var(--weight-medium);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jira-table-panel .tabulator-row.tabulator-group .jira-group-meta {
+    color: var(--muted);
+    flex: none;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    margin-left: auto;
+}
+
+.jira-late {
+    color: var(--danger);
+    font-size: var(--text-xs);
+    margin-left: var(--space-2);
+}
+
+.jira-waiting {
+    color: var(--muted);
+    display: inline-flex;
+    margin-left: var(--space-1);
+    vertical-align: middle;
+}
+
+.jira-unestimated {
+    color: var(--warning);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+@media (max-width: 1200px) {
+    .jira-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .jira-kpis {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jira-table-panel .tabulator-row.tabulator-group .jira-group-meta {
+        display: none;
+    }
 }
 
 .jira-shell {
     display: grid;
     gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .jira-panels {
@@ -1618,45 +2193,7 @@ a {
 .jira-panel {
     display: grid;
     gap: 16px;
-}
-
-.jira-search-form {
-    display: grid;
-    gap: 16px;
-}
-
-.jira-search-grid {
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-}
-
-.jira-advanced-toggle {
-    margin-bottom: 0;
-}
-
-.jira-advanced-block {
-    display: grid;
-    gap: 8px;
-}
-
-.jira-jql-preview {
-    background: #0f172a;
-    border-radius: 14px;
-    color: #e2e8f0;
-    font-size: 12px;
-    margin: 0;
-    padding: 14px 16px;
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.jira-table th {
-    font-size: 12px;
-    text-transform: uppercase;
-}
-
-.jira-table td,
-.jira-table th {
-    vertical-align: middle;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 @media (max-width: 991.98px) {
@@ -1667,92 +2204,188 @@ a {
     .auth-login-panel {
         max-width: 460px;
     }
-
-    .jira-dashboard-toolbar {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
-    .jira-dashboard-toolbar-controls {
-        justify-content: flex-start;
-    }
-
-    .jira-dashboard-stats {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
-.identity-manage-head h2 {
-    margin: 0 0 6px;
-}
-
-.identity-manage-head p {
-    color: var(--muted);
-    margin: 0;
-    max-width: 860px;
-}
-
-.identity-manage-grid {
+/* ---------------------------------------------------------------- account pages
+   Manage/_Layout: a solid nav list on the left, sections as panels on the right. */
+.account-layout {
+    align-items: start;
     display: grid;
-    gap: 18px;
-    grid-template-columns: 240px minmax(0, 1fr);
+    gap: var(--space-4);
+    grid-template-columns: 220px minmax(0, 1fr);
 }
 
-.identity-manage-nav {
-    display: grid;
-    gap: 8px;
-}
-
-    .identity-manage-nav a {
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        color: var(--text);
-        font-weight: 600;
-        padding: 10px 12px;
-    }
-
-        .identity-manage-nav a:hover,
-        .identity-manage-nav a.active {
-            background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-            border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
-            text-decoration: none;
-        }
-
-.identity-manage-panel,
-.identity-profile-card {
+.account-nav ul {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 16px;
-}
-
-.identity-manage-panel {
-    padding: 20px;
-}
-
-.identity-profile-card {
+    border-radius: var(--radius-panel);
     display: grid;
-    gap: 18px;
-    padding: 20px;
+    gap: 2px;
+    list-style: none;
+    margin: 0;
+    padding: var(--space-1);
 }
 
-.identity-profile-kicker {
+.account-nav a {
+    align-items: center;
+    border-radius: var(--radius-control);
     color: var(--muted);
-    display: inline-block;
-    font-size: .8rem;
-    font-weight: 750;
-    letter-spacing: .02em;
-    margin-bottom: 6px;
-    text-transform: uppercase;
+    display: flex;
+    font-weight: var(--weight-medium);
+    gap: var(--space-2);
+    min-height: var(--row-height);
+    padding: 0 var(--space-3);
 }
 
-.identity-profile-copy h3 {
-    margin: 0 0 6px;
+    .account-nav a:hover {
+        background: var(--hover);
+        color: var(--text);
+        text-decoration: none;
+    }
+
+    .account-nav a.active {
+        background: var(--accent-tint);
+        color: var(--accent-strong);
+    }
+
+    .account-nav a:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.account-content {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
 }
 
-.identity-profile-copy p {
+.account-section {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.account-section--danger {
+    border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+}
+
+.account-section-head {
+    align-items: flex-start;
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+}
+
+.account-section-title {
+    align-items: center;
+    display: flex;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    gap: var(--space-2);
+    margin: 0;
+}
+
+    .account-section-title .tbx-icon {
+        color: var(--muted);
+    }
+
+.account-lead {
     color: var(--muted);
     margin: 0;
-    max-width: 760px;
+    max-width: 72ch;
+}
+
+.account-note {
+    align-items: flex-start;
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    display: flex;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-3);
+}
+
+    .account-note .tbx-icon {
+        color: var(--accent);
+        margin-top: 3px;
+    }
+
+.account-facts {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    margin: 0;
+}
+
+    .account-facts dt {
+        color: var(--muted);
+        font-size: var(--text-sm);
+        font-weight: var(--weight-medium);
+    }
+
+    .account-facts dd {
+        margin: 2px 0 0;
+        overflow-wrap: anywhere;
+    }
+
+.account-form {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 420px;
+}
+
+.account-actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.account-steps {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding-left: var(--space-5);
+}
+
+    .account-steps li {
+        display: grid;
+        gap: var(--space-2);
+    }
+
+.account-key {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: var(--text-lg);
+    justify-self: start;
+    letter-spacing: .04em;
+    padding: var(--space-2) var(--space-3);
+}
+
+.account-codes {
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .account-codes code {
+        background: var(--surface-2);
+        border-radius: var(--radius-pill);
+        color: var(--text);
+        display: block;
+        font-size: var(--text-md);
+        padding: var(--space-2);
+        text-align: center;
+    }
+
+/* Smaller sign-in cards: register, two-factor code, recovery code, lockout. */
+.auth-login-panel.auth-login-panel--compact {
+    min-height: 0;
 }
 
 .identity-profile-form {
@@ -1772,22 +2405,8 @@ a {
 }
 
 @media (max-width: 900px) {
-    .app-shell {
-        display: block;
-    }
-
-    .app-sidebar {
-        border-bottom: 1px solid var(--line);
-        border-right: 0;
-        width: 100%;
-    }
-
-    .app-shell.sidebar-collapsed .app-sidebar {
-        display: none;
-    }
-
     .tool-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .span-4, .span-6, .span-8, .span-12 {
@@ -1795,41 +2414,21 @@ a {
     }
 
     .form-grid.two {
-        grid-template-columns: 1fr;
-    }
-
-    .topbar {
-        align-items: flex-start;
-        flex-wrap: wrap;
-        padding: 14px 16px;
-    }
-
-    .topbar-actions {
-        width: 100%;
-    }
-
-    .topbar-environment {
-        flex: 1 1 260px;
-        margin-left: 0;
-        max-width: 360px;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .content-area {
-        padding: 18px 16px 32px;
+        padding: var(--space-4) var(--space-4) var(--space-5);
     }
 
         .content-area.content-area--login {
-            min-height: calc(100vh - 76px);
+            min-height: calc(100vh - var(--header-height));
             padding: 0;
         }
 
-    .account-name {
-        max-width: 160px;
-    }
-
-    .identity-manage-grid,
+    .account-layout,
     .identity-profile-form {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .identity-profile-avatar {
@@ -1845,16 +2444,10 @@ a {
         padding: 18px 16px 32px;
     }
 
-    .auth-login-methods {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+
 
     .auth-login-viewport {
         min-height: 370px;
-    }
-
-    .jira-dashboard-stats {
-        grid-template-columns: 1fr;
     }
 
     .jira-dashboard-table-card {
@@ -1865,7 +2458,7 @@ a {
 .jira-tabs-shell {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 18px;
+    border-radius: var(--radius-panel);
     overflow: hidden;
 }
 
@@ -1874,6 +2467,25 @@ a {
     gap: 8px;
     padding: 14px 14px 0;
 }
+
+    /* Planning has a screen of its own. */
+    .jira-page-tabs-link {
+        align-self: center;
+        font-size: var(--text-sm);
+        margin-left: auto;
+    }
+
+        .jira-page-tabs-link a {
+            align-items: center;
+            display: inline-flex;
+            gap: var(--space-1);
+            padding: var(--space-1) var(--space-2);
+            text-decoration: none;
+        }
+
+            .jira-page-tabs-link a:hover {
+                text-decoration: underline;
+            }
 
     .jira-page-tabs .nav-link {
         border: 1px solid transparent;
@@ -1903,578 +2515,893 @@ a {
 .jira-tab-content .tab-pane.active {
     display: grid;
     gap: 18px;
+    /* Keep the pane at the shell's width so wide content (the 7 day columns, the grids)
+       scrolls inside its own box instead of stretching the toolbar out of view. */
+    grid-template-columns: minmax(0, 1fr);
 }
 
-.jira-icon-button {
+/* ---------------------------------------------------------------- Jira Worklist, Board tab
+   Stage 5.3. Subtasks by due date: one column a day, a calendar for the month.
+   Behavior: Content/js/jira-task-board.js; unsaved bar and save dialog: jira-worklist-tabs.js. */
+.jira-board {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.jira-board-totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+}
+
+    .jira-board-totals div {
+        display: grid;
+        gap: 2px;
+    }
+
+    .jira-board-totals dt {
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: var(--weight-medium);
+    }
+
+    .jira-board-totals dd {
+        font-size: var(--text-md);
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--weight-semibold);
+        margin: 0;
+    }
+
+.jira-board-bar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+}
+
+.jira-board-switch {
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+.jira-board-legend {
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-xs);
+    gap: var(--space-1) var(--space-3);
+    list-style: none;
+    margin: 0 0 0 auto;
     padding: 0;
 }
 
-    .jira-icon-button svg {
-        display: block;
+    .jira-board-legend li {
+        align-items: center;
+        display: inline-flex;
+        gap: var(--space-1);
     }
 
-/* ===== Tab: Quản lý công việc (board) — toolbar + board keep their own card box, like Jira Dashboard ===== */
+.jira-legend-swatch {
+    border-radius: 2px;
+    display: inline-block;
+    height: 8px;
+    width: 14px;
+}
+
+.jira-legend-swatch.is-done,
+.jira-load-fill.is-done {
+    background: var(--success);
+}
+
+.jira-legend-swatch.is-open,
+.jira-load-fill.is-open {
+    background: var(--accent-brand);
+}
+
+.jira-legend-swatch.is-over {
+    background: var(--danger);
+}
+
+[data-jira-board-alert]:empty {
+    display: none;
+}
+
+.jira-board-panel {
+    padding: var(--space-3);
+}
+
+.jira-board-help {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    margin: 0 0 var(--space-3);
+}
+
 .jira-board-root {
     overflow-x: auto;
-    padding-bottom: 6px;
 }
 
-.jira-board-columns {
-    align-items: flex-start;
-    display: flex;
-    gap: 12px;
+.jira-board-loading {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
 }
 
-.jira-board-day-col {
-    background: var(--jira-panel-alt);
-    border: 1px solid var(--jira-border);
-    border-radius: 12px;
+    .jira-board-loading .tbx-skeleton {
+        height: 28px;
+    }
+
+/* Week: one column a day; Saturday and Sunday are narrower. */
+.jira-week {
+    display: grid;
+    gap: var(--space-2);
+    /* Set per week by the script: empty Saturday and Sunday columns are narrower. */
+    grid-template-columns: var(--week-columns, repeat(7, minmax(150px, 1fr)));
+}
+
+.jira-day {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
     display: flex;
     flex-direction: column;
-    flex-shrink: 0;
-    max-width: 250px;
-    min-width: 230px;
-}
-
-    /* Weekend columns (T7, CN) sit slightly back so work days read first */
-    .jira-board-columns .jira-board-day-col:nth-child(6),
-    .jira-board-columns .jira-board-day-col:nth-child(7) {
-        background: color-mix(in srgb, var(--jira-panel-alt) 55%, transparent);
-    }
-
-    .jira-board-day-col.is-today {
-        background: color-mix(in srgb, var(--jira-mint) 7%, var(--jira-panel-alt));
-        border-color: var(--jira-mint);
-    }
-
-.jira-board-day-head {
-    border-bottom: 1px solid var(--jira-border-soft);
-    padding: 11px 12px;
-}
-
-.jira-board-day-label {
-    color: var(--jira-text);
-    font-size: 12.5px;
-    font-weight: 800;
-}
-
-.jira-board-day-count {
-    background: color-mix(in srgb, var(--jira-panel) 80%, transparent);
-    border-radius: 999px;
-    color: var(--jira-text-dim);
-    float: right;
-    font-size: 10.5px;
-    font-weight: 700;
-    min-width: 22px;
-    padding: 1px 7px;
-    text-align: center;
-}
-
-/* Sibling of .jira-board-day-head, so it needs its own horizontal padding
-   to keep the load bar clear of the column borders. */
-.jira-board-day-load {
-    align-items: center;
-    color: var(--jira-text);
-    display: flex;
-    font-size: 11px;
-    font-weight: 700;
-    gap: 10px;
-    padding: 9px 12px 11px;
-}
-
-    .jira-board-day-load > span:first-child {
-        flex-shrink: 0;
-        white-space: nowrap;
-    }
-
-/* Two stacked segments: logged time on finished subtasks, then estimate still outstanding. */
-.jira-board-load-bar {
-    background: color-mix(in srgb, var(--jira-border) 60%, var(--jira-panel));
-    border-radius: 999px;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jira-border) 70%, transparent);
-    display: flex;
-    flex: 1;
-    height: 8px;
+    min-height: 220px;
     min-width: 0;
+    transition: border-color var(--duration) var(--ease), background-color var(--duration) var(--ease);
+}
+
+    .jira-day.is-weekend {
+        background: var(--bg);
+    }
+
+    .jira-day.is-today {
+        border-color: var(--accent);
+        box-shadow: inset 0 2px 0 var(--accent);
+    }
+
+    .jira-day.is-drag-over,
+    .jira-cal-cell.is-drag-over {
+        background: var(--accent-tint);
+        border-color: var(--accent);
+    }
+
+.jira-day-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-3) 0;
+}
+
+.jira-day-name {
+    color: var(--muted);
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+    .jira-day-name strong {
+        color: var(--text);
+        font-size: var(--text-sm);
+        font-weight: var(--weight-semibold);
+    }
+
+    .jira-day.is-today .jira-day-name,
+    .jira-day.is-today .jira-day-name strong {
+        color: var(--accent-strong);
+        font-weight: var(--weight-semibold);
+    }
+
+.jira-day-count {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+}
+
+/* Load line: logged hours of done work (green) and estimates of open work (accent). */
+.jira-load {
+    display: grid;
+    gap: 3px;
+    padding: var(--space-2) var(--space-3) 0;
+}
+
+.jira-load-text {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.jira-load-bar {
+    background: var(--line);
+    border-radius: var(--radius-round);
+    display: flex;
+    height: 4px;
     overflow: hidden;
 }
 
-.jira-board-load-fill {
-    display: block;
+.jira-load-fill {
     height: 100%;
-    transition: width .25s ease;
 }
 
-    .jira-board-load-fill--done {
-        background: var(--jira-mint);
-    }
-
-    .jira-board-load-fill--open {
-        background: var(--jira-amber);
-    }
-
-.jira-board-day-body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 180px;
-    padding: 10px;
+.jira-load.is-over .jira-load-text {
+    color: var(--danger);
+    font-weight: var(--weight-medium);
 }
 
-    .jira-board-day-body.is-drag-over {
-        background: color-mix(in srgb, var(--jira-mint) 8%, transparent);
-        border-radius: 8px;
-        outline: 1.5px dashed var(--jira-mint);
-        outline-offset: -4px;
-    }
+.jira-load.is-over .jira-load-bar {
+    box-shadow: 0 0 0 1px var(--danger);
+}
 
-.jira-board-day-empty {
-    color: var(--jira-text-faint);
-    font-size: 11.5px;
-    padding: 16px 6px;
+.jira-day-body {
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-2);
+}
+
+.jira-day-empty {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    margin: 0;
+    padding: var(--space-2);
     text-align: center;
 }
 
-/* Month calendar: 7 fixed-width columns (minmax(0,…) stops long summaries from stretching them),
-   only the row height grows to fit every subtask. */
-.jira-cal-weekday-header,
-.jira-cal-grid {
+/* Cards */
+.jira-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    cursor: grab;
     display: grid;
-    gap: 8px;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-2);
+    transition: border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease), opacity var(--duration) var(--ease);
 }
 
-.jira-cal-weekday-header {
-    background: color-mix(in srgb, var(--jira-panel-alt) 60%, transparent);
-    border: 1px solid var(--jira-border-soft);
-    border-radius: 10px;
-    margin-bottom: 8px;
-    padding: 8px 0;
-}
-
-    .jira-cal-weekday-header span {
-        color: var(--jira-text-dim);
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: .04em;
-        min-width: 0;
-        text-align: center;
-        text-transform: uppercase;
+    .jira-card:hover {
+        border-color: var(--line-strong);
     }
 
-.jira-cal-cell {
-    background: var(--jira-panel-alt);
-    border: 1px solid var(--jira-border);
-    border-radius: 10px;
+    .jira-card:focus-visible,
+    .jira-cal-chip:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    /* Done work steps back: no fill, muted text (still readable, so no opacity). */
+    .jira-card.is-done {
+        background: var(--surface-2);
+        cursor: default;
+    }
+
+        .jira-card.is-done .jira-card-title,
+        .jira-card.is-done .jira-card-key {
+            color: var(--muted);
+        }
+
+    .jira-card.is-moved,
+    .jira-cal-chip.is-moved {
+        border-color: var(--accent);
+        border-style: dashed;
+    }
+
+    .jira-card.is-overdue {
+        box-shadow: inset 3px 0 0 var(--danger);
+    }
+
+    .jira-card.has-error {
+        border-color: var(--danger);
+    }
+
+    .jira-card.is-picked,
+    .jira-cal-chip.is-picked {
+        box-shadow: var(--shadow-popup), var(--focus-ring);
+    }
+
+    .jira-card.is-dragging,
+    .jira-cal-chip.is-dragging {
+        opacity: .4;
+    }
+
+.jira-card-top {
+    align-items: center;
     display: flex;
-    flex-direction: column;
-    min-height: 96px;
+    gap: var(--space-2);
     min-width: 0;
-    padding: 8px;
 }
 
-    /* Weekend columns (T7, CN) sit slightly back so work days read first */
-    .jira-cal-grid .jira-cal-cell:nth-child(7n + 6),
-    .jira-cal-grid .jira-cal-cell:nth-child(7n) {
-        background: color-mix(in srgb, var(--jira-panel-alt) 55%, transparent);
+.jira-card-key {
+    flex: 0 1 auto;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jira-card-move {
+    align-items: center;
+    flex: none;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-pill);
+    color: var(--muted);
+    display: inline-flex;
+    justify-content: center;
+    margin-left: auto;
+    min-height: 24px;
+    min-width: 24px;
+    padding: 0;
+}
+
+    .jira-card-move:hover,
+    .jira-card-move:focus-visible {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+.jira-card-title {
+    display: -webkit-box;
+    font-size: var(--text-sm);
+    line-height: 1.35;
+    margin: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.jira-card-meta {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+}
+
+    .jira-card-meta .tbx-pill {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+.jira-card-hours {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.jira-card-notes {
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-xs);
+    gap: 2px var(--space-2);
+}
+
+    .jira-card-notes .jira-late {
+        margin-left: 0;
+    }
+
+.jira-card-moved {
+    color: var(--accent-strong);
+    font-weight: var(--weight-medium);
+}
+
+.jira-card-error {
+    color: var(--danger);
+}
+
+/* Phone: a day strip picks the one column shown. */
+.jira-board-daystrip {
+    display: none;
+}
+
+.jira-daystrip-day {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    display: grid;
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: var(--text-xs);
+    gap: 0;
+    justify-items: center;
+    min-height: 44px;
+    padding: var(--space-1);
+}
+
+    .jira-daystrip-day strong {
+        color: var(--text);
+        font-size: var(--text-md);
+        font-weight: var(--weight-semibold);
+    }
+
+    .jira-daystrip-day.is-today {
+        border-color: var(--accent);
+    }
+
+    .jira-daystrip-day.is-active {
+        background: var(--accent-tint);
+        border-color: var(--accent);
+        color: var(--accent-strong);
+    }
+
+/* Month calendar */
+.jira-cal {
+    min-width: 640px;
+}
+
+.jira-cal-weekdays,
+.jira-cal-grid {
+    display: grid;
+    gap: var(--space-1);
+    grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, .7fr));
+}
+
+.jira-cal.is-no-weekend .jira-cal-weekdays,
+.jira-cal.is-no-weekend .jira-cal-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.jira-cal-weekdays {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    margin-bottom: var(--space-1);
+    text-align: center;
+}
+
+.jira-cal-cell {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-height: 92px;
+    min-width: 0;
+    padding: var(--space-1) var(--space-2) var(--space-2);
+}
+
+    .jira-cal-cell.is-weekend {
+        background: var(--bg);
     }
 
     .jira-cal-cell.is-today {
-        background: color-mix(in srgb, var(--jira-mint) 7%, var(--jira-panel-alt));
-        border-color: var(--jira-mint);
+        border-color: var(--accent);
     }
 
     .jira-cal-cell.is-other-month {
-        background: none;
+        background: transparent;
         border-style: dashed;
-        opacity: .45;
+        color: var(--muted);
+        opacity: .6;
     }
 
-.jira-cal-cell-head {
+.jira-cal-head {
     align-items: center;
     display: flex;
-    flex-shrink: 0;
-    gap: 6px;
-    justify-content: space-between;
-    margin-bottom: 6px;
+    gap: var(--space-1);
+    min-height: 22px;
 }
 
-.jira-cal-daynum {
-    color: var(--jira-text);
-    font-size: 12.5px;
-    font-weight: 800;
-}
-
-.jira-cal-cell.is-other-month .jira-cal-daynum {
-    color: var(--jira-text-faint);
-    font-weight: 600;
-}
-
-.jira-cal-cell.is-today .jira-cal-daynum {
-    color: var(--jira-mint);
-}
-
-.jira-cal-load {
-    background: color-mix(in srgb, var(--jira-panel) 80%, transparent);
-    border-radius: 999px;
-    color: var(--jira-text-dim);
-    font-size: 10px;
-    font-weight: 700;
-    padding: 1px 7px;
-    white-space: nowrap;
-}
-
-.jira-cal-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-}
-
-    .jira-cal-cards.is-drag-over {
-        background: color-mix(in srgb, var(--jira-mint) 8%, transparent);
-        border-radius: 6px;
-        outline: 1.5px dashed var(--jira-mint);
-        outline-offset: -2px;
+    .jira-cal-head .tbx-pill {
+        font-size: var(--text-xs);
     }
 
-.jira-cal-card {
-    background: var(--jira-panel);
-    border: 1px solid var(--jira-border);
-    border-left: 3px solid var(--jira-blue);
-    border-radius: 6px;
+.jira-cal-num {
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-semibold);
+}
+
+.jira-cal-hours {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+}
+
+    .jira-cal-hours.is-over {
+        color: var(--danger);
+        font-weight: var(--weight-semibold);
+    }
+
+.jira-cal-chips {
+    display: grid;
+    gap: 2px;
+}
+
+.jira-cal-chip {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
     cursor: grab;
-    font-size: 10.5px;
-    line-height: 1.35;
-    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
     overflow: hidden;
-    padding: 5px 7px;
+    padding: 1px var(--space-1);
     text-overflow: ellipsis;
-    transition: border-color .18s ease, box-shadow .18s ease;
     white-space: nowrap;
 }
 
-    .jira-cal-card.is-dragging {
-        opacity: .4;
-    }
-
-    .jira-cal-card.is-done {
-        background: color-mix(in srgb, var(--jira-mint) 6%, var(--jira-panel));
-        border-left-color: var(--jira-mint);
-        color: var(--jira-text-dim);
+    .jira-cal-chip.is-done {
+        background: transparent;
+        color: var(--muted);
         cursor: default;
     }
 
-    .jira-cal-card:hover {
-        border-color: var(--jira-blue);
-        box-shadow: 0 4px 10px rgba(15, 23, 42, .10);
+    .jira-cal-chip.is-overdue {
+        border-left: 3px solid var(--danger);
     }
 
-    .jira-cal-card .jira-board-card-key {
-        font-weight: 800;
-    }
-
-.jira-board-card {
-    background: var(--jira-panel);
-    border: 1px solid var(--jira-border);
-    border-radius: 8px;
-    cursor: grab;
-    padding: 10px 12px;
-}
-
-    .jira-board-card.is-dragging {
-        opacity: .4;
-    }
-
-    /* Finished subtasks are read-only history: no grab cursor, visually receded. */
-    .jira-board-card.is-done {
-        background: color-mix(in srgb, var(--jira-mint) 6%, var(--jira-panel));
-        border-left: 3px solid var(--jira-mint);
-        cursor: default;
-    }
-
-        .jira-board-card.is-done .jira-board-card-title {
-            color: var(--jira-text-dim);
-        }
-
-.jira-board-card-top {
-    align-items: center;
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 6px;
-}
-
-.jira-board-card-key {
-    color: var(--jira-text-faint);
-    font-size: 11px;
-}
-
-/* Element+class beats the plain .jira-board-card-key colour above, so the
-   subtask key still reads as a link inside board and calendar cards. */
-a.jira-board-card-key {
+.jira-cal-open {
+    align-self: flex-start;
+    background: none;
+    border: 0;
     color: var(--accent);
-    font-weight: 700;
-    text-decoration: none;
+    font-size: var(--text-xs);
+    padding: 0;
 }
 
-    a.jira-board-card-key:hover,
-    a.jira-board-card-key:focus {
-        color: color-mix(in srgb, var(--accent) 78%, var(--jira-text) 22%);
+    .jira-cal-open:hover,
+    .jira-cal-open:focus-visible {
         text-decoration: underline;
     }
 
-.jira-board-card-project {
-    background: var(--jira-panel-alt);
-    border-radius: 999px;
-    color: var(--jira-text-dim);
-    font-size: 10px;
-    font-weight: 700;
-    padding: 2px 8px;
+.jira-cal-open-narrow {
+    display: none;
 }
 
-.jira-board-card-title {
-    color: var(--jira-text);
-    font-size: 13px;
-    line-height: 1.4;
-    margin-bottom: 8px;
+.jira-board-move-item {
+    font-size: var(--text-sm);
+    margin: 0;
 }
 
-.jira-board-card-bottom {
+/* Floating "N changes not in Jira yet" bar and the write-to-Jira dialog. */
+/* Room under the page so the floating bar never hides the last rows or buttons. */
+body:has(.jira-unsaved-bar:not([hidden])) .jira-shell {
+    padding-bottom: 72px;
+}
+
+.jira-unsaved-bar {
     align-items: center;
-    display: flex;
-    gap: 6px;
-    justify-content: space-between;
-    margin-bottom: 6px;
-}
-
-.jira-board-card-due {
-    color: var(--jira-text-faint);
-    font-size: 10.5px;
-}
-
-.jira-board-overdue {
-    color: var(--jira-rose);
-    font-weight: 700;
-}
-
-.jira-board-card-hours {
-    color: var(--jira-text-faint);
-    font-size: 10.5px;
-}
-
-/* ===== Tab: Sắp xếp công việc tự động ===== */
-.jira-auto-filter-card {
-    background: var(--jira-panel-alt);
-    border: 1px solid var(--jira-border);
-    border-radius: 14px;
-    padding: 16px;
-}
-
-.jira-auto-filter-row {
-    align-items: flex-end;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-panel);
+    bottom: var(--space-4);
+    box-shadow: var(--shadow-popup);
     display: flex;
     flex-wrap: wrap;
-    gap: 14px;
+    gap: var(--space-2) var(--space-3);
+    left: 50%;
+    max-width: calc(100vw - 2 * var(--space-4));
+    padding: var(--space-2) var(--space-3);
+    position: fixed;
+    transform: translateX(-50%);
+    z-index: 1030;
 }
 
-.jira-auto-filter-group {
+    .jira-unsaved-bar[hidden] {
+        display: none;
+    }
+
+    .jira-unsaved-bar > svg {
+        color: var(--warning);
+        flex: none;
+    }
+
+.jira-unsaved-text {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.jira-save-intro {
+    font-size: var(--text-sm);
+}
+
+.jira-save-list {
+    display: grid;
+    gap: var(--space-1);
+    list-style: none;
+    margin: 0;
+    max-height: 50vh;
+    overflow-y: auto;
+    padding: 0;
+}
+
+.jira-save-item {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    display: grid;
+    font-size: var(--text-sm);
+    gap: 2px var(--space-2);
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--space-2);
+}
+
+    .jira-save-item.is-ok {
+        background: var(--success-tint);
+    }
+
+    .jira-save-item.is-error {
+        background: var(--danger-tint);
+    }
+
+.jira-save-key {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+}
+
+.jira-save-summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jira-save-dates,
+.jira-save-result {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    grid-column: 1 / -1;
+}
+
+    .jira-save-result:empty {
+        display: none;
+    }
+
+.jira-save-item.is-ok .jira-save-result {
+    color: var(--success);
+}
+
+.jira-save-item.is-error .jira-save-result {
+    color: var(--danger);
+}
+
+@media (max-width: 899.98px) {
+    .jira-board-legend {
+        margin-left: 0;
+    }
+
+    .jira-board-daystrip:not([hidden]) {
+        display: flex;
+        gap: var(--space-1);
+        margin-bottom: var(--space-2);
+    }
+
+    .jira-week {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+        .jira-week .jira-day:not(.is-selected) {
+            display: none;
+        }
+
+    .jira-day {
+        min-height: 160px;
+    }
+}
+
+/* Phone month: a compact calendar; each day opens its cards in the side panel. */
+@media (max-width: 599.98px) {
+    .jira-cal {
+        min-width: 0;
+    }
+
+    .jira-cal-weekdays,
+    .jira-cal-grid {
+        gap: 2px;
+    }
+
+    .jira-cal-cell {
+        min-height: 56px;
+        padding: 2px var(--space-1);
+    }
+
+    .jira-cal-head {
+        flex-wrap: wrap;
+    }
+
+        .jira-cal-head .tbx-pill,
+        .jira-cal-chips,
+        .jira-cal-open-wide {
+            display: none;
+        }
+
+    .jira-cal-hours {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .jira-cal-open-narrow {
+        display: inline;
+    }
+}
+
+@media (max-width: 599.98px) {
+    /* The floating bar spans the screen instead of shrinking into a narrow box. */
+    .jira-unsaved-bar {
+        left: var(--space-3);
+        max-width: none;
+        right: var(--space-3);
+        transform: none;
+    }
+
+    body:has(.jira-unsaved-bar:not([hidden])) .jira-shell {
+        padding-bottom: 120px;
+    }
+}
+
+/* ---------------------------------------------------------------- desktop: after "Quit Toolkit" */
+.desktop-exited {
+    align-items: center;
+    background: var(--bg);
+    color: var(--text);
     display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-width: 160px;
+    font-family: var(--font-sans);
+    justify-content: center;
+    margin: 0;
+    min-height: 100vh;
+    padding: var(--space-4);
 }
 
-.jira-auto-filter-grow {
-    flex: 1;
-    min-width: 220px;
+.desktop-exited-panel {
+    align-items: center;
+    display: grid;
+    gap: var(--space-3);
+    justify-items: center;
+    max-width: 420px;
+    padding: var(--space-6);
+    text-align: center;
 }
 
-.jira-auto-grids {
+/* The offline page (Views/App/Offline.cshtml) has one block per language; one is shown. */
+.offline-block {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: center;
+}
+
+.desktop-exited-title {
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+}
+
+.desktop-exited-text {
+    color: var(--muted);
+    font-size: var(--text-md);
+    margin: 0;
+}
+
+/* ---------------------------------------------------------------- a new version is deployed (site.js) */
+.tbx-update-bar {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-popup);
+    color: var(--text);
     display: flex;
-    gap: 16px;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    left: 50%;
+    max-width: calc(100vw - 2 * var(--space-4));
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    position: fixed;
+    top: calc(var(--header-height) + var(--space-2));
+    transform: translateX(-50%);
+    z-index: 1080;
 }
 
-.jira-auto-grid-col {
-    flex: 1;
+.tbx-update-bar-text {
+    flex: 1 1 auto;
     min-width: 0;
 }
 
-.jira-auto-grid-head {
-    align-items: center;
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 10px;
+/* ---------------------------------------------------------------- move Toolkit data (Account > Personal data) */
+.account-subtitle {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: var(--space-4) 0 var(--space-1);
 }
 
-.jira-auto-grid-count,
-.jira-auto-grid-hint {
-    color: var(--jira-text-faint);
-    font-size: 12px;
+.data-transfer-form {
+    display: grid;
+    gap: var(--space-2);
+    max-width: 520px;
 }
 
-.jira-auto-grid-actions {
-    align-items: center;
-    display: flex;
-    gap: 8px;
+.data-transfer-preview {
+    display: grid;
+    gap: var(--space-2);
 }
 
-.jira-auto-grid-host {
-    background: var(--jira-panel);
-    border: 1px solid var(--jira-border);
-    border-radius: 12px;
-    overflow: hidden;
-}
-
-    .jira-auto-grid-host .tabulator-tableholder {
-        overflow-x: auto;
-    }
-
-.jira-due-editor {
-    background: var(--jira-panel-alt);
-    border: 1px solid var(--jira-border);
-    border-radius: 6px;
-    color: var(--jira-text);
-    padding: 4px 6px;
+.data-transfer-table {
+    border-collapse: collapse;
+    max-width: 520px;
     width: 100%;
 }
 
-.jira-auto-day-group-sum {
-    color: var(--jira-text-dim);
-    font-weight: 500;
-}
-
-.jira-auto-config-summary {
-    color: var(--jira-text-dim);
-    font-size: 13px;
-}
-
-.jira-auto-config-section {
-    border-bottom: 1px solid var(--jira-border-soft);
-    margin-bottom: 18px;
-    padding-bottom: 16px;
-}
-
-    .jira-auto-config-section:last-of-type {
-        border-bottom: none;
-        margin-bottom: 0;
-        padding-bottom: 0;
+    .data-transfer-table th {
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: var(--weight-semibold);
+        padding: var(--space-2) var(--space-3);
+        text-align: center;
     }
 
-.jira-auto-config-title {
-    font-weight: 700;
-    margin-bottom: 4px;
-}
-
-.jira-auto-config-hint {
-    color: var(--jira-text-faint);
-    font-size: 11.5px;
-    margin-bottom: 10px;
-}
-
-.jira-auto-manual-list {
-    background: var(--jira-panel-alt);
-    border: 1px solid var(--jira-border);
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    max-height: 150px;
-    overflow-y: auto;
-    padding: 8px 10px;
-}
-
-.jira-auto-manual-item {
-    align-items: center;
-    cursor: pointer;
-    display: flex;
-    font-size: 12.5px;
-    gap: 8px;
-}
-
-.jira-auto-manual-key {
-    color: var(--jira-text-faint);
-    font-family: var(--app-font-family);
-}
-
-.jira-auto-crit-row {
-    align-items: center;
-    background: var(--jira-panel-alt);
-    border: 1px solid var(--jira-border);
-    border-radius: 8px;
-    display: flex;
-    gap: 8px;
-    margin-bottom: 6px;
-    padding: 8px 10px;
-}
-
-.jira-auto-crit-label {
-    flex: 1;
-    font-size: 12.5px;
-}
-
-.jira-auto-crit-btn {
-    background: var(--jira-panel);
-    border: 1px solid var(--jira-border);
-    border-radius: 6px;
-    color: var(--jira-text-dim);
-    flex-shrink: 0;
-    font-size: 11px;
-    height: 24px;
-    width: 24px;
-}
-
-    .jira-auto-crit-btn:disabled {
-        cursor: not-allowed;
-        opacity: .3;
+    .data-transfer-table td {
+        border-bottom: 1px solid var(--line);
+        padding: var(--space-2) var(--space-3);
+        text-align: left;
     }
 
-.jira-auto-cap-mode-row {
-    display: flex;
-    gap: 18px;
-    margin-bottom: 10px;
-}
+    .data-transfer-table td.is-number {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+    }
 
-.jira-auto-cap-row {
-    align-items: center;
-    display: flex;
-    gap: 8px;
-}
-
-.jira-auto-cap-input {
-    width: 100px;
-}
-
-.jira-auto-cap-preview {
-    color: var(--jira-text-dim);
-    font-size: 12.5px;
-}
-
-.jira-auto-config-row {
+/* ---------------------------------------------------------------- desktop license and release notices (_DesktopNotices) */
+.tbx-desktop-notice {
     align-items: center;
     display: flex;
     flex-wrap: wrap;
-    gap: 20px;
-    margin-bottom: 12px;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-4);
+    padding: var(--space-2) var(--space-3);
 }
 
-.jira-auto-config-checkbox {
-    margin-top: 18px;
+    .tbx-desktop-notice > .tbx-icon {
+        color: var(--muted);
+    }
+
+.tbx-desktop-notice-text {
+    flex: 1 1 260px;
+    margin: 0;
+    min-width: 0;
 }
 
-@media (max-width: 1150px) {
-    .jira-auto-grids {
-        flex-direction: column;
-    }
+.tbx-desktop-notice-sub {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0;
+    white-space: pre-line;
 }
 
-@media (max-width: 991.98px) {
-    .jira-board-columns {
-        gap: 10px;
+/* The release number at the bottom of the account menu. */
+.account-dropdown-version {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    margin: 0;
+    padding: var(--space-1) var(--space-3) var(--space-2);
+}
+
+/* ------------------------------------------------------------------ kept screens
+   A screen inside the shell's frame (Infrastructure/Web/ScreenFrames.cs): no sidebar or header,
+   so pages that subtract the header height from the window fill the frame; the frame lets the
+   shell's background show through, like the content area does on a plain page. */
+html[data-embedded] {
+    --header-height: 0px;
+}
+
+    html[data-embedded] body {
+        background: transparent;
     }
 
-    .jira-auto-filter-row {
-        align-items: stretch;
-        flex-direction: column;
+    html[data-embedded] .app-shell {
+        min-height: 100vh;
     }
+
+.account-max-screens .form-control {
+    max-width: 160px;
 }

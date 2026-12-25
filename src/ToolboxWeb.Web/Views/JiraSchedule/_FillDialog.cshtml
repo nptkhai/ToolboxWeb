@@ -1,0 +1,27 @@
+@*
+    "Fill the day" on the Schedule screen (Content/js/jira-schedule-fill.js): what may have been done
+    on a past day that lacks hours. It changes the draft only; time and dates go to Jira from the log
+    dialog (Views/JiraRequests/_LogDialog.cshtml).
+*@
+<div class="modal fade" id="sch-fill-modal" tabindex="-1" aria-labelledby="sch-fill-title" aria-hidden="true" data-sch-layer>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" data-sch-fill-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="sch-fill-title" data-sch-fill-title></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p>@T["JiraSchedule.Fill.Intro"]</p>
+                <div class="sch-fill-total" role="status"><span data-sch-fill-sum></span><strong data-sch-fill-state></strong></div>
+                <span class="sch-meter is-past" aria-hidden="true" data-sch-fill-meter></span>
+                <div data-sch-fill-list></div>
+                <p class="wf-muted sch-fill-closed" data-sch-fill-note hidden></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="button" class="btn btn-outline-secondary" data-sch-fill-place>@T["JiraSchedule.Fill.Place"]</button>
+                <button type="submit" class="btn btn-primary" data-sch-fill-ok><tbx-icon name="clock" />@T["JiraSchedule.Fill.Submit"]</button>
+            </div>
+        </form>
+    </div>
+</div>

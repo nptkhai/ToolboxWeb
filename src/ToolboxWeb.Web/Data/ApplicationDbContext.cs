@@ -19,6 +19,62 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<PromptTemplate> PromptTemplates => Set<PromptTemplate>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
     public DbSet<TabulatorTask> TabulatorTasks => Set<TabulatorTask>();
+    public DbSet<JiraCatalog> JiraCatalogs => Set<JiraCatalog>();
+    public DbSet<JiraStatSnapshot> JiraStatSnapshots => Set<JiraStatSnapshot>();
+    public DbSet<FileRoot> FileRoots => Set<FileRoot>();
+    public DbSet<AiConnection> AiConnections => Set<AiConnection>();
+    public DbSet<AiSettings> AiSettings => Set<AiSettings>();
+    public DbSet<AiRun> AiRuns => Set<AiRun>();
+    public DbSet<AiMcpClient> AiMcpClients => Set<AiMcpClient>();
+    public DbSet<SyncDevice> SyncDevices => Set<SyncDevice>();
+    public DbSet<SyncRequest> SyncRequests => Set<SyncRequest>();
+    public DbSet<SyncBaseItem> SyncBaseItems => Set<SyncBaseItem>();
+    public DbSet<SyncConflict> SyncConflicts => Set<SyncConflict>();
+
+    /// <summary>
+    /// On while items from another copy or a backup are written (SyncRecordStore): they keep the
+    /// change time they come with.
+    /// </summary>
+    internal bool KeepChangeTimes { get; set; }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampChanges();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        StampChanges();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // Counting a use is not a change of the item: it would win over a real edit on the other side.
+    private static readonly HashSet<string> Counters =
+        [nameof(QuickLink.OpenCount), nameof(QuickLink.LastOpenedAt), nameof(PromptTemplate.UseCount), nameof(PromptTemplate.LastUsedAt)];
+
+    private void StampChanges()
+    {
+        if (KeepChangeTimes)
+        {
+            return;
+        }
+
+        ChangeTracker.DetectChanges();
+        var now = DateTime.UtcNow;
+        // New rows already carry the time they were made.
+        foreach (var entry in ChangeTracker.Entries<ISyncItem>().ToList())
+        {
+            var changed = entry.State == EntityState.Modified && entry.Properties.Any(x => x.IsModified && !Counters.Contains(x.Metadata.Name))
+                // The server fields of a note are an owned entry of their own.
+                || entry.State is EntityState.Modified or EntityState.Unchanged
+                    && entry.References.Any(x => x.TargetEntry is { State: EntityState.Modified or EntityState.Added } target && target.Metadata.IsOwned());
+            if (changed)
+            {
+                entry.Entity.ChangedAtUtc = now;
+            }
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -61,13 +117,134 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         {
             entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
             entity.Property(x => x.Description).HasMaxLength(1000);
+            entity.Property(x => x.Priority).HasConversion<int>();
             entity.HasIndex(x => new { x.UserId, x.Status, x.DueDate });
+        });
+
+        builder.Entity<JiraCatalog>(entity =>
+        {
+            entity.Property(x => x.BaseUrl).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Kind).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Data).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.BaseUrl, x.Kind }).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<JiraStatSnapshot>(entity =>
+        {
+            entity.Property(x => x.BaseUrl).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Data).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.BaseUrl, x.Year }).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<FileRoot>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Path).HasMaxLength(1024).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.SortOrder });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiConnection>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.BaseUrl).HasMaxLength(300);
+            entity.Property(x => x.Model).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Effort).HasMaxLength(20);
+            entity.Property(x => x.CheckResult).HasMaxLength(40);
+            entity.HasIndex(x => new { x.UserId, x.SortOrder });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiSettings>(entity =>
+        {
+            entity.Property(x => x.Data).IsRequired();
+            entity.HasIndex(x => x.UserId).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiRun>(entity =>
+        {
+            entity.Property(x => x.Feature).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.ConnectionName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.ConnectionKind).HasMaxLength(20);
+            entity.Property(x => x.Model).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.IssueKey).HasMaxLength(60);
+            entity.Property(x => x.Outcome).HasMaxLength(40).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AiMcpClient>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.App).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.LastTool).HasMaxLength(40);
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Each of these names the same item in every copy of Toolkit (docs/BACKUP_SYNC.md).
+        builder.Entity<Note>().HasIndex(x => new { x.UserId, x.SyncId }).IsUnique();
+        builder.Entity<ChecklistItem>().HasIndex(x => new { x.UserId, x.SyncId }).IsUnique();
+        builder.Entity<FocusSession>().HasIndex(x => new { x.UserId, x.SyncId }).IsUnique();
+        builder.Entity<QuickLink>().HasIndex(x => new { x.UserId, x.SyncId }).IsUnique();
+        builder.Entity<PromptTemplate>().HasIndex(x => new { x.UserId, x.SyncId }).IsUnique();
+        builder.Entity<ActivityLog>().HasIndex(x => new { x.UserId, x.SyncId }).IsUnique();
+
+        builder.Entity<SyncDevice>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.DeviceId).HasMaxLength(80);
+            entity.Property(x => x.AppVersion).HasMaxLength(40);
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SyncRequest>(entity =>
+        {
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.BackupId).HasMaxLength(80);
+            entity.Property(x => x.Outcome).HasMaxLength(20);
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt });
+            entity.HasOne(x => x.SyncDevice).WithMany().HasForeignKey(x => x.SyncDeviceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SyncBaseItem>(entity =>
+        {
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Key).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.LocalHash).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.RemoteHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.Kind, x.Key }).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SyncConflict>(entity =>
+        {
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Key).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Data).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<FocusSession>(entity =>
         {
             entity.Property(x => x.Note).HasMaxLength(500);
             entity.HasIndex(x => new { x.UserId, x.CompletedAt });
+            entity.HasOne(x => x.ChecklistItem)
+                .WithMany()
+                .HasForeignKey(x => x.ChecklistItemId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         builder.Entity<QuickLink>(entity =>

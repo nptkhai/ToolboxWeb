@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Constants;
 using Microsoft.Extensions.Options;
 using ToolboxWeb.Web.Domain;
+using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.ViewModels.Jira;
 
@@ -16,22 +18,32 @@ public class LoginModel : PageModel
 {
     private const string LocalMode = "local";
     private const string JiraMode = "jira";
+    private const string RegisterMode = "register";
 
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly UserManager<ApplicationUser> _userManager;
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly IJiraAuthService _jiraAuth;
     private readonly IOptions<JiraOptions> _jiraOptions;
+    private readonly AppModeInfo _mode;
+    private readonly ILogger<LoginModel> _logger;
 
     public LoginModel(
         SignInManager<ApplicationUser> signInManager,
+        UserManager<ApplicationUser> userManager,
         IStringLocalizer<SharedResource> localizer,
         IJiraAuthService jiraAuth,
-        IOptions<JiraOptions> jiraOptions)
+        IOptions<JiraOptions> jiraOptions,
+        AppModeInfo mode,
+        ILogger<LoginModel> logger)
     {
         _signInManager = signInManager;
+        _userManager = userManager;
         _localizer = localizer;
         _jiraAuth = jiraAuth;
         _jiraOptions = jiraOptions;
+        _mode = mode;
+        _logger = logger;
     }
 
     [BindProperty]
@@ -40,12 +52,33 @@ public class LoginModel : PageModel
     [BindProperty]
     public JiraLoginInputModel JiraInput { get; set; } = new();
 
+    // Bound by OnPostRegisterAsync only, so a failed sign-in does not mark the register fields as missing.
+    public RegisterInputModel RegisterInput { get; private set; } = new();
+
     public string ReturnUrl { get; private set; } = string.Empty;
     public string? LocalErrorMessage { get; private set; }
     public string? JiraErrorMessage { get; private set; }
-    public string ActiveMode { get; private set; } = LocalMode;
+    public string ActiveMode { get; private set; } = JiraMode;
 
-    public IActionResult OnGet(string? returnUrl = null)
+    public class RegisterInputModel
+    {
+        [Required(ErrorMessage = "Account.Validation.Required")]
+        [EmailAddress(ErrorMessage = "Account.Validation.Email")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Account.Validation.Required")]
+        [StringLength(100, MinimumLength = 6, ErrorMessage = "Account.Validation.PasswordLength")]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = string.Empty;
+
+        [DataType(DataType.Password)]
+        [Compare(nameof(Password), ErrorMessage = "Account.Validation.PasswordMismatch")]
+        public string? ConfirmPassword { get; set; }
+    }
+
+    // Opens on the Jira panel; mode=local opens the Toolkit one (the way back from pages only Toolkit accounts use),
+    // mode=register the register form (the old Register address and the header button).
+    public IActionResult OnGet(string? returnUrl = null, string? mode = null)
     {
         if (User.Identity?.IsAuthenticated == true)
         {
@@ -55,12 +88,23 @@ public class LoginModel : PageModel
 
         ReturnUrl = NormalizeReturnUrl(returnUrl);
         JiraInput.BaseUrl = _jiraOptions.Value.DefaultBaseUrl;
-        ActiveMode = LocalMode;
+        ActiveMode = _mode.IsWeb ? JiraMode : mode?.ToLowerInvariant() switch
+        {
+            LocalMode => LocalMode,
+            RegisterMode => RegisterMode,
+            _ => JiraMode
+        };
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
     {
+        // The web copy has no Toolkit accounts: Jira sign-in only (OnPostJiraAsync).
+        if (_mode.IsWeb)
+        {
+            return NotFound();
+        }
+
         ReturnUrl = NormalizeReturnUrl(returnUrl);
         JiraInput.BaseUrl = _jiraOptions.Value.DefaultBaseUrl;
         ActiveMode = LocalMode;
@@ -74,7 +118,13 @@ public class LoginModel : PageModel
         var result = await _signInManager.PasswordSignInAsync(LocalInput.Email.Trim(), LocalInput.Password, LocalInput.RememberMe, lockoutOnFailure: false);
         if (result.Succeeded)
         {
-            return LocalRedirect(ResolveReturnUrl(returnUrl, preferJiraDashboard: false));
+            return LocalRedirect(ResolveReturnUrl(returnUrl, isJiraUser: false));
+        }
+
+        // Accounts with two-factor authentication continue with a code from the authenticator app.
+        if (result.RequiresTwoFactor)
+        {
+            return RedirectToPage("./LoginWith2fa", new { returnUrl, rememberMe = LocalInput.RememberMe });
         }
 
         if (result.IsLockedOut)
@@ -103,26 +153,65 @@ public class LoginModel : PageModel
         var result = await _jiraAuth.SignInAsync(HttpContext, JiraInput.BaseUrl, JiraInput.Username, JiraInput.Password);
         if (result.Succeeded)
         {
-            return LocalRedirect(ResolveReturnUrl(returnUrl, preferJiraDashboard: true));
+            return LocalRedirect(ResolveReturnUrl(returnUrl, isJiraUser: true));
         }
 
         JiraErrorMessage = string.IsNullOrWhiteSpace(result.Message) ? _localizer["Jira.LoginFailed"].Value : result.Message;
         return Page();
     }
 
-    private string ResolveReturnUrl(string? returnUrl, bool preferJiraDashboard = false)
+    /// <summary>
+    /// New Toolkit account with email and password. Accounts are usable at once
+    /// (RequireConfirmedAccount is off and no email sender is configured).
+    /// </summary>
+    public async Task<IActionResult> OnPostRegisterAsync([Bind(Prefix = nameof(RegisterInput))] RegisterInputModel registerInput, string? returnUrl = null)
+    {
+        if (_mode.IsWeb)
+        {
+            return NotFound();
+        }
+
+        ReturnUrl = NormalizeReturnUrl(returnUrl);
+        JiraInput.BaseUrl = _jiraOptions.Value.DefaultBaseUrl;
+        ActiveMode = RegisterMode;
+        RegisterInput = registerInput;
+
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        var email = registerInput.Email.Trim();
+        var user = new ApplicationUser { UserName = email, Email = email };
+        var result = await _userManager.CreateAsync(user, registerInput.Password);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors)
+            {
+                ModelState.AddModelError(string.Empty, error.Description);
+            }
+
+            return Page();
+        }
+
+        _logger.LogInformation("A user created a new account with a password.");
+        await _signInManager.SignInAsync(user, isPersistent: false);
+        return LocalRedirect(ResolveReturnUrl(returnUrl, isJiraUser: false));
+    }
+
+    private string ResolveReturnUrl(string? returnUrl, bool isJiraUser = false)
     {
         var normalizedReturnUrl = NormalizeReturnUrl(returnUrl);
         if (!string.IsNullOrWhiteSpace(normalizedReturnUrl))
         {
-            if (preferJiraDashboard || !IsJiraOnlyPath(normalizedReturnUrl))
+            if (isJiraUser || !IsJiraOnlyPath(normalizedReturnUrl))
             {
                 return normalizedReturnUrl;
             }
         }
 
-        return preferJiraDashboard
-            ? (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml) ?? "/jira-dashboard.html")
+        return isJiraUser
+            ? (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html")
             : (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html");
     }
 
@@ -131,17 +220,5 @@ public class LoginModel : PageModel
         return Url.IsLocalUrl(returnUrl) ? returnUrl! : string.Empty;
     }
 
-    private static bool IsJiraOnlyPath(string returnUrl)
-    {
-        if (string.IsNullOrWhiteSpace(returnUrl))
-        {
-            return false;
-        }
-
-        var path = returnUrl.Split('?', '#')[0];
-        return string.Equals(path, "/jira-dashboard", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(path, "/jira-dashboard.html", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(path, "/jira-worklist", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(path, "/jira-worklist.html", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsJiraOnlyPath(string returnUrl) => ToolboxRouteSlugs.IsJiraScreen(returnUrl);
 }

@@ -1,0 +1,235 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Services
+@model string
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
+@*
+    Catalogs (Jira group), two or three tabs. "Catalogs": one line per catalog in three groups with its
+    count, last sync, "View" (a dialog to look through the items) and "Sync", plus "Sync all".
+    "Settings": waiting statuses, parent issue types, projects for Versions; its Cancel/Save bar
+    shows only while something is changed. The rows are filled by Content/js/jira-catalog-page.js
+    from window.ToolboxJiraCatalog, so the web copy (catalogs in the browser) shares the page.
+    "AI connections" (_AiConnections.cshtml): only where AiAccess allows AI (the desktop, and listed accounts of the IIS site).
+*@
+@{
+    ViewData["Title"] = T["JiraCatalog.Title"];
+    string Text(string key) => T[key].Value;
+    var kinds = JiraCatalogKinds.All;
+    var icons = new Dictionary<string, string>
+    {
+        [JiraCatalogKinds.Projects] = "folder-open",
+        [JiraCatalogKinds.Statuses] = "circle-check",
+        [JiraCatalogKinds.IssueTypes] = "blocks",
+        [JiraCatalogKinds.SubTaskTypes] = "list-checks",
+        [JiraCatalogKinds.Priorities] = "arrow-up",
+        [JiraCatalogKinds.Resolutions] = "check",
+        [JiraCatalogKinds.Filters] = "star",
+        [JiraCatalogKinds.Users] = "user",
+        [JiraCatalogKinds.Versions] = "history",
+        [JiraCatalogKinds.Workflows] = "workflow",
+        [JiraCatalogKinds.Config] = "settings"
+    };
+    string[] keys =
+    [
+        "Summary", "SummaryEmpty", "NoteServer", "NoteBrowser", "NotSynced", "Syncing", "SyncDone", "SyncPartial",
+        "SyncFailed", "ViewTitle", "SearchEmpty", "ShowingFirst", "LoadFailed", "Settings.Saved", "Settings.SaveFailed",
+        "Settings.NeedProjects", "Col.Key", "Col.Name", "Col.Category", "Col.Lead", "Col.Group", "Col.Subtask", "Col.Jql",
+        "Col.Username", "Col.Project", "Col.Released", "Col.ReleaseDate", "Col.Item", "Col.Value", "Category.new",
+        "Category.indeterminate", "Category.done", "Category.undefined", "Config.hoursPerDay", "Config.daysPerWeek",
+        "Config.version", "Config.title", "Config.subTaskTypeField", "Config.timeFormat", "Config.defaultUnit", "Yes", "No",
+        "Progress", "Wf.Summary", "Wf.TypesTitle", "Wf.WorkflowsTitle", "Wf.Scheme", "Wf.IssueType", "Wf.Workflow", "Wf.Source",
+        "Wf.Mapped", "Wf.Default", "Wf.UsedBy", "Wf.From", "Wf.Step", "Wf.To", "Wf.Statuses", "Wf.NoSteps", "Wf.Missing",
+        "Wf.SchemeProjects", "Wf.Unused", "Wf.ViewAs", "Wf.Diagram", "Wf.Table", "Wf.ZoomIn", "Wf.ZoomOut", "Wf.Fit",
+        "Wf.SavePng", "Wf.Matrix", "Wf.MatrixCorner", "Wf.PickStatus", "Wf.StepsFrom", "Wf.NoStepsFrom", "Wf.DiagramFailed", "Wf.PngFailed"
+    ];
+    var text = keys.ToDictionary(k => k, k => Text("JiraCatalog." + k));
+    foreach (var kind in kinds)
+    {
+        text["Kind." + kind] = Text("JiraCatalog.Kind." + kind);
+    }
+
+    var pageConfig = new { kinds, defaultWaiting = JiraRules.DefaultWaitingStatuses, defaultParentTypes = JiraRules.DefaultParentSyncTypes, echartsUrl = Url.Content("~/vendor/echarts/js/echarts.min.js"), text };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-catalog.css" asp-append-version="true" />
+    @if (AiAccess.IsAllowed)
+    {
+        <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    }
+}
+
+<div class="jc-page" data-jira-catalog-page>
+    <section class="tbx-panel jc-panel" aria-label="@T["JiraCatalog.Title"]">
+        <ul class="nav nav-tabs jc-tabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="jc-tab-list" data-bs-toggle="tab" data-bs-target="#jc-list-pane" type="button" role="tab" aria-controls="jc-list-pane" aria-selected="true">@T["JiraCatalog.Title"]</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="jc-tab-settings" data-bs-toggle="tab" data-bs-target="#jc-settings-pane" type="button" role="tab" aria-controls="jc-settings-pane" aria-selected="false">@T["JiraCatalog.Settings.Title"]<span class="jc-tab-dirty" data-jc-dirty-mark hidden><span class="visually-hidden">@T["JiraCatalog.Settings.Unsaved"]</span></span></button>
+            </li>
+            @if (AiAccess.IsAllowed)
+            {
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="jc-tab-ai" data-bs-toggle="tab" data-bs-target="#jc-ai-pane" type="button" role="tab" aria-controls="jc-ai-pane" aria-selected="false">@T["Ai.Tab"]</button>
+                </li>
+            }
+        </ul>
+
+        <div class="tab-content">
+            <div class="tab-pane show active" id="jc-list-pane" role="tabpanel" aria-labelledby="jc-tab-list">
+                <div class="tbx-toolbar jc-bar" role="toolbar" aria-label="@T["JiraCatalog.Toolbar"]">
+                    <p class="tbx-toolbar-summary" data-jc-summary aria-live="polite">@T["JiraCatalog.Loading"]</p>
+                    <button type="button" class="btn tbx-icon-button" aria-expanded="false" aria-controls="jc-note"
+                            title="@T["JiraCatalog.About"]" aria-label="@T["JiraCatalog.About"]" data-jc-about>
+                        <tbx-icon name="info" />
+                    </button>
+                    <span class="tbx-toolbar-spacer"></span>
+                    <button type="button" class="btn btn-primary" data-jc-sync-all disabled>
+                        <tbx-icon name="refresh-cw" />@T["JiraCatalog.SyncAll"]
+                    </button>
+                </div>
+                <p class="jc-note jc-about" id="jc-note" data-jc-note hidden></p>
+
+                <table class="jc-list">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="jc-col-name">@T["JiraCatalog.Col.Name"]</th>
+                            <th scope="col" class="jc-col-count">@T["JiraCatalog.Col.Count"]</th>
+                            <th scope="col" class="jc-col-time">@T["JiraCatalog.Col.Synced"]</th>
+                            <th scope="col" class="jc-col-actions"><span class="visually-hidden">@T["JiraCatalog.Col.Actions"]</span></th>
+                        </tr>
+                    </thead>
+                    @foreach (var (group, groupKinds) in JiraCatalogKinds.Groups)
+                    {
+                        <tbody>
+                            <tr class="jc-group">
+                                <th scope="rowgroup" colspan="4">@T[$"JiraCatalog.Group.{group}"]</th>
+                            </tr>
+                            @foreach (var kind in groupKinds)
+                            {
+                                var name = T[$"JiraCatalog.Kind.{kind}"];
+                                <tr class="jc-row" data-jc-kind="@kind">
+                                    <th scope="row" class="jc-col-name">
+                                        <span class="jc-name">
+                                            <tbx-icon name="@icons[kind]" />
+                                            <span class="jc-title">@name</span>
+                                            <span class="jc-hint" title="@T[$"JiraCatalog.Hint.{kind}"]" data-jc-hint>@T[$"JiraCatalog.Hint.{kind}"]</span>
+                                            @if (kind == JiraCatalogKinds.Versions)
+                                            {
+                                                <button type="button" class="btn btn-link jc-link" data-jc-pick-projects hidden>@T["JiraCatalog.PickVersionProjects"]</button>
+                                            }
+                                        </span>
+                                        <span class="jc-error" data-jc-error hidden></span>
+                                    </th>
+                                    <td class="jc-col-count"><span data-jc-count>–</span><span class="jc-unit"> @T["JiraCatalog.Unit"]</span></td>
+                                    <td class="jc-col-time"><time data-jc-time></time></td>
+                                    <td class="jc-col-actions">
+                                        <span class="jc-actions">
+                                            <button type="button" class="btn tbx-icon-button" data-jc-view disabled
+                                                    title="@T["JiraCatalog.View"]" aria-label="@T["JiraCatalog.ViewOne", name]">
+                                                <tbx-icon name="eye" />
+                                            </button>
+                                            <button type="button" class="btn tbx-icon-button" data-jc-sync disabled
+                                                    title="@T["JiraCatalog.Sync"]" aria-label="@T["JiraCatalog.SyncOne", name]">
+                                                <tbx-icon name="refresh-cw" />
+                                            </button>
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    }
+                </table>
+            </div>
+
+            <div class="tab-pane" id="jc-settings-pane" role="tabpanel" aria-labelledby="jc-tab-settings">
+                @* data-no-unsaved: the page script counts the changes itself (Toolbox.pendingChanges). *@
+                <form class="jc-settings" novalidate data-jc-settings data-no-unsaved>
+                    <div class="jc-setting">
+                        <div class="jc-setting-text">
+                            <label class="tbx-field-label" for="jc-waiting">@T["JiraCatalog.Settings.Waiting"]</label>
+                            <p class="tbx-field-hint" id="jc-waiting-hint">@T["JiraCatalog.Settings.WaitingHint"]</p>
+                            <button type="button" class="btn btn-link jc-link" aria-describedby="jc-waiting-hint" data-jc-reset-waiting>@T["JiraCatalog.Settings.ResetWaiting"]</button>
+                        </div>
+                        <div class="jc-setting-control">
+                            <select id="jc-waiting" multiple aria-describedby="jc-waiting-hint" data-jc-waiting></select>
+                        </div>
+                    </div>
+                    <div class="jc-setting">
+                        <div class="jc-setting-text">
+                            <label class="tbx-field-label" for="jc-parent-types">@T["JiraCatalog.Settings.ParentTypes"]</label>
+                            <p class="tbx-field-hint" id="jc-parent-types-hint">@T["JiraCatalog.Settings.ParentTypesHint"]</p>
+                            <button type="button" class="btn btn-link jc-link" aria-describedby="jc-parent-types-hint" data-jc-reset-parent-types>@T["JiraCatalog.Settings.ResetWaiting"]</button>
+                        </div>
+                        <div class="jc-setting-control">
+                            <select id="jc-parent-types" multiple aria-describedby="jc-parent-types-hint" data-jc-parent-types></select>
+                        </div>
+                    </div>
+                    <div class="jc-setting">
+                        <div class="jc-setting-text">
+                            <label class="tbx-field-label" for="jc-version-projects">@T["JiraCatalog.Settings.VersionProjects"]</label>
+                            <p class="tbx-field-hint" id="jc-version-projects-hint" data-jc-version-hint>@T["JiraCatalog.Settings.VersionProjectsHint"]</p>
+                        </div>
+                        <div class="jc-setting-control">
+                            <select id="jc-version-projects" multiple aria-describedby="jc-version-projects-hint" data-jc-version-projects></select>
+                        </div>
+                    </div>
+                    <div class="jc-save-bar" data-jc-save-bar hidden>
+                        <span class="jc-save-text">@T["JiraCatalog.Settings.Unsaved"]</span>
+                        <button type="button" class="btn btn-outline-secondary" data-jc-cancel-settings>@T["Action.Cancel"]</button>
+                        <button type="submit" class="btn btn-primary" data-jc-save-settings>
+                            <tbx-icon name="save" />@T["JiraCatalog.Settings.Save"]
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            @if (AiAccess.IsAllowed)
+            {
+                <div class="tab-pane" id="jc-ai-pane" role="tabpanel" aria-labelledby="jc-tab-ai">
+                    <partial name="_AiConnections" />
+                </div>
+            }
+        </div>
+    </section>
+
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+</div>
+
+<div class="modal fade" id="jc-view-modal" tabindex="-1" aria-labelledby="jc-view-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="jc-view-title" data-jc-view-title></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="tbx-field jc-view-search">
+                    <label class="tbx-field-label" for="jc-view-search">@T["JiraCatalog.Search"]</label>
+                    <input class="form-control" id="jc-view-search" type="search" autocomplete="off" data-jc-view-search />
+                </div>
+                <div class="jc-table-wrap" data-jc-view-body></div>
+                <p class="jc-view-note" data-jc-view-note></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="jira-catalog-page-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(pageConfig))</script>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+    <partial name="_JiraCatalogScript" model="Model" />
+    @* ECharts itself loads only when a workflow diagram is shown (jira-catalog-page.js). *@
+    <script src="~/js/charts.js" asp-append-version="true"></script>
+    <script src="~/js/jira-catalog-page.js" asp-append-version="true"></script>
+    @if (AiAccess.IsAllowed)
+    {
+        <partial name="_AiAssist" />
+        <script src="~/js/ai-estimate-check.js" asp-append-version="true"></script>
+        <script src="~/js/ai-mcp.js" asp-append-version="true"></script>
+        <script src="~/js/ai-connections.js" asp-append-version="true"></script>
+    }
+}

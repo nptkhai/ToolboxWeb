@@ -1,0 +1,80 @@
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Extensions
+@using ToolboxWeb.Web.Services.Sync
+@model BackupSyncPageViewModel
+@* The IIS site: the desktops linked to this account. A new link's text is shown once, by backup-sync.js. *@
+<section class="tbx-panel" id="devices" aria-labelledby="devices-title">
+    <header class="tbx-panel-header">
+        <h2 class="tbx-panel-title settings-title" id="devices-title"><tbx-icon name="monitor" />@T["BackupSync.Devices.Title"]</h2>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-device-add="@Url.Action("AddDevice", "BackupSync")"><tbx-icon name="plus" />@T["BackupSync.Devices.Add"]</button>
+    </header>
+    <div class="tbx-panel-body settings-body">
+        <p class="settings-intro">@T["BackupSync.Devices.Intro"]</p>
+        <p class="settings-result" role="status" aria-live="polite" data-device-result></p>
+        <div class="backup-sync-preview" data-device-code hidden>
+            <ol class="backup-sync-steps">
+                <li>@T["BackupSync.Devices.Step1"]</li>
+                <li>@T["BackupSync.Devices.Step2"]</li>
+                <li>@T["BackupSync.Devices.Step3", SyncDeviceService.LinkTime.TotalMinutes]</li>
+            </ol>
+            <div class="tbx-field">
+                <label class="tbx-field-label" for="device-code">@T["BackupSync.Link.Code"]</label>
+                <textarea class="form-control backup-sync-code" id="device-code" rows="3" readonly spellcheck="false" data-device-code-text></textarea>
+            </div>
+            <div class="settings-actions">
+                <button type="button" class="btn btn-primary" data-device-copy><tbx-icon name="copy" />@T["Action.Copy"]</button>
+            </div>
+        </div>
+        @if (Model.Devices.Count == 0)
+        {
+            <partial name="_EmptyState" model='new EmptyStateViewModel(T["BackupSync.Devices.Empty"].Value, "monitor")' />
+        }
+        else
+        {
+            <ul class="tbx-list">
+                @foreach (var device in Model.Devices)
+                {
+                    var name = string.IsNullOrEmpty(device.Name) ? T["BackupSync.Devices.Unnamed"].Value : device.Name;
+                    <li class="tbx-row tbx-row--two-line backup-sync-row">
+                        <div class="tbx-row-main">
+                            <span class="tbx-row-title">@name</span>
+                            <span class="tbx-row-sub">
+                                @(!device.Connected ? T["BackupSync.Devices.Waiting"].Value
+                                    : device.LastSyncAtUtc is { } synced ? T["BackupSync.Devices.LastSync", synced.ToDisplayAppDateTime()].Value
+                                    : T["BackupSync.Devices.NeverSynced"].Value)
+                                @if (device.LastSeenAtUtc is { } seen && device.Connected)
+                                {
+                                    <text> · @T["BackupSync.Devices.LastSeen", seen.ToDisplayAppDateTime()]</text>
+                                }
+                            </span>
+                            @if (device.LastRequest is { } request)
+                            {
+                                <span class="tbx-row-sub">@T["BackupSync.Asked." + request.Kind, request.CreatedAtUtc.ToDisplayAppDateTime()] @T["BackupSync.Outcome." + (request.Outcome ?? "waiting")]</span>
+                            }
+                        </div>
+                        <div class="backup-sync-actions">
+                            @if (device.Connected)
+                            {
+                                <form asp-controller="BackupSync" asp-action="AskDevice" asp-route-id="@device.Id" method="post">
+                                    <button type="submit" name="kind" value="@SyncRequestKinds.Pull" class="btn btn-sm btn-outline-secondary"
+                                            data-confirm="@T["BackupSync.Devices.PullConfirm", name]" data-confirm-title="@T["BackupSync.Devices.Pull"]"
+                                            data-confirm-ok="@T["BackupSync.Devices.Pull"]" data-confirm-tone="primary"><tbx-icon name="send" />@T["BackupSync.Devices.Pull"]</button>
+                                </form>
+                                <form asp-controller="BackupSync" asp-action="AskDevice" asp-route-id="@device.Id" method="post">
+                                    <button type="submit" name="kind" value="@SyncRequestKinds.Both" class="btn btn-sm btn-outline-secondary"
+                                            data-confirm="@T["BackupSync.Devices.BothConfirm", name]" data-confirm-title="@T["BackupSync.Devices.Both"]"
+                                            data-confirm-ok="@T["BackupSync.Devices.Both"]" data-confirm-tone="primary"><tbx-icon name="arrow-left-right" />@T["BackupSync.Devices.Both"]</button>
+                                </form>
+                            }
+                            <form asp-controller="BackupSync" asp-action="RemoveDevice" asp-route-id="@device.Id" method="post">
+                                <button type="submit" class="btn btn-sm tbx-icon-button is-danger" title="@T["BackupSync.Devices.Remove"]"
+                                        data-confirm="@T["BackupSync.Devices.RemoveConfirm", name]" data-confirm-title="@T["BackupSync.Devices.Remove"]"
+                                        data-confirm-ok="@T["BackupSync.Devices.Remove"]"><tbx-icon name="trash-2" /><span class="visually-hidden">@T["BackupSync.Devices.RemoveItem", name]</span></button>
+                            </form>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</section>

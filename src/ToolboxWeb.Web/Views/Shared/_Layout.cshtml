@@ -1,10 +1,17 @@
 @using System.Text.Json
 @using ToolboxWeb.Web.Constants
+@using Microsoft.Extensions.Hosting
 @using ToolboxWeb.Web.Services
 @inject ICurrentUserService CurrentUser
+@inject IDesktopJiraService DesktopJira
+@inject IDeviceLicenseService DeviceLicense
+@inject IDesktopUpdateService DesktopUpdates
+@inject ToolboxWeb.Web.Infrastructure.Hosting.DeviceFileStore DeviceFile
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
 @{
     var flashSuccessMessage = TempData["SuccessMessage"] as string;
     var flashErrorMessage = TempData["ErrorMessage"] as string;
+    var flashInfoMessage = TempData["InfoMessage"] as string;
     var flashNotifications = new List<object>();
     if (!string.IsNullOrEmpty(flashSuccessMessage))
     {
@@ -14,19 +21,70 @@
     {
         flashNotifications.Add(new { type = "error", message = flashErrorMessage });
     }
+    if (!string.IsNullOrEmpty(flashInfoMessage))
+    {
+        flashNotifications.Add(new { type = "info", message = flashInfoMessage });
+    }
     var hasFlashNotification = flashNotifications.Count > 0;
+    // Pages before sign-in (sign-in, register, …) have no sidebar, always show the animated
+    // weather background, and show the clock and weather in the header.
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    // Desktop license: without a usable license only the activation screen opens, so the app
+    // shell (sidebar, palette, focus timer) is left out; read-only stops the timer from saving.
+    var license = AppMode.IsDesktop ? DeviceLicense.GetStatus() : null;
+    // A required update on an installed copy also leaves only its own page (/update.html).
+    var updateBlocked = license?.UpdateRequired == true && DesktopUpdates.IsInstalled;
+    var showShell = isAuthenticated && license?.IsBlocked != true && !updateBlocked;
+    var storesFocus = !AppMode.IsWeb && license?.IsReadOnly != true;
+    var syncLink = AppMode.IsDesktop && showShell ? DeviceFile.Read().Sync : null;
+    // Kept screens (Infrastructure/Web/ScreenFrames.cs): the shell draws the sidebar, the header and
+    // the strip of open screens; a screen inside one of its frames draws only its own content.
+    var isScreenShell = showShell && ToolboxWeb.Web.Infrastructure.Web.ScreenFrames.IsShell(Context);
+    var isFrame = showShell && !isScreenShell && ToolboxWeb.Web.Infrastructure.Web.ScreenFrames.IsFrameRequest(Context.Request);
+    if (IsSectionDefined("PageActions") && isFrame)
+    {
+        IgnoreSection("PageActions");
+    }
 }
 <!DOCTYPE html>
-<html lang="@CultureInfo.CurrentUICulture.Name">
+<html lang="@CultureInfo.CurrentUICulture.Name" data-background-mode="@(isAuthenticated ? "app" : "auth")" data-time-zone="@ToolboxWeb.Web.Infrastructure.Time.AppClock.TimeZoneId"@(isFrame ? Html.Raw(" data-embedded=\"true\"") : null)@(isScreenShell ? Html.Raw(" data-screen-shell=\"true\"") : null)>
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b1730" />
+    <meta name="color-scheme" content="light dark" />
     <title>@ViewData["Title"] - @T["App.Name"]</title>
+    <link rel="icon" href="~/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="~/brand/toolkit-mark.svg" asp-append-version="true" />
+    <link rel="apple-touch-icon" href="~/brand/apple-touch-icon.png" asp-append-version="true" />
+    @* Installable app (PWA): manifest, window colors (--surface light/dark), service worker in site.js. *@
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15181E" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="@T["App.Name"]" />
+    @* The running build; site.js compares it with /app/version to offer a reload after a deployment. *@
+    <meta name="toolkit-build" content="@ToolboxWeb.Web.Infrastructure.Hosting.AppVersion.Build"
+          data-text-new="@T["App.NewVersion"]" data-text-reload="@T["App.Reload"]" data-text-close="@T["Action.Close"]" />
+    @if (syncLink is not null)
+    {
+        @* Linked with the IIS site: sync-notice.js asks whether a sync in the background changed something. *@
+        <meta name="toolkit-sync" content="@syncLink.Revision" data-state="@Url.Action("State", "BackupSync", new { area = "" })" data-page="@Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.BackupSyncHtml)"
+              data-text-changed="@T["BackupSync.Notice.Changed"]" data-text-review="@T["BackupSync.Notice.Review"]" data-text-offer="@T["BackupSync.Notice.Offer"]"
+              data-text-reload="@T["App.Reload"]" data-text-open="@T["BackupSync.Notice.Open"]" data-text-close="@T["Action.Close"]" />
+    }
     <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="preload" href="~/vendor/fonts/inter/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="~/vendor/fonts/inter/inter.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/adaptive-background.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
+    @if (isAuthenticated)
+    {
+        <link rel="stylesheet" href="~/css/shortcuts.css" asp-append-version="true" />
+    }
     @if (hasFlashNotification)
     {
         <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
@@ -35,116 +93,248 @@
     @await RenderSectionAsync("Styles", required: false)
     <link rel="stylesheet" href="~/css/vendor-sync.css" asp-append-version="true" />
     <script>
+        // First visit follows the OS preference; after the user picks a theme it is remembered.
         (function () {
-            const theme = localStorage.getItem('toolbox.theme') || 'light';
+            let theme = null;
+            try { theme = localStorage.getItem('toolbox.theme'); } catch (e) { }
+            if (theme !== 'light' && theme !== 'dark') {
+                theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
             document.documentElement.dataset.theme = theme;
+            // Inside the app the background is opt-in; before sign-in it is always on.
+            let background = null;
+            try { background = localStorage.getItem('toolbox.background'); } catch (e) { }
+            const authPage = document.documentElement.dataset.backgroundMode === 'auth';
+            document.documentElement.dataset.background = authPage || background === 'on' ? 'on' : 'off';
+            // Applied before first paint so the sidebar does not jump on wide screens.
+            let sidebar = null;
+            try { sidebar = localStorage.getItem('toolbox.sidebar'); } catch (e) { }
+            if (sidebar === 'collapsed') document.documentElement.dataset.sidebar = 'collapsed';
+            // Kept screens are for wide windows: a phone-narrow window gets plain pages
+            // (Infrastructure/Web/ScreenFrames.cs reads this cookie).
+            if (window.top === window) {
+                const narrow = window.matchMedia && window.matchMedia('(max-width: 899.98px)').matches;
+                document.cookie = 'toolbox.narrow=' + (narrow ? '1' : '0') + '; path=/; max-age=31536000; samesite=lax';
+            }
         })();
     </script>
+    <script src="~/js/format.js" asp-append-version="true"></script>
 </head>
 <body>
+@if (isFrame)
+{
+    @* A screen inside the shell's frame: only its content; the shell around it has the sidebar,
+       the header, the palette, the focus timer and the background. *@
+    @if (hasFlashNotification)
+    {
+        <div id="tbx-notification-host" class="tbx-notification-host" aria-hidden="true"></div>
+        <script id="tbx-flash-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(flashNotifications))</script>
+    }
+    var frameNavGroups = AppNavigation.Build(Url, T, CurrentUser.IsJiraUser || (AppMode.IsDesktop && DesktopJira.IsConfigured),
+        ToolboxWeb.Web.Infrastructure.Security.DevToolsAccess.IsAllowed(HostEnvironment, User), AppMode.Mode,
+        Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Files.FilesAccess>().IsAllowed,
+        Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Ai.AiAccess>().IsAllowed);
+    <div class="app-shell app-shell--frame" data-shell>
+        <div class="app-main">
+            <main class="content-area @(ViewData["ContentAreaClass"] as string)" role="main" data-screen-title="@(ViewData["Title"] ?? T["Dashboard.Title"].Value)">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+    <partial name="_ConfirmModal" />
+    <partial name="_CommandPalette" model="frameNavGroups" />
+    <script src="~/lib/jquery/dist/jquery.min.js" asp-append-version="true"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    @if (hasFlashNotification)
+    {
+        <partial name="_KendoScripts" />
+    }
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/shortcuts.js" asp-append-version="true"></script>
+    <script src="~/js/screen-frame.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+}
+else
+{
     <partial name="_AdaptiveBackground" />
     @if (hasFlashNotification)
     {
         <div id="tbx-notification-host" class="tbx-notification-host" aria-hidden="true"></div>
         <script id="tbx-flash-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(flashNotifications))</script>
     }
-    @{
-        var currentCulture = CultureInfo.CurrentUICulture.Name;
-        var returnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
         var dashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html";
-        var jiraDashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml) ?? "/jira-dashboard.html";
-        var jiraWorklistHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraWorklistHtml) ?? "/jira-worklist.html";
-        var notesHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.NotesHtml) ?? "/notes.html";
-        var checklistHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.ChecklistHtml) ?? "/checklist.html";
-        var focusTimerHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.FocusTimerHtml) ?? "/focus-timer.html";
-        var quickLinksHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.QuickLinksHtml) ?? "/quick-links.html";
-        var componentsHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.ComponentsHtml) ?? "/component.html";
-        var schemaCompareHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SchemaCompareHtml) ?? "/schema-compare.html";
-        var sqlProfilerHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SqlProfilerHtml) ?? "/sql-profiler.html";
-        var brandHref = CurrentUser.IsJiraUser ? jiraDashboardHref : dashboardHref;
-    }
-    <div class="app-shell">
-        <aside class="app-sidebar">
-            @if (User.Identity?.IsAuthenticated == true)
-            {
-                <a class="brand" href="@brandHref">@T["App.Name"]</a>
-                <nav class="side-nav">
-                    @if (CurrentUser.IsJiraUser)
-                    {
-                        <a href="@jiraDashboardHref">@T["Nav.JiraDashboard"]</a>
-                        <a href="@jiraWorklistHref">@T["Nav.JiraWorklist"]</a>
-                    }
+        var jiraHomeHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html";
+        // Jira screens apply to a Jira account on the server, and to a desktop with a saved Jira connection.
+        var hasJira = CurrentUser.IsJiraUser || (AppMode.IsDesktop && DesktopJira.IsConfigured);
+        var brandHref = hasJira ? jiraHomeHref : dashboardHref;
+        // The DEV group (component hub and demos) is a developer tool, not part of the product.
+        var showDevGroup = ToolboxWeb.Web.Infrastructure.Security.DevToolsAccess.IsAllowed(HostEnvironment, User);
+        // One list of pages (ViewModels/AppNavigation.cs) feeds the sidebar, the command palette
+        // and the "G then letter" shortcuts.
+        var showFiles = Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Files.FilesAccess>().IsAllowed;
+        var navGroups = AppNavigation.Build(Url, T, hasJira, showDevGroup, AppMode.Mode, showFiles,
+            Context.RequestServices.GetRequiredService<ToolboxWeb.Web.Infrastructure.Ai.AiAccess>().IsAllowed);
 
-                    <a href="@dashboardHref">@T["Nav.Dashboard"]</a>
-                    <a href="@notesHref">@T["Nav.Notes"]</a>
-                    <a href="@checklistHref">@T["Nav.Checklist"]</a>
-                    <a href="@focusTimerHref">@T["Nav.FocusTimer"]</a>
-                    <a href="@quickLinksHref">@T["Nav.QuickLinks"]</a>
-                    <a href="@schemaCompareHref">@T["Nav.SchemaCompare"]</a>
-                    <a href="@sqlProfilerHref">@T["Nav.SqlProfiler"]</a>
-                    <a href="@componentsHref">@T["Nav.Components"]</a>
+        // Current sidebar item, by controller/action so it also holds after a POST round-trip
+        // and on sub-routes such as /component/{tab}.html.
+        var navController = ViewContext.RouteData.Values["controller"] as string ?? string.Empty;
+        var navAction = ViewContext.RouteData.Values["action"] as string ?? string.Empty;
+        var navArea = ViewContext.RouteData.Values["area"] as string ?? string.Empty;
+
+        // Breadcrumb: the menu group of the current page, then the page title.
+        var breadcrumbGroup = navGroups.FirstOrDefault(g => g.Items.Any(i => i.IsActive(navController, navAction)))?.Label;
+        if (breadcrumbGroup is null && string.Equals(navArea, "Identity", StringComparison.OrdinalIgnoreCase) && isAuthenticated)
+        {
+            breadcrumbGroup = T["Nav.Group.Account"].Value;
+        }
+        // The shell has no view of its own: its first title is the screen's menu entry (screens.js keeps it current).
+        var activeNavItem = navGroups.SelectMany(g => g.Items).FirstOrDefault(i => i.IsActive(navController, navAction));
+        var pageTitle = ViewData["Title"]?.ToString() ?? activeNavItem?.Label ?? T["Dashboard.Title"].Value;
+    <div class="app-shell@(showShell ? null : " app-shell--guest")" data-shell>
+        @if (showShell)
+        {
+            <aside class="app-sidebar" id="app-sidebar">
+                <div class="sidebar-head">
+                    <a class="brand" href="@brandHref">
+                        <img class="brand-mark" src="~/brand/toolkit-mark.svg" asp-append-version="true" alt="" width="28" height="28" />
+                        <span class="brand-name">@T["App.Name"]</span>
+                    </a>
+                    <button class="icon-button sidebar-close" type="button" data-sidebar-close aria-label="@T["Action.CloseMenu"]">
+                        <tbx-icon name="x" />
+                    </button>
+                </div>
+                <nav class="side-nav" aria-label="@T["Nav.Label"]">
+                    @foreach (var group in navGroups)
+                    {
+                        var sidebarItems = group.Items.Where(i => i.InSidebar).ToList();
+                        if (sidebarItems.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        <div class="nav-group">
+                            <p class="nav-group-label" id="nav-group-@group.Key">@group.Label</p>
+                            <ul aria-labelledby="nav-group-@group.Key">
+                                @foreach (var item in sidebarItems)
+                                {
+                                    await NavItem(item.Href, item.Icon, item.Label, item.IsActive(navController, navAction));
+                                }
+                            </ul>
+                        </div>
+                    }
                 </nav>
-            }
-            else
-            {
-                <a class="brand" asp-controller="Home" asp-action="Index">@T["App.Name"]</a>
-            }
-        </aside>
+            </aside>
+            <div class="sidebar-scrim" data-sidebar-close aria-hidden="true"></div>
+        }
         <div class="app-main">
             <header class="topbar">
-                <button class="icon-button" type="button" data-sidebar-toggle aria-label="@T["Action.ToggleSidebar"]">&#9776;</button>
-                <div>
-                    <div class="page-kicker">@T["App.Tagline"]</div>
-                    <h1>@(ViewData["Title"] ?? T["Dashboard.Title"].Value)</h1>
-                </div>
-                <div class="topbar-environment"
-                     data-environment-summary
-                     data-weather-loading="@T["Environment.Weather.Loading"]"
-                     data-weather-unavailable="@T["Environment.Weather.Unavailable"]"
-                     data-weather-clear="@T["Environment.Weather.Clear"]"
-                     data-weather-cloudy="@T["Environment.Weather.Cloudy"]"
-                     data-weather-fog="@T["Environment.Weather.Fog"]"
-                     data-weather-rain="@T["Environment.Weather.Rain"]"
-                     data-weather-snow="@T["Environment.Weather.Snow"]"
-                     data-weather-storm="@T["Environment.Weather.Storm"]"
-                     aria-live="polite">
-                    <div class="topbar-clock">
-                        <time class="topbar-clock-time" data-current-time datetime="">--:--</time>
-                        <span class="topbar-clock-date" data-current-date>--/--/----</span>
-                    </div>
-                    <div class="topbar-weather">
-                        <span class="topbar-weather-indicator" aria-hidden="true"></span>
-                        <span class="topbar-weather-text" data-current-weather>@T["Environment.Weather.Loading"]</span>
-                    </div>
-                </div>
+                @if (!showShell)
+                {
+                    <a class="brand" asp-area="" asp-controller="Home" asp-action="Index">
+                        <img class="brand-mark" src="~/brand/toolkit-mark.svg" asp-append-version="true" alt="" width="28" height="28" />
+                        <span class="brand-name">@T["App.Name"]</span>
+                    </a>
+                }
+                else
+                {
+                    <button class="icon-button" type="button" data-sidebar-toggle aria-controls="app-sidebar" aria-expanded="true" aria-label="@T["Action.ToggleSidebar"]">
+                        <tbx-icon name="panel-left" class="toggle-icon-wide" />
+                        <tbx-icon name="menu" class="toggle-icon-narrow" />
+                    </button>
+                }
+                <nav class="topbar-breadcrumb" aria-label="@T["Nav.Breadcrumb"]">
+                    @if (breadcrumbGroup is not null)
+                    {
+                        <span class="topbar-crumb">@breadcrumbGroup</span>
+                        <tbx-icon name="chevron-right" class="topbar-crumb-sep" />
+                    }
+                    @* Before sign-in the page itself shows a heading on the sign-in card. *@
+                    <h1 class="topbar-title@(isAuthenticated ? null : " tbx-visually-hidden")">@pageTitle</h1>
+                </nav>
                 <div class="topbar-actions">
-                    <button class="icon-button" type="button" data-theme-toggle aria-label="@T["Action.ToggleTheme"]">&#9681;</button>
-                    <form asp-controller="Culture" asp-action="Set" method="post" class="language-switcher">
-                        <input type="hidden" name="returnUrl" value="@returnUrl" />
-                        <button class="language-button @(currentCulture == "vi-VN" ? "active" : null)" type="submit" name="culture" value="vi-VN">@T["Language.VietnameseShort"]</button>
-                        <button class="language-button @(currentCulture == "en-US" ? "active" : null)" type="submit" name="culture" value="en-US">@T["Language.EnglishShort"]</button>
-                    </form>
+                    @if (showShell)
+                    {
+                        @* Opens the command palette (Ctrl/⌘+K): pages, quick commands, search in my data. *@
+                        <button class="topbar-command" type="button" data-palette-open aria-haspopup="dialog" aria-controls="tbx-palette">
+                            <tbx-icon name="search" />
+                            <span class="topbar-command-text">@T["Palette.Trigger"]</span>
+                        </button>
+                        @* The focus timer keeps running on every page (Content/js/focus-clock.js); while it
+                           runs, this shows the time left and leads back to the timer. *@
+                        <a class="focus-chip" href="@(Url.RouteUrl(ToolboxRouteSlugs.RouteNames.FocusTimerHtml) ?? "/focus-timer.html")" data-focus-chip hidden
+                           data-complete-url="@(storesFocus ? Url.Action("Complete", "FocusTimer") : null)"
+                           data-text-focus="@T["FocusTimer.Phase.Focus"]" data-text-short="@T["FocusTimer.Phase.Short"]" data-text-long="@T["FocusTimer.Phase.Long"]"
+                           data-text-focus-done="@(storesFocus ? T["FocusTimer.Done.Focus"] : T["FocusTimer.Done.FocusWeb"])" data-text-break-done="@T["FocusTimer.Done.Break"]"
+                           data-text-saved="@T["FocusTimer.Done.Saved"]" data-text-save-failed="@T["FocusTimer.Done.SaveFailed"]">
+                            <tbx-icon name="timer" />
+                            <span data-focus-chip-time></span>
+                            <span class="visually-hidden" data-focus-chip-phase></span>
+                        </a>
+                        <span hidden data-focus-token>@Html.AntiForgeryToken()</span>
+                    }
+                    <partial name="_EnvironmentSummary" />
+                    @if (!isAuthenticated)
+                    {
+                        <form asp-area="" asp-controller="Culture" asp-action="Set" method="post" class="guest-language" role="group" aria-label="@T["Account.Language"]">
+                            <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
+                            <button type="submit" name="culture" value="vi-VN" lang="vi" title="@T["Language.Vietnamese"]" aria-pressed="@(CultureInfo.CurrentUICulture.Name == "vi-VN" ? "true" : "false")">VI</button>
+                            <button type="submit" name="culture" value="en-US" lang="en" title="@T["Language.English"]" aria-pressed="@(CultureInfo.CurrentUICulture.Name == "en-US" ? "true" : "false")">EN</button>
+                        </form>
+                        <button class="icon-button" type="button" data-theme-toggle aria-label="@T["Action.ToggleTheme"]">
+                            <tbx-icon name="moon" class="theme-icon-light" />
+                            <tbx-icon name="sun" class="theme-icon-dark" />
+                        </button>
+                    }
+                    @await RenderSectionAsync("PageActions", required: false)
                     <partial name="_LoginPartial" />
                 </div>
             </header>
             <main class="content-area @(ViewData["ContentAreaClass"] as string)" role="main">
+                @if (showShell && license is not null)
+                {
+                    <partial name="_DesktopNotices" model="license" />
+                }
                 @RenderBody()
             </main>
         </div>
     </div>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <partial name="_ConfirmModal" />
+    @if (showShell)
+    {
+        <partial name="_CommandPalette" model="navGroups" />
+    }
+    <script src="~/lib/jquery/dist/jquery.min.js" asp-append-version="true"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
     <script src="~/js/adaptive-background.js" asp-append-version="true"></script>
     @if (hasFlashNotification)
     {
-        <script src="~/vendor/kendo/js/kendo.ui.core.min.js" asp-append-version="true"></script>
-        @if (currentCulture == "vi-VN")
-        {
-            <script src="~/vendor/kendo/cultures/kendo.culture.vi-VN.min.js" asp-append-version="true"></script>
-            <script src="~/vendor/kendo/messages/kendo.messages.vi-VN.min.js" asp-append-version="true"></script>
-        }
+        <partial name="_KendoScripts" />
     }
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (showShell)
+    {
+        <script src="~/js/shortcuts.js" asp-append-version="true"></script>
+        <script src="~/js/command-palette.js" asp-append-version="true"></script>
+        <script src="~/js/focus-clock.js" asp-append-version="true"></script>
+    }
+    @if (syncLink is not null)
+    {
+        <script src="~/js/sync-notice.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
+}
 </body>
 </html>
+@functions {
+    // One sidebar link: icon + text. The text stays in the accessibility tree when the
+    // sidebar is collapsed to icons; site.js adds a title tooltip in that state.
+    private async Task NavItem(string href, string icon, string label, bool active)
+    {
+        <li>
+            <a href="@href" class="side-nav-link@(active ? " active" : null)" aria-current="@(active ? "page" : null)">
+                <tbx-icon name="@icon" />
+                <span class="nav-text">@label</span>
+            </a>
+        </li>
+    }
+}

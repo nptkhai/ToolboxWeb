@@ -1,0 +1,999 @@
+/* Requests screen (Views/JiraRequests/Index.cshtml, Content/js/jira-requests.js). The list, detail
+   and tab strip are the Workflow screen's (jira-workflow.css); only what differs is here. */
+
+.rq-page .rq-search {
+    flex: 1 1 200px;
+    max-width: 320px;
+}
+
+.rq-field {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+}
+
+    .rq-field[hidden] {
+        display: none;
+    }
+
+    .rq-field .k-combobox,
+    .rq-field .form-select {
+        width: 145px;
+    }
+
+    .rq-field[data-rq-days-field] :is(.k-combobox, .form-select) {
+        width: 115px;
+    }
+
+/* A tick box on the line of the controls beside it. */
+.rq-check-line {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    margin: 0;
+    min-height: var(--input-height);
+    padding: 0;
+}
+
+    .content-area .rq-check-line .form-check-input {
+        flex: none;
+        float: none;
+        margin: 0;
+    }
+
+    .rq-check-line .form-check-label {
+        font-size: var(--text-sm);
+        white-space: nowrap;
+    }
+
+.rq-logged {
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ tabs of one width */
+
+.rq-tabs {
+    display: grid;
+    grid-template-columns: repeat(var(--rq-tab-count, 8), minmax(144px, 1fr));
+}
+
+.rq-page .rq-tabs .wf-tab {
+    max-width: none;
+    min-width: 0;
+}
+
+    .rq-page .rq-tabs .wf-tab:last-child {
+        border-right: 0;
+    }
+
+.rq-page .rq-tabs .wf-tab-open {
+    flex: 1 1 auto;
+    gap: var(--space-1);
+    justify-content: center;
+    padding: var(--space-2) var(--space-1);
+}
+
+/* Two tabs ask for attention while they hold something. */
+.rq-tab.is-warning .wf-tab-count,
+.rq-tab.is-danger .wf-tab-count {
+    border-radius: var(--radius-pill);
+    font-weight: var(--weight-semibold);
+    padding: 0 var(--space-1);
+}
+
+.rq-page .rq-tab.is-warning .wf-tab-count {
+    background: var(--warning-tint);
+    color: var(--warning);
+}
+
+.rq-page .rq-tab.is-danger .wf-tab-count {
+    background: var(--danger-tint);
+    color: var(--danger);
+}
+
+/* ------------------------------------------------------------------ notes under the chips */
+
+.rq-note {
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+}
+
+    .rq-note .btn {
+        font-size: var(--text-sm);
+        padding: 0;
+    }
+
+/* ------------------------------------------------------------------ rows */
+
+.rq-row-icon {
+    color: var(--muted);
+    display: inline-flex;
+    flex: none;
+    margin-top: 2px;
+}
+
+.rq-row.is-waiting .rq-row-icon {
+    color: var(--accent);
+}
+
+.rq-row.is-done .rq-row-icon {
+    color: var(--success);
+}
+
+.rq-row.is-pending .rq-row-icon {
+    color: var(--warning);
+}
+
+.rq-row.is-reopened .rq-row-icon {
+    color: var(--danger);
+}
+
+/* The room of a tick box, where there is no subtask to move. */
+.rq-list-head {
+    font-size: var(--text-sm);
+    padding: var(--space-1) var(--space-3);
+}
+
+    .rq-page .rq-list-head .wf-check {
+        margin-top: 0;
+    }
+
+        .rq-page .rq-list-head .wf-check:indeterminate {
+            background-color: var(--accent);
+            border-color: var(--accent);
+        }
+
+    .rq-list-head .wf-muted {
+        margin-left: auto;
+    }
+
+/* A row that stands for a parent: no subtask exists yet. */
+.rq-row.is-virtual {
+    background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--accent) 3%, transparent) 8px 16px);
+}
+
+    .rq-row.is-virtual:hover {
+        background: var(--hover);
+    }
+
+    .rq-row.is-virtual.is-selected {
+        background: var(--accent-tint);
+    }
+
+.rq-row .wf-row-top {
+    flex-wrap: wrap;
+    row-gap: 2px;
+}
+
+.rq-row-hint {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.rq-due {
+    flex: none;
+    font-size: var(--text-xs);
+    margin-left: auto;
+}
+
+    .rq-due.is-today {
+        color: var(--warning);
+        font-weight: var(--weight-semibold);
+    }
+
+    .rq-due.is-late {
+        color: var(--danger);
+        font-weight: var(--weight-semibold);
+    }
+
+    .rq-due.is-plain {
+        color: var(--muted);
+    }
+
+/* ------------------------------------------------------------------ detail */
+
+.rq-banner {
+    --rq-tone: var(--accent);
+    align-items: flex-start;
+    background: color-mix(in srgb, var(--rq-tone) 10%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--rq-tone) 40%, var(--line));
+    border-radius: var(--radius-panel);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .rq-banner.is-warning {
+        --rq-tone: var(--warning);
+    }
+
+    .rq-banner.is-danger {
+        --rq-tone: var(--danger);
+    }
+
+    .rq-banner > .tbx-icon {
+        color: var(--rq-tone);
+        flex: none;
+        margin-top: 2px;
+    }
+
+    .rq-banner p {
+        margin: 0;
+    }
+
+.rq-banners:empty {
+    display: none;
+}
+
+/* Moving the parent on, inside the "not finished" banner. */
+.rq-push {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin-top: var(--space-2);
+}
+
+    .rq-push .btn {
+        height: auto;
+        text-align: left;
+    }
+
+.rq-siblings-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    justify-content: space-between;
+}
+
+    .rq-siblings-head p {
+        margin: 0;
+    }
+
+.rq-block + .rq-block {
+    border-top: 1px solid var(--line);
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+}
+
+.rq-marks,
+.rq-mark,
+.rq-mark > span {
+    align-items: center;
+    display: inline-flex;
+}
+
+/* How many comments and files a row has, with its parent. */
+.rq-marks {
+    color: var(--muted);
+    flex: none;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    gap: var(--space-2);
+}
+
+/* Holds its words for screen readers, which would lengthen the page otherwise. */
+.rq-mark {
+    gap: var(--space-2);
+    position: relative;
+}
+
+    .rq-mark > span {
+        gap: 3px;
+    }
+
+.rq-siblings,
+.rq-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .rq-siblings li {
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+        display: grid;
+        gap: var(--space-1) var(--space-2);
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        padding: var(--space-2) 0;
+    }
+
+        .rq-siblings li.is-current {
+            background: var(--accent-tint);
+        }
+
+.rq-sibling-key {
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+}
+
+    .rq-sibling-key:hover {
+        text-decoration: underline;
+    }
+
+    .rq-sibling-key:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.rq-sibling-title {
+    font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rq-timeline li {
+    border-left: 2px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-left: 7px;
+    padding: 0 0 var(--space-3) var(--space-4);
+    position: relative;
+}
+
+    .rq-timeline li:last-child {
+        padding-bottom: 0;
+    }
+
+.rq-timeline-icon {
+    align-items: center;
+    background: var(--surface);
+    border-radius: 50%;
+    color: var(--muted);
+    display: inline-flex;
+    height: 18px;
+    justify-content: center;
+    left: -10px;
+    position: absolute;
+    top: 0;
+    width: 18px;
+}
+
+    .rq-timeline-icon.is-log {
+        color: var(--accent);
+    }
+
+    .rq-timeline-icon.is-back {
+        color: var(--danger);
+    }
+
+.rq-timeline-what {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+}
+
+.rq-timeline-text {
+    font-size: var(--text-sm);
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+/* ------------------------------------------------------------------ new subtasks */
+
+.rq-new-parent {
+    align-items: center;
+    background: var(--hover);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .rq-new-parent p {
+        flex: 1 1 100%;
+        font-size: var(--text-sm);
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+.rq-new-fields,
+.rq-new-fields .tbx-form-grid {
+    gap: var(--space-2) var(--space-4);
+}
+
+/* The page's text boxes are taller: here the whole form should fit a laptop. */
+.content-area .rq-new-fields #rq-new-titles {
+    min-height: 64px;
+}
+
+.content-area .rq-new-fields #rq-new-description {
+    min-height: 84px;
+}
+
+/* Outside the part that scrolls: seen before the button is pressed. */
+.rq-new-warnings:not(:empty) {
+    border-top: 1px solid var(--line);
+    flex: none;
+    max-height: 30vh;
+    overflow-y: auto;
+    padding: var(--space-1) var(--space-4) var(--space-2);
+}
+
+    .rq-new-warnings .wf-move-warn {
+        margin-top: var(--space-1);
+    }
+
+.rq-new-estimate {
+    align-items: center;
+    display: flex;
+    gap: var(--space-1);
+}
+
+    .rq-new-estimate .form-control {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+.rq-new-assignee {
+    align-items: center;
+    display: flex;
+    margin: 0;
+    min-height: 38px;
+}
+
+.rq-new-label-row {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    justify-content: space-between;
+}
+
+    .modal .rq-new-label-row .btn {
+        font-size: var(--text-sm);
+        line-height: 20px;
+        min-height: 20px;
+        padding: 0;
+    }
+
+.rq-new-rows {
+    list-style: none;
+    margin: 0 0 var(--space-3);
+    padding: 0;
+}
+
+    ul.rq-new-rows > li {
+        border-bottom: 1px solid var(--line);
+        padding: var(--space-2) 0;
+    }
+
+    .rq-new-rows li > p {
+        margin: var(--space-1) 0 0;
+    }
+
+    .rq-new-rows .wf-move-bad .btn {
+        padding: 0;
+        vertical-align: baseline;
+    }
+
+.rq-new-row {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+}
+
+.rq-new-name {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.rq-new-unknown {
+    align-items: center;
+    color: var(--warning);
+    display: inline-flex;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+}
+
+/* ------------------------------------------------------------------ logging time */
+
+.rq-log-button {
+    margin-left: auto;
+}
+
+.rq-log-common {
+    align-items: start;
+    display: grid;
+    gap: var(--space-2) var(--space-4);
+    /* The first column is the one of the rows below. */
+    grid-template-columns: 200px repeat(2, minmax(0, 1fr)) auto;
+}
+
+    /* Without the picker for all subtasks, which one subtask does not need. */
+    .rq-log-common:has(> [data-rq-log-target-box][hidden]) {
+        grid-template-columns: 200px minmax(0, 320px) auto;
+        justify-content: start;
+    }
+
+/* Its hint is a sentence. */
+.rq-log-resolution {
+    grid-column: 1 / span 2;
+}
+
+.rq-log-day {
+    align-items: center;
+    background: var(--hover);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-3);
+    margin: var(--space-3) 0 0;
+    min-height: 44px;
+    padding: var(--space-1) var(--space-3);
+}
+
+    .rq-log-day progress {
+        accent-color: var(--accent);
+        flex: 1 1 120px;
+        height: 8px;
+        max-width: 240px;
+    }
+
+.rq-log-head {
+    align-items: baseline;
+    display: flex;
+    gap: var(--space-2);
+}
+
+.rq-log-name {
+    flex: 1 1 auto;
+    font-weight: var(--weight-medium);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.rq-log-head .wf-key,
+.rq-log-facts {
+    flex: none;
+    white-space: nowrap;
+}
+
+    .rq-log-head .btn {
+        align-self: flex-start;
+        height: 22px;
+        line-height: 1;
+        min-height: 0;
+        padding: 0 var(--space-1);
+    }
+
+.rq-log-path {
+    font-size: var(--text-sm);
+    margin: var(--space-1) 0 0;
+}
+
+.rq-log-add {
+    margin-top: var(--space-3);
+}
+
+    .rq-log-add .k-combobox,
+    .rq-log-add .form-select {
+        max-width: 560px;
+        width: 100%;
+    }
+
+.rq-log-next,
+.rq-log-ask {
+    align-items: center;
+    background: var(--hover);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .rq-log-next span,
+    .rq-log-ask span {
+        flex: 1 1 240px;
+        min-width: 0;
+    }
+
+.rq-log-delete {
+    padding-block: 0;
+}
+
+.rq-log-inputs {
+    align-items: start;
+    display: grid;
+    gap: var(--space-2) var(--space-4);
+    grid-template-columns: minmax(0, 1fr) 140px 260px;
+    margin-top: var(--space-2);
+}
+
+.rq-log-rows {
+    margin-top: var(--space-3);
+}
+
+.rq-log-due {
+    margin-top: var(--space-2);
+}
+
+/* Its time is logged already: only the status is left. */
+.rq-log-rows .rq-log-inputs.is-logged {
+    grid-template-columns: minmax(0, 260px);
+}
+
+/* Under the boxes, as wide as the card. */
+.rq-log-comment {
+    grid-column: 1 / -1;
+}
+
+/* The time, and the quick ones beside it. */
+.rq-log-time {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .content-area .rq-log-time > .form-control {
+        flex: none;
+        width: 120px;
+    }
+
+.rq-log-chips {
+    display: flex;
+    flex: 1 1 200px;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+    .rq-log-chips .tbx-chip {
+        padding: 0 var(--space-2);
+    }
+
+    /* Worked out from the day or the estimate; its tooltip says from which. */
+    .rq-log-chips .tbx-chip.is-hint {
+        border-color: var(--accent);
+        color: var(--accent-strong);
+    }
+
+/* A start in the list, and the issue that takes that time already. */
+.rq-log-start-item {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+    white-space: nowrap;
+}
+
+    .rq-log-start-item.is-taken {
+        color: var(--muted);
+        font-weight: var(--weight-regular);
+    }
+
+.rq-log-taken {
+    font-size: var(--text-sm);
+}
+
+/* The page's text boxes are taller: here several rows should fit a laptop. */
+.content-area .rq-log-comment textarea.form-control:not(.k-input-inner):not(.k-input) {
+    min-height: 56px;
+}
+
+/* Every label line has one height, so the boxes below them start together. */
+.rq-log-inputs .tbx-field-label {
+    line-height: 20px;
+    min-height: 20px;
+}
+
+/* ------------------------------------------------------------------ dialogs with rows of fields */
+
+/* Bootstrap's widest dialog drops to 500px below 992px: these use what the window has. */
+.rq-wide-dialog {
+    --bs-modal-width: min(1140px, calc(100vw - var(--space-6)));
+    max-width: var(--bs-modal-width);
+}
+
+.rq-accept-dialog {
+    --bs-modal-width: min(1280px, calc(100vw - var(--space-6)));
+}
+
+/* An empty message line would push the rows apart. */
+:is(#rq-new-modal, .rq-wide-dialog) .tbx-field-error:empty {
+    display: none;
+}
+
+/* A text box is a hair taller than Kendo's: on one line they are the same. */
+.content-area :is(#rq-new-modal, #rq-log-modal, #rq-accept-modal) input.form-control:not(.k-input-inner) {
+    height: var(--input-height);
+    min-height: 0;
+}
+
+/* Kendo writes larger than the boxes beside it. */
+.content-area :is(#rq-new-modal, #rq-log-modal, #rq-accept-modal) .k-input-inner,
+.content-area .rq-page .rq-field .k-input-inner {
+    font-size: var(--text-md);
+    padding-left: var(--space-3);
+}
+
+.rq-accept-intro {
+    margin: 0 0 var(--space-3);
+}
+
+.rq-accept-head,
+.rq-accept-row {
+    align-items: start;
+    display: grid;
+    gap: var(--space-1) var(--space-3);
+    grid-template-columns: 150px minmax(0, 1fr) 160px 150px 90px 150px 28px;
+}
+
+.rq-accept-head {
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    padding-bottom: var(--space-2);
+}
+
+.rq-accept-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.rq-accept-row {
+    border-bottom: 1px solid var(--line);
+    padding: var(--space-3) 0;
+}
+
+    .rq-accept-row[hidden] {
+        display: none;
+    }
+
+    .rq-accept-row:last-child {
+        border-bottom: 0;
+    }
+
+/* The line of heads says it; the label stays for screen readers. */
+.rq-accept-row .tbx-field-label {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
+.rq-accept-parent {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: 2px var(--space-2);
+    /* As tall as it needs beside the boxes and the notes; its first line is level with the boxes. */
+    grid-row: 1 / span 2;
+    padding-top: 9px;
+}
+
+    .rq-accept-parent .tbx-pill {
+        order: 1;
+    }
+
+/* One line that grows with a long title. */
+.content-area .rq-accept-title textarea.form-control:not(.k-input-inner):not(.k-input) {
+    field-sizing: content;
+    line-height: 22px;
+    max-height: 104px;
+    min-height: var(--input-height);
+    padding-block: 7px;
+    resize: none;
+}
+
+.rq-accept-wait {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    grid-column: 2 / 7;
+    min-height: var(--input-height);
+}
+
+    .rq-accept-wait .tbx-skeleton {
+        height: 20px;
+        width: 100%;
+    }
+
+.rq-accept-remove {
+    grid-column: 7;
+    min-height: var(--input-height);
+    padding: 0 var(--space-1);
+}
+
+.rq-accept-notes {
+    font-size: var(--text-sm);
+    grid-column: 2 / 7;
+}
+
+    .rq-accept-notes p {
+        align-items: baseline;
+        display: flex;
+        gap: var(--space-1);
+        margin: 0;
+    }
+
+        .rq-accept-notes p .tbx-icon {
+            flex: none;
+            transform: translateY(2px);
+        }
+
+/* ------------------------------------------------------------------ narrow windows */
+
+@media (max-width: 899.98px) {
+    /* A picked row scrolls its detail to the top, below the page header. */
+    .rq-page .wf-detail-panel {
+        scroll-margin-top: calc(var(--header-height, 48px) + var(--space-2));
+        /* Tall enough to reach the top before its content has loaded, and to stay there. */
+        min-height: calc(100dvh - var(--header-height, 48px) - var(--space-4));
+        overflow-anchor: none;
+    }
+
+    .rq-page .rq-search {
+        flex: 1 1 100%;
+    }
+
+    /* Shift + click needs a keyboard. */
+    .rq-list-head .wf-muted {
+        display: none;
+    }
+
+    .rq-field {
+        flex: 1 1 40%;
+    }
+
+        .rq-field .k-combobox,
+        .rq-field .form-select,
+        .rq-field[data-rq-days-field] :is(.k-combobox, .form-select) {
+            flex: 1 1 auto;
+            min-width: 0;
+            width: auto;
+        }
+
+    .rq-log-common {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rq-log-overtime {
+        grid-row: 1;
+        grid-column: 2;
+    }
+
+    .rq-log-resolution {
+        grid-column: 1 / -1;
+    }
+
+    .rq-log-head {
+        flex-wrap: wrap;
+    }
+
+    .rq-log-name,
+    .rq-log-facts {
+        flex: 1 1 100%;
+        order: 1;
+    }
+
+    .rq-log-head .btn {
+        margin-left: auto;
+    }
+
+    .rq-log-inputs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rq-log-spent {
+        grid-column: 1 / -1;
+    }
+
+    .rq-accept-head {
+        display: none;
+    }
+
+    .rq-accept-row {
+        gap: var(--space-2) var(--space-3);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+        .rq-accept-row .tbx-field-label {
+            clip-path: none;
+            height: auto;
+            position: static;
+            width: auto;
+        }
+
+    .rq-accept-parent {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        min-height: 28px;
+        padding: 0 var(--space-6) 0 0;
+    }
+
+    .rq-accept-remove {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+        min-height: 28px;
+    }
+
+    .rq-accept-title,
+    .rq-accept-wait,
+    .rq-accept-notes {
+        grid-column: 1 / -1;
+    }
+
+    .rq-siblings li {
+        grid-template-columns: auto auto 1fr;
+    }
+
+    .rq-sibling-title {
+        grid-column: 1 / -1;
+        white-space: normal;
+    }
+}
+
+@media (max-width: 559.98px) {
+    /* The day and OT share a line; a status or a sentence needs the whole one. */
+    .rq-log-common > .tbx-field:not(.rq-log-date, .rq-log-overtime),
+    .rq-log-goal {
+        grid-column: 1 / -1;
+    }
+}
+
+/* ------------------------------------------------------------------ logging on several days */
+
+.rq-log-day-line {
+    align-items: center;
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    min-height: 28px;
+}
+
+/* One day for all, and the box that gives each row its own beside it. */
+@media (min-width: 900px) {
+    .rq-log-common:has(> .rq-log-split:not([hidden])):has(> .rq-log-date:not([hidden])) {
+        grid-template-columns: 200px auto repeat(2, minmax(0, 1fr)) auto;
+    }
+}
+
+/* It takes the place of the day it hides. */
+@media (max-width: 899.98px) {
+    .rq-log-common > .rq-log-date[hidden] + .rq-log-split.tbx-field {
+        grid-column: 1;
+        grid-row: 1;
+    }
+}
+
+.rq-log-rows.is-split .rq-log-inputs {
+    grid-template-columns: 150px minmax(0, 1fr) 130px 220px;
+}
+
+@media (max-width: 767.98px) {
+    .rq-log-rows.is-split .rq-log-inputs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rq-log-rows.is-split .rq-log-inputs > .tbx-field:first-child {
+        grid-column: 1 / -1;
+    }
+}

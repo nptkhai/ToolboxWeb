@@ -1,0 +1,169 @@
+/*
+ * ToolboxWeb design tokens.
+ * Approved by the owner on 2026-10-21 (docs/DESIGN_DECISIONS.md, AGENTS.md "Design Tokens").
+ * This is the only file that may declare raw color values for the app shell.
+ * Every other stylesheet reads these variables; page-level variables (--ui-*, --jira-*,
+ * --nv-*, --sc-*) are aliases onto them.
+ */
+:root {
+    color-scheme: light;
+
+    /* Accent: --accent-brand is decoration only (too light for text in light mode). */
+    --accent-brand: #4B87BB;
+    --accent: #417BAD;
+    --accent-strong: #3A6E9B;
+    --on-accent: #FFFFFF;
+    --on-danger: #FFFFFF;
+
+    /* Neutrals */
+    --bg: #F7F8FA;
+    --surface: #FFFFFF;
+    --surface-2: #F2F4F7;
+    --line: #E3E6EB;
+    --text: #16181D;
+    --muted: #5B6270;
+
+    /* Status */
+    --success: #15803D;
+    --warning: #B45309;
+    --danger: #C62828;
+
+    /* Derived: tints are the color mixed into the surface, never a new literal. */
+    --accent-tint: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    --accent-tint-strong: color-mix(in srgb, var(--accent) 20%, var(--surface));
+    --success-tint: color-mix(in srgb, var(--success) 12%, var(--surface));
+    --warning-tint: color-mix(in srgb, var(--warning) 14%, var(--surface));
+    --danger-tint: color-mix(in srgb, var(--danger) 12%, var(--surface));
+    --line-strong: color-mix(in srgb, var(--line) 70%, var(--text) 30%);
+    --hover: color-mix(in srgb, var(--text) 5%, transparent);
+    --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+    --shadow: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent);
+    --shadow-pressed: inset 0 1px 2px color-mix(in srgb, var(--text) 22%, transparent);
+    --shadow-popup: 0 12px 32px -12px color-mix(in srgb, var(--text) 28%, transparent);
+    --backdrop: color-mix(in srgb, var(--text) 45%, transparent);
+
+    /* Type */
+    --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+    --text-xs: 0.75rem;     /* 12px */
+    --text-sm: 0.8125rem;   /* 13px */
+    --text-md: 0.875rem;    /* 14px */
+    --text-lg: 1rem;        /* 16px */
+    --text-xl: 1.25rem;     /* 20px */
+    --text-2xl: 1.5rem;     /* 24px */
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --leading: 1.5;
+
+    /* Spacing */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+
+    /* Radius */
+    --radius-pill: 4px;
+    --radius-control: 6px;
+    --radius-panel: 8px;
+    --radius-chip: 6px;
+    --radius-round: 999px;  /* progress bars and dots only, never a block that holds text */
+
+    /* Sizes */
+    --row-height: 36px;
+    --row-height-comfortable: 44px;
+    --input-height: 38px;
+    --button-height: 34px;
+    --header-height: 48px;         /* the app's top bar; 0 inside a kept screen's frame */
+    --panel-header-height: 48px;
+    --sidebar-width: 232px;
+    --sidebar-width-collapsed: 56px;
+
+    /* Motion */
+    --duration: 140ms;
+    --ease: cubic-bezier(.2, 0, 0, 1);
+
+    /* Notes: one colour per note format and two checklist states without a status token.
+       Used by Content/css/notes.css for the format dot, badge and tints. */
+    --format-text: #64748B;
+    --format-js: #A16207;
+    --format-css: #2563EB;
+    --format-json: #0F766E;
+    --format-xml: #9333EA;
+    --format-link: #4F46E5;
+    --format-server: #DC2626;
+    --format-checklist: #DB2777;
+    --format-mixed: #15803D;
+    --state-review: #9333EA;
+    --state-high: #EA580C;
+
+    /* Code colours of the text compare (Content/css/text-compare.css, highlight.js classes).
+       Each one keeps 4.5:1 on the surface and on the added/removed line tints. */
+    --syntax-keyword: #7E22CE;
+    --syntax-string: #047857;
+    --syntax-comment: #5F6673;
+    --syntax-number: #A6420C;
+    --syntax-type: #0E6A8F;
+    --syntax-attr: #9F1239;
+    --syntax-title: #2753B8;
+
+    /* The code playground's result frame: white like a real browser page, in both themes. */
+    --preview-canvas: #FFFFFF;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --accent-brand: #8ED3F2;
+    --accent: #8ED3F2;
+    --accent-strong: #9FDAF4;
+    --on-accent: #0E1014;
+    --on-danger: #0E1014;
+
+    --bg: #0E1014;
+    --surface: #15181E;
+    --surface-2: #1C2028;
+    --line: #2A2F39;
+    --text: #E8EAEE;
+    --muted: #A2A9B6;
+
+    --success: #4ADE80;
+    --warning: #FBBF24;
+    --danger: #F87171;
+
+    --hover: color-mix(in srgb, var(--text) 6%, transparent);
+    --shadow: none;
+    --shadow-pressed: inset 0 1px 3px color-mix(in srgb, #000000 60%, transparent);
+    --shadow-popup: 0 12px 32px -12px color-mix(in srgb, #000000 70%, transparent);
+    --backdrop: color-mix(in srgb, #000000 60%, transparent);
+
+    --format-text: #94A3B8;
+    --format-js: #FACC15;
+    --format-css: #60A5FA;
+    --format-json: #2DD4BF;
+    --format-xml: #C084FC;
+    --format-link: #A5B4FC;
+    --format-server: #F87171;
+    --format-checklist: #F472B6;
+    --format-mixed: #4ADE80;
+    --state-review: #C084FC;
+    --state-high: #FB923C;
+
+    --syntax-keyword: #C4B5FD;
+    --syntax-string: #6EE7B7;
+    --syntax-comment: #9AA3B2;
+    --syntax-number: #FDBA74;
+    --syntax-type: #7DD3FC;
+    --syntax-attr: #FDA4AF;
+    --syntax-title: #A5B4FC;
+
+    --preview-canvas: #FFFFFF;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --duration: 0ms;
+    }
+}

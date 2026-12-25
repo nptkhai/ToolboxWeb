@@ -1,0 +1,183 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@model string
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
+@inject ICurrentUserService CurrentUser
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Schedule (Jira group): my open subtasks on the days of a week. The board and the draft are in
+    Content/js/jira-schedule.js, the ways of planning and the settings in jira-schedule-plan.js, the
+    dialog that writes to Jira in jira-schedule-save.js, the one that fills a past day in
+    jira-schedule-fill.js, and every rule in jira-schedule-rules.js.
+    Work logs and status changes are the Requests screen's dialogs.
+*@
+@{
+    ViewData["Title"] = T["JiraSchedule.Title"];
+    string[] keys =
+    [
+        "Week.Label", "Week.Short", "Week.Load", "Note.Guessed",
+        "Pool.late", "Pool.nodate", "Pool.waiting", "Pool.Empty", "Pool.EmptySearch",
+        "Day.load", "Day.free", "Day.full", "Day.over", "Day.off", "Day.offLoad", "Day.leftToday", "Day.done", "Day.late", "Day.lateCount", "Day.markOff", "Day.unmarkOff", "Day.drop", "Day.lockAll", "Day.unlockAll", "Day.lockAllHint", "Day.unlockAllHint", "Day.finished",
+        "Day.logged", "Day.loggedHint", "Day.loggedElse", "Day.held", "Day.missing", "Day.fullOnceLogged", "Note.PastUnread", "Note.LogLast", "Note.LogUntil", "Note.LogToday",
+        "Fill.Button", "Fill.Log", "Fill.Title", "Fill.Sum", "Fill.Fits", "Fill.LateFrom", "Fill.From", "Fill.NoDay", "Fill.Closed", "Fill.Empty",
+        "Card.need", "Card.logged", "Card.noEstimate", "Card.addEstimate", "Card.menu", "Card.menuHint", "Card.locked", "Card.waiting",
+        "Tag.late", "Tag.held", "Tag.heldHint", "Tag.heldUntil", "Tag.logged", "Tag.loggedHint", "Tag.locked", "Tag.wasLate", "Tag.create", "Tag.createHint", "Tag.planned", "Tag.from", "Tag.pastParent", "Tag.pastParentHint",
+        "Why.done", "Why.locked", "Why.pastReading", "Why.pastUnread", "Why.pastOld", "Why.pastFar", "Why.pastFull", "Why.pastSubtask", "Why.off", "Why.nothingToLock", "Why.weekEdge",
+        "Menu.log", "Menu.lock", "Menu.unlock", "Menu.date", "Menu.dateEstimate", "Menu.unplan", "Menu.days", "Menu.jiraDay",
+        "Said.moved", "Said.unplanned", "Said.undone", "Said.locked", "Said.unlocked", "Said.lockedMany", "Said.unlockedMany", "Said.otherWeek", "Said.nothing", "Said.placed", "Said.placedMany", "Said.noFill",
+        "Edit.DateWrong", "Edit.DateNeeded", "Edit.EstimateWrong",
+        "Detail.virtual", "Detail.day", "Detail.noDay", "Detail.jiraDay", "Detail.logged", "Detail.priority", "Detail.status", "Detail.type",
+        "Bar.Text", "Bar.Placed", "Discard.Title", "Discard.Message", "Discard.Ok", "UnlockAll.Title", "UnlockAll.Message", "UnlockAll.Ok", "Summary.Undo", "Summary.Close", "Summary.Left", "Left.full", "Left.noestimate", "Left.nosubtask", "Left.waiting",
+        "Plan.Done", "Plan.Nothing", "Plan.OtherWeeks", "Plan.Big", "Plan.PastParent", "Plan.KeepHeld",
+        "Auto.Group.codes", "Auto.Group.projects", "Auto.Group.late", "Auto.Group.rest", "Auto.Last", "Auto.Up", "Auto.Down", "Auto.Remove", "Auto.Add.codes", "Auto.Add.projects",
+        "Auto.ProjectCount", "Auto.NoneToPick", "Auto.Late.subtask", "Auto.Late.issue", "Auto.Extra.noestimate", "Auto.Extra.nosubtask", "Auto.ExtraHint.noestimate", "Auto.ExtraHint.nosubtask",
+        "Auto.EstimateOf", "Auto.EstimateWrong", "Auto.StartWrong", "Auto.StartPast", "Auto.StartFar", "Auto.LimitWrong", "Auto.BudgetWrong", "Auto.Preview", "Auto.PreviewMade", "Auto.PreviewFull", "Auto.PreviewSkipped", "Auto.PreviewHeld", "Auto.PreviewLogged",
+        "Compact.Count", "Compact.None", "Compact.Left", "Compact.WithLate",
+        "Set.TimeWrong", "Set.TimeOrder", "Set.TimeOverlap", "Set.TimeNone", "Set.PerDay", "Set.Shift.morning", "Set.Break", "Set.Shift.afternoon", "Set.Suggest", "Set.OffNone", "Set.OffRemove", "Set.OneDay", "Set.LateWrong", "Set.Saved",
+        "Save.Intro", "Save.Placed", "Save.Part.creates", "Save.Part.changes", "Save.Part.parents", "Save.PartHint.creates", "Save.PartHint.parents", "Save.Reading", "Save.Submit", "Save.Running", "Save.Progress", "Save.Done", "Save.Partial",
+        "Save.Unknown", "Save.Saved", "Save.Failed", "Save.Conflict", "Save.Waiting", "Save.Skipped", "Save.NoAnswer", "Save.WasLate", "Save.PastParent", "Save.Estimate", "Save.Foreign", "Save.Unassigned", "Save.Left", "Save.Again",
+        "Keys.Shift", "Keys.Week", "Keys.Menu", "Keys.Edit", "Keys.Lock", "Keys.Undo", "Keys.Close",
+        "Bulk.Count", "Bulk.Day", "Bulk.Hint",
+        "Cmd.auto", "Cmd.compact", "Cmd.fill", "Cmd.save", "Cmd.today", "Cmd.settings", "Cmd.refresh"
+    ];
+    // Said the same way as on the Requests and Workflow screens, whose dialogs this page uses.
+    string[] requests =
+    [
+        "Loading", "LoadFailed", "Retry", "Truncated", "Today", "NoDue", "NoEstimate", "Unassigned", "OpenInJira", "OpenCatalogs",
+        "Field.Parent", "Field.Due", "Field.Estimate", "New.accept", "Keys.NextPrev", "Keys.Log", "Skip.there", "Skip.noroute", "Bulk.Some", "Bulk.Limit", "Bulk.Hidden", "Bulk.MenuTitle",
+        .. JiraDialogTexts.Create, .. JiraDialogTexts.Accept, .. JiraDialogTexts.Log
+    ];
+    string[] workflow = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.Select", "Move.ClearSelection", "Keys.Tick", "Move.ResolutionNeeded", "Move.ResolutionOptional"];
+    var config = new
+    {
+        browseBase = Model.TrimEnd('/'),
+        storageKey = BrowserStorageKey.ForUser("toolbox.jiraSchedule.prefs.v1", CurrentUser.UserId),
+        dataUrl = Url.Action("Data", "JiraSchedule"),
+        pastUrl = Url.Action("Past", "JiraSchedule"),
+        saveUrl = Url.Action("Save", "JiraSchedule"),
+        subtaskFormUrl = Url.Action("SubtaskForm", "JiraRequests"),
+        subtaskUrl = Url.Action("Subtask", "JiraRequests"),
+        historyUrl = Url.Action("History", "JiraRequests"),
+        logFormUrl = Url.Action("LogForm", "JiraRequests"),
+        logDayUrl = Url.Action("LogDay", "JiraRequests"),
+        logUrl = Url.Action("Worklog", "JiraRequests"),
+        logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
+        catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        maxIssues = JiraWorkService.MaxIssuesPerTab,
+        maxLogIssues = JiraWorklogService.MaxIssues,
+        maxMoves = JiraTransitionService.MaxIssues,
+        maxLogComment = JiraWorklogService.MaxCommentLength,
+        maxTitleLength = JiraSubtaskService.MaxTitleLength,
+        text = keys.Select(k => (Key: k, Name: "JiraSchedule." + k))
+            .Concat(requests.Select(k => (Key: k, Name: "JiraRequests." + k)))
+            .Concat(workflow.Select(k => (Key: k, Name: "JiraWorkflow." + k)))
+            .ToDictionary(x => x.Key, x => T[x.Name].Value)
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-schedule.css" asp-append-version="true" />
+    @if (AiAccess.IsAllowed)
+    {
+        <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    }
+}
+
+<div class="wf-page sch-page" data-sch-page>
+    <div class="tbx-toolbar tbx-list-toolbar wf-toolbar sch-toolbar" role="toolbar" aria-label="@T["JiraSchedule.Toolbar"]">
+        <div class="sch-week-nav" role="group" aria-label="@T["JiraSchedule.WeekNav"]">
+            <button type="button" class="btn btn-outline-secondary btn-sm sch-icon-btn" data-sch-prev disabled title="@T["JiraSchedule.PrevWeek"]" aria-label="@T["JiraSchedule.PrevWeek"]"><tbx-icon name="chevron-left" /></button>
+            <h2 class="sch-week-label" data-sch-week>…</h2>
+            <button type="button" class="btn btn-outline-secondary btn-sm sch-icon-btn" data-sch-next disabled title="@T["JiraSchedule.NextWeek"]" aria-label="@T["JiraSchedule.NextWeek"]"><tbx-icon name="chevron-right" /></button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-sch-today disabled>@T["JiraSchedule.ThisWeek"]</button>
+        </div>
+        <span class="sch-week-load" data-sch-week-load></span>
+        <div class="sch-weeks" role="group" aria-label="@T["JiraSchedule.WeeksLabel"]" data-sch-weeks></div>
+        <span class="tbx-toolbar-spacer"></span>
+        <button type="button" class="btn btn-outline-secondary btn-sm sch-icon-btn" data-sch-refresh title="@T["JiraRequests.Refresh"]" aria-label="@T["JiraRequests.Refresh"]"><tbx-icon name="refresh-cw" /></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm sch-icon-btn" data-sch-settings title="@T["JiraSchedule.Settings"]" aria-label="@T["JiraSchedule.Settings"]"><tbx-icon name="settings" /></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-sch-unlock-all hidden title="@T["JiraSchedule.UnlockAll"]: @T["JiraSchedule.UnlockAllHint"]" aria-label="@T["JiraSchedule.UnlockAll"]"><tbx-icon name="lock-open" /><span class="sch-btn-text">@T["JiraSchedule.UnlockAll"]</span></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-sch-compact disabled title="@T["JiraSchedule.CompactHint"]"><tbx-icon name="arrow-left-right" />@T["JiraSchedule.Compact"]</button>
+        <button type="button" class="btn btn-primary btn-sm" data-sch-auto disabled title="@T["JiraSchedule.AutoHint"]"><tbx-icon name="wand-sparkles" />@T["JiraSchedule.Auto"]</button>
+    </div>
+
+    <div class="tbx-panel wf-workspace">
+        <div class="rq-notes" data-sch-notes role="status"></div>
+        <div class="sch-summary" data-sch-summary role="status" hidden></div>
+        <div class="wf-bulk" data-sch-bulk hidden></div>
+        <div class="sch-body" data-sch-body>
+            <section class="sch-pool-panel" aria-label="@T["JiraSchedule.Pool"]" data-sch-pool-zone>
+                <div class="sch-pool-head">
+                    <button type="button" class="sch-pool-toggle" aria-expanded="false" aria-controls="sch-pool" data-sch-pool-toggle>
+                        <span class="sch-pool-title">@T["JiraSchedule.Pool"]</span><span class="tbx-chip-count" data-sch-pool-count></span><tbx-icon name="chevron-down" />
+                    </button>
+                    <div class="wf-search sch-search">
+                        <label class="visually-hidden" for="sch-search">@T["JiraSchedule.Search"]</label>
+                        <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+                        <input class="form-control form-control-sm" id="sch-search" type="search" autocomplete="off" placeholder="@T["JiraSchedule.SearchPlaceholder"]" data-sch-search />
+                    </div>
+                </div>
+                <div class="sch-pool" id="sch-pool" data-sch-pool></div>
+            </section>
+            <section class="sch-board-panel" aria-label="@T["JiraSchedule.Board"]">
+                <div class="sch-days" role="group" aria-label="@T["JiraSchedule.DaysLabel"]" data-sch-days></div>
+                <div class="sch-board" data-sch-board></div>
+            </section>
+        </div>
+    </div>
+
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+    <p class="visually-hidden" aria-live="polite" data-sch-live></p>
+</div>
+
+<div class="jira-unsaved-bar" role="region" aria-label="@T["JiraSchedule.Bar.Label"]" data-sch-bar data-sch-layer hidden>
+    <tbx-icon name="circle-alert" />
+    <span class="jira-unsaved-text" data-sch-bar-text></span>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-sch-undo><tbx-icon name="undo-2" />@T["JiraSchedule.Bar.Undo"]</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-sch-discard>@T["JiraSchedule.Bar.Discard"]</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-sch-log-placed hidden><tbx-icon name="clock" />@T["JiraRequests.Log.Button"]</button>
+    <button type="button" class="btn btn-sm btn-primary" data-sch-save>@T["Jira.Save.Button"]</button>
+</div>
+
+@* The picked card's detail; the board stays usable beside it. *@
+<div class="offcanvas offcanvas-end tbx-sidepanel wf-drawer sch-drawer" tabindex="-1" id="sch-drawer" aria-labelledby="sch-drawer-title" data-bs-backdrop="false" data-bs-scroll="true" data-sch-layer>
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="sch-drawer-title" data-sch-drawer-title></h2>
+        <button type="button" class="btn-close" data-sch-drawer-close aria-label="@T["Action.Close"]" title="@T["Action.Close"] (Esc)"></button>
+    </div>
+    <div class="offcanvas-body" data-sch-drawer-body></div>
+</div>
+
+<partial name="_PlanDialogs" />
+<partial name="_SaveDialog" />
+<partial name="_FillDialog" />
+<partial name="_JiraMoveDialog" model="Model" />
+<partial name="~/Views/JiraRequests/_LogDialog.cshtml" />
+
+<script id="jira-schedule-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_JiraCatalogScript" model="Model" />
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <partial name="_JiraIssueView" />
+    <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
+    <script src="~/js/jira-schedule-rules.js" asp-append-version="true"></script>
+    <partial name="_AiAssist" />
+    <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    <script src="~/js/jira-subtask.js" asp-append-version="true"></script>
+    <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
+    <script src="~/js/jira-schedule-plan.js" asp-append-version="true"></script>
+    <script src="~/js/jira-schedule-save.js" asp-append-version="true"></script>
+    <script src="~/js/jira-schedule-fill.js" asp-append-version="true"></script>
+    <script src="~/js/jira-schedule.js" asp-append-version="true"></script>
+}

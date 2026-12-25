@@ -1,19 +1,164 @@
 (function () {
-    const shell = document.querySelector('.app-shell');
-    const savedSidebar = localStorage.getItem('toolbox.sidebar');
-    if (shell && savedSidebar === 'collapsed') {
-        shell.classList.add('sidebar-collapsed');
+    const root = document.documentElement;
+    const shell = document.querySelector('[data-shell]');
+    const sidebar = document.getElementById('app-sidebar');
+    const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+    const narrowScreen = window.matchMedia('(max-width: 899.98px)');
+
+    function store(key, value) {
+        try {
+            if (value === null) {
+                localStorage.removeItem(key);
+            } else {
+                localStorage.setItem(key, value);
+            }
+        } catch {
+            // Settings still apply for this page when storage is unavailable.
+        }
     }
 
-    document.querySelector('[data-sidebar-toggle]')?.addEventListener('click', function () {
-        shell?.classList.toggle('sidebar-collapsed');
-        localStorage.setItem('toolbox.sidebar', shell?.classList.contains('sidebar-collapsed') ? 'collapsed' : 'expanded');
+    function read(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    }
+
+    // Sidebar: collapses to icons on wide screens, slides in as a drawer on narrow screens.
+    function syncSidebarState() {
+        const collapsed = root.dataset.sidebar === 'collapsed';
+        const drawerOpen = shell?.classList.contains('sidebar-open');
+        sidebarToggle?.setAttribute('aria-expanded', String(narrowScreen.matches ? !!drawerOpen : !collapsed));
+        // Icon-only links get a tooltip with their name.
+        sidebar?.querySelectorAll('.side-nav-link').forEach(function (link) {
+            if (collapsed && !narrowScreen.matches) {
+                link.title = link.querySelector('.nav-text')?.textContent.trim() || '';
+            } else {
+                link.removeAttribute('title');
+            }
+        });
+    }
+
+    function openDrawer() {
+        shell?.classList.add('sidebar-open');
+        syncSidebarState();
+        (sidebar?.querySelector('.side-nav-link.active') || sidebar?.querySelector('.side-nav-link'))?.focus();
+    }
+
+    function closeDrawer(returnFocus) {
+        if (!shell?.classList.contains('sidebar-open')) {
+            return;
+        }
+
+        shell.classList.remove('sidebar-open');
+        syncSidebarState();
+        if (returnFocus) {
+            sidebarToggle?.focus();
+        }
+    }
+
+    sidebarToggle?.addEventListener('click', function () {
+        if (narrowScreen.matches) {
+            if (shell?.classList.contains('sidebar-open')) {
+                closeDrawer(false);
+            } else {
+                openDrawer();
+            }
+            return;
+        }
+
+        const collapsed = root.dataset.sidebar !== 'collapsed';
+        if (collapsed) {
+            root.dataset.sidebar = 'collapsed';
+        } else {
+            delete root.dataset.sidebar;
+        }
+        store('toolbox.sidebar', collapsed ? 'collapsed' : 'expanded');
+        syncSidebarState();
     });
 
-    document.querySelector('[data-theme-toggle]')?.addEventListener('click', function () {
-        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = next;
-        localStorage.setItem('toolbox.theme', next);
+    document.querySelectorAll('[data-sidebar-close]').forEach(function (element) {
+        element.addEventListener('click', function () { closeDrawer(true); });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            closeDrawer(true);
+        }
+    });
+
+    narrowScreen.addEventListener('change', function () {
+        closeDrawer(false);
+        syncSidebarState();
+    });
+    syncSidebarState();
+
+    // A missing avatar file falls back to the initials rendered underneath the image.
+    document.querySelectorAll('img[data-avatar-image]').forEach(function (img) {
+        function dropImage() { img.remove(); }
+        if (img.complete && img.naturalWidth === 0) {
+            dropImage();
+        } else {
+            img.addEventListener('error', dropImage);
+        }
+    });
+
+    // Theme: light, dark, or "system" (no stored choice; follows the OS and its changes).
+    const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+    function applyTheme() {
+        const choice = read('toolbox.theme');
+        const theme = choice === 'light' || choice === 'dark' ? choice : (systemDark.matches ? 'dark' : 'light');
+        root.dataset.theme = theme;
+        document.querySelectorAll('[data-theme-set]').forEach(function (button) {
+            const value = button.getAttribute('data-theme-set');
+            const pressed = value === 'system' ? choice !== 'light' && choice !== 'dark' : value === choice;
+            button.setAttribute('aria-pressed', String(pressed));
+        });
+    }
+
+    document.querySelectorAll('[data-theme-set]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const value = button.getAttribute('data-theme-set');
+            store('toolbox.theme', value === 'system' ? null : value);
+            applyTheme();
+        });
+    });
+    // Before sign-in there is no avatar menu: one button flips between light and dark.
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            store('toolbox.theme', root.dataset.theme === 'dark' ? 'light' : 'dark');
+            applyTheme();
+        });
+    });
+    systemDark.addEventListener('change', applyTheme);
+    applyTheme();
+
+    // Show/hide password: a [data-password-toggle] button inside a .tbx-password wrapper
+    // (Views/Shared/_PasswordToggle.cshtml) flips the input between password and text.
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-password-toggle]');
+        const input = button?.closest('.tbx-password')?.querySelector('input');
+        if (!input) {
+            return;
+        }
+
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(show));
+        button.setAttribute('aria-label', show ? button.dataset.labelHide : button.dataset.labelShow);
+        input.focus();
+    });
+
+    // Display settings on the account page (stored per browser).
+    document.querySelectorAll('[data-display-setting]').forEach(function (input) {
+        const key = input.getAttribute('data-display-setting');
+        input.checked = read(key) === 'on';
+        input.addEventListener('change', function () {
+            store(key, input.checked ? 'on' : null);
+            document.dispatchEvent(new CustomEvent('toolbox:background-changed'));
+        });
     });
 
     document.querySelectorAll('[data-copy-target]').forEach(function (button) {
@@ -21,10 +166,12 @@
             const target = document.querySelector(button.getAttribute('data-copy-target'));
             if (!target) return;
             await navigator.clipboard.writeText(target.textContent || '');
-            const original = button.dataset.defaultText || button.textContent || '';
+            // A button with an icon keeps it and swaps only its [data-copy-label] text.
+            const label = button.querySelector('[data-copy-label]') || button;
+            const original = button.dataset.defaultText || label.textContent || '';
             const copiedText = button.dataset.copiedText || 'Copied';
-            button.textContent = copiedText;
-            setTimeout(function () { button.textContent = original || 'Copy'; }, 1200);
+            label.textContent = copiedText;
+            setTimeout(function () { label.textContent = original || 'Copy'; }, 1200);
         });
     });
 
@@ -569,46 +716,6 @@
 
     initUploadControls(document);
 
-    const timer = document.querySelector('[data-focus-timer]');
-    if (timer) {
-        let remaining = Number(timer.dataset.minutes || '25') * 60;
-        let intervalId = null;
-        const display = timer.querySelector('[data-timer-display]');
-        const minutesInput = document.querySelector('[name="DurationMinutes"]');
-
-        function render() {
-            const minutes = Math.floor(remaining / 60).toString().padStart(2, '0');
-            const seconds = (remaining % 60).toString().padStart(2, '0');
-            if (display) display.textContent = `${minutes}:${seconds}`;
-        }
-
-        function resetFromInput() {
-            remaining = Math.max(1, Number(minutesInput?.value || '25')) * 60;
-            render();
-        }
-
-        timer.querySelector('[data-timer-start]')?.addEventListener('click', function () {
-            if (intervalId) return;
-            intervalId = window.setInterval(function () {
-                remaining -= 1;
-                render();
-                if (remaining <= 0) {
-                    window.clearInterval(intervalId);
-                    intervalId = null;
-                }
-            }, 1000);
-        });
-
-        timer.querySelector('[data-timer-pause]')?.addEventListener('click', function () {
-            window.clearInterval(intervalId);
-            intervalId = null;
-        });
-
-        timer.querySelector('[data-timer-reset]')?.addEventListener('click', resetFromInput);
-        minutesInput?.addEventListener('change', resetFromInput);
-        render();
-    }
-
     const NOTIFY_TITLES = {
         vi: { success: 'Thành công', error: 'Lỗi', warning: 'Cảnh báo', info: 'Thông tin' },
         en: { success: 'Success', error: 'Error', warning: 'Warning', info: 'Information' }
@@ -636,7 +743,11 @@
             const script = document.createElement('script');
             script.src = src;
             script.onload = function () { resolve(); };
-            script.onerror = function () { reject(new Error('Failed to load ' + src)); };
+            script.onerror = function () {
+                // Removed so a later call (back online) loads it again instead of trusting a dead tag.
+                script.remove();
+                reject(new Error('Failed to load ' + src));
+            };
             document.body.appendChild(script);
         });
     }
@@ -648,7 +759,15 @@
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = href;
-        document.head.appendChild(link);
+        // Like a failed script: drop the tag so the next try (back online) loads it again.
+        link.onerror = function () { link.remove(); };
+        // Vendor styles go before vendor-sync.css, as in _Layout.cshtml, so the app's skin wins.
+        const appSkin = document.querySelector('link[href*="/css/vendor-sync.css"]');
+        if (appSkin) {
+            appSkin.before(link);
+        } else {
+            document.head.appendChild(link);
+        }
     }
 
     let notificationWidgetPromise = null;
@@ -663,6 +782,8 @@
                 if (typeof window.kendo === 'undefined' || !window.jQuery || !window.jQuery.fn.kendoNotification) {
                     loadStyleOnce('/vendor/kendo/icons/index.css');
                     loadStyleOnce('/vendor/kendo/theme/default-main.css');
+                    // Placeholder for the commercial kendo-drawing package; see Views/Shared/_KendoScripts.cshtml.
+                    window._progress_kendo_drawing = window._progress_kendo_drawing || {};
                     return loadScriptOnce('/vendor/kendo/js/kendo.ui.core.min.js');
                 }
             })
@@ -697,18 +818,61 @@
                         { type: 'error', template: notificationIconTemplate('k-i-x-circle') }
                     ]
                 }).data('kendoNotification');
+            })
+            .catch(function (error) {
+                // Kendo could not load (offline): forget the failure so the next notice tries again.
+                notificationWidgetPromise = null;
+                throw error;
             });
 
         return notificationWidgetPromise;
     }
 
+    // Without Kendo (it could not load, e.g. offline) a notice still shows, in the same host and
+    // with the same look, and goes away on its own.
+    const PLAIN_NOTICE_ICONS = { info: 'info', success: 'check', warning: 'triangle-alert', error: 'circle-alert' };
+
+    function showPlainNotice(content, type) {
+        let host = document.getElementById('tbx-notification-host');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'tbx-notification-host';
+            host.className = 'tbx-notification-host';
+            document.body.appendChild(host);
+        }
+
+        host.querySelectorAll('[data-plain-notice]').forEach(function (old) { old.remove(); });
+        const notice = document.createElement('div');
+        notice.className = 'k-notification k-notification-' + type;
+        notice.setAttribute('role', type === 'error' || type === 'warning' ? 'alert' : 'status');
+        notice.setAttribute('data-plain-notice', '');
+        notice.innerHTML = '<span class="k-notification-status">' + window.Toolbox.icon(PLAIN_NOTICE_ICONS[type] || 'info', 16) + '</span>'
+            + '<div class="k-notification-content">' + content + '</div>';
+        host.appendChild(notice);
+        window.setTimeout(function () { notice.remove(); }, 6000);
+    }
+
     window.Toolbox = window.Toolbox || {};
+
+    // An icon from the app sprite (<tbx-icon> on the server), for markup built in the browser.
+    window.Toolbox.icon = function (name, size) {
+        const px = size || 16;
+        const sprite = document.querySelector('svg.tbx-icon use')?.getAttribute('href') || '';
+        const base = sprite.split('#')[0] || '/vendor/lucide/lucide-sprite.svg';
+        return '<svg class="tbx-icon" width="' + px + '" height="' + px + '" aria-hidden="true" focusable="false">'
+            + '<use href="' + base + '#' + name + '"></use></svg>';
+    };
+
     window.Toolbox.notify = function (message, type) {
         if (!message) return;
         const safeType = type || 'info';
+        const content = buildNotificationContent(message, safeType);
         getNotificationWidget().then(function (notification) {
             notification.hide();
-            notification.show(buildNotificationContent(message, safeType), safeType);
+            document.querySelectorAll('[data-plain-notice]').forEach(function (old) { old.remove(); });
+            notification.show(content, safeType);
+        }).catch(function () {
+            showPlainNotice(content, safeType);
         });
     };
 
@@ -731,4 +895,271 @@
     }
 
     initFlashNotification();
+
+    // ------------------------------------------------------------------ confirmation dialog
+    // Toolbox.confirm({ title, message, okText, tone }) resolves true when the user confirms.
+    // tone is "danger" (default) or "primary". Falls back to window.confirm without Bootstrap.
+    const confirmModalElement = document.getElementById('tbx-confirm');
+    let resolveConfirm = null;
+
+    function settleConfirm(value) {
+        if (resolveConfirm) {
+            const resolve = resolveConfirm;
+            resolveConfirm = null;
+            resolve(value);
+        }
+    }
+
+    window.Toolbox.confirm = function (options) {
+        const settings = options || {};
+        if (!confirmModalElement || !window.bootstrap?.Modal) {
+            return Promise.resolve(window.confirm(settings.message || ''));
+        }
+
+        settleConfirm(false);
+        const titleEl = confirmModalElement.querySelector('[data-confirm-role="title"]');
+        const messageEl = confirmModalElement.querySelector('[data-confirm-role="message"]');
+        const okButton = confirmModalElement.querySelector('[data-confirm-role="ok"]');
+        titleEl.textContent = settings.title || titleEl.dataset.defaultText;
+        messageEl.textContent = settings.message || '';
+        okButton.textContent = settings.okText || okButton.dataset.defaultText || okButton.textContent;
+        okButton.classList.toggle('btn-danger', settings.tone !== 'primary');
+        okButton.classList.toggle('btn-primary', settings.tone === 'primary');
+
+        return new Promise(function (resolve) {
+            resolveConfirm = resolve;
+            window.bootstrap.Modal.getOrCreateInstance(confirmModalElement).show();
+        });
+    };
+
+    if (confirmModalElement) {
+        const titleDefault = confirmModalElement.querySelector('[data-confirm-role="title"]');
+        titleDefault.dataset.defaultText = titleDefault.textContent;
+        confirmModalElement.querySelector('[data-confirm-role="ok"]').addEventListener('click', function () {
+            settleConfirm(true);
+            window.bootstrap.Modal.getOrCreateInstance(confirmModalElement).hide();
+        });
+        confirmModalElement.addEventListener('hidden.bs.modal', function () {
+            settleConfirm(false);
+        });
+    }
+
+    // Declarative use: <button type="submit" data-confirm="Xóa “X”?" data-confirm-title="..."
+    // data-confirm-ok="Xóa">. The attribute may also sit on the <form>.
+    document.addEventListener('submit', function (event) {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.dataset.confirmed === 'true') {
+            return;
+        }
+
+        const source = event.submitter && event.submitter.hasAttribute('data-confirm')
+            ? event.submitter
+            : (form.hasAttribute('data-confirm') ? form : null);
+        if (!source) {
+            return;
+        }
+
+        event.preventDefault();
+        const submitter = event.submitter;
+        window.Toolbox.confirm({
+            title: source.dataset.confirmTitle,
+            message: source.dataset.confirm,
+            okText: source.dataset.confirmOk,
+            tone: source.dataset.confirmTone
+        }).then(function (confirmed) {
+            if (!confirmed) {
+                return;
+            }
+
+            form.dataset.confirmed = 'true';
+            if (submitter && typeof form.requestSubmit === 'function') {
+                form.requestSubmit(submitter);
+            } else {
+                form.submit();
+            }
+        });
+    });
+})();
+
+// Installed app (PWA) and deployments, in every run mode: registers the service worker
+// (Content/sw.js, only over HTTPS or on this computer, as browsers require) and, every ten
+// minutes and when the tab comes back, asks /app/version whether a new build is running. If so,
+// a small bar offers to reload. The build of this page is in <meta name="toolkit-build">.
+(function () {
+    'use strict';
+
+    const meta = document.querySelector('meta[name="toolkit-build"]');
+    // A screen inside the shell's frame: the shell registers the service worker and checks for a new version.
+    if (!meta || window.top !== window) {
+        return;
+    }
+    const build = meta.content;
+    // The offline page (stored by the service worker) shows itself in the language last used here.
+    try { localStorage.setItem('toolbox.lang', document.documentElement.lang || ''); } catch (e) { }
+    const secure = window.location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+    if ('serviceWorker' in navigator && secure) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js?build=' + encodeURIComponent(build)).catch(function () {
+                // Without it the app still works; it only cannot be installed or shown offline.
+            });
+        });
+    }
+
+    let shown = false;
+    function showBar() {
+        if (shown) {
+            return;
+        }
+        shown = true;
+        const bar = document.createElement('div');
+        bar.className = 'tbx-update-bar';
+        bar.setAttribute('role', 'status');
+        bar.innerHTML = '<span class="tbx-update-bar-text"></span>'
+            + '<button type="button" class="btn btn-primary btn-sm" data-update-reload></button>'
+            + '<button type="button" class="btn btn-sm tbx-icon-button" data-update-close></button>';
+        bar.querySelector('.tbx-update-bar-text').textContent = meta.dataset.textNew;
+        bar.querySelector('[data-update-reload]').textContent = meta.dataset.textReload;
+        const close = bar.querySelector('[data-update-close]');
+        close.setAttribute('aria-label', meta.dataset.textClose);
+        close.innerHTML = window.Toolbox && window.Toolbox.icon ? window.Toolbox.icon('x', 16) : '×';
+        bar.querySelector('[data-update-reload]').addEventListener('click', function () { window.location.reload(); });
+        close.addEventListener('click', function () { bar.remove(); });
+        document.body.appendChild(bar);
+    }
+
+    async function check() {
+        if (shown || document.visibilityState === 'hidden') {
+            return;
+        }
+        try {
+            const response = await fetch('/app/version', { cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const data = response.ok ? await response.json() : null;
+            if (data && data.build && data.build !== build) {
+                showBar();
+            }
+        } catch (error) {
+            // Offline or restarting: the next check tries again.
+        }
+    }
+
+    window.setInterval(check, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+            check();
+        }
+    });
+})();
+
+// Desktop: "a new version is available" notice from the license server (_DesktopNotices).
+// "Later" hides it until a newer version comes; a required release stays (no "Later" button).
+(function () {
+    'use strict';
+
+    const notice = document.querySelector('[data-release-notice]');
+    if (!notice) {
+        return;
+    }
+    const version = notice.getAttribute('data-release-notice');
+    const key = 'toolbox.release.dismissed';
+    let dismissed = null;
+    try { dismissed = localStorage.getItem(key); } catch (e) { }
+    if (notice.getAttribute('data-release-mandatory') !== 'true') {
+        notice.hidden = dismissed === version;
+    }
+    const later = notice.querySelector('[data-release-dismiss]');
+    if (later) {
+        later.addEventListener('click', function () {
+            try { localStorage.setItem(key, version); } catch (e) { }
+            notice.hidden = true;
+        });
+    }
+})();
+
+// Moving to another page, and kept screens (Infrastructure/Web/ScreenFrames.cs).
+// Toolbox.go(href) is how the sidebar, the palette and "G then letter" move to a page: a plain
+// navigation here, a switch of screens in the shell (screens.js) or from a screen inside it
+// (screen-frame.js), which replace it. Toolbox.setKeepScreens(on) turns kept screens on or off for
+// this browser (a cookie the server reads) and reloads the window to apply it.
+(function () {
+    'use strict';
+
+    const Toolbox = window.Toolbox = window.Toolbox || {};
+    const COOKIE = 'toolbox.keepAlive';
+    const MAX_KEY = 'toolbox.screens.max';
+
+    if (!Toolbox.go) {
+        Toolbox.go = function (href) { window.location.href = href; };
+    }
+
+    // A page that must be the whole window (sign-in after the session ended): from a kept
+    // screen it replaces the shell, not just the screen.
+    Toolbox.goTop = function (href) {
+        try {
+            window.top.location.href = href;
+        } catch (error) {
+            window.location.href = href;
+        }
+    };
+
+    // Timers that poll the server ask this first: false while the tab is in the background, and
+    // while this page is a kept screen hidden behind another one (screen-frame.js replaces it).
+    if (!Toolbox.isScreenVisible) {
+        Toolbox.isScreenVisible = function () { return document.visibilityState === 'visible'; };
+    }
+
+    // Unsaved work a page reports (count of things that would be lost): a kept screen asks before
+    // it is closed (screens.js). Toolbox.pendingChanges.add(fn) returns a function that removes it.
+    if (!Toolbox.pendingChanges) {
+        const sources = [];
+        Toolbox.pendingChanges = {
+            add: function (fn) {
+                sources.push(fn);
+                return function () { const at = sources.indexOf(fn); if (at >= 0) sources.splice(at, 1); };
+            },
+            count: function () {
+                return sources.reduce(function (sum, fn) {
+                    try { return sum + (Number(fn()) || 0); } catch (e) { return sum; }
+                }, 0);
+            }
+        };
+    }
+
+    Toolbox.keepScreens = function () {
+        return !/(?:^|;\s*)toolbox\.keepAlive=off(?:;|$)/.test(document.cookie);
+    };
+
+    Toolbox.setKeepScreens = function (on) {
+        document.cookie = COOKIE + '=' + (on ? 'on' : 'off') + '; path=/; max-age=31536000; samesite=lax';
+        window.top.location.reload();
+    };
+
+    /** The most screens kept at once, or 0 for no limit. */
+    Toolbox.maxScreens = function () {
+        let value = 0;
+        try { value = parseInt(localStorage.getItem(MAX_KEY) || '0', 10); } catch (e) { }
+        return Number.isFinite(value) && value > 0 ? value : 0;
+    };
+
+    // Account page > Display: the switch and the maximum (both per browser).
+    const keep = document.querySelector('[data-keep-screens]');
+    if (keep) {
+        keep.checked = Toolbox.keepScreens();
+        keep.addEventListener('change', function () {
+            document.cookie = COOKIE + '=' + (keep.checked ? 'on' : 'off') + '; path=/; max-age=31536000; samesite=lax';
+        });
+    }
+    const max = document.querySelector('[data-max-screens]');
+    if (max) {
+        const current = Toolbox.maxScreens();
+        max.value = current ? String(current) : '';
+        max.addEventListener('change', function () {
+            const value = parseInt(max.value, 10);
+            try {
+                if (Number.isFinite(value) && value > 0) localStorage.setItem(MAX_KEY, String(Math.min(50, value)));
+                else localStorage.removeItem(MAX_KEY);
+            } catch (e) { }
+            max.value = Toolbox.maxScreens() ? String(Toolbox.maxScreens()) : '';
+        });
+    }
 })();

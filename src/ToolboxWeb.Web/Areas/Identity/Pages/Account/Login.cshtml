@@ -1,80 +1,36 @@
 @page
 @model ToolboxWeb.Web.Areas.Identity.Pages.Account.LoginModel
+@inject ToolboxWeb.Web.Infrastructure.Hosting.DesktopDownloadLink DesktopDownload
 @{
-    ViewData["Title"] = T["Login.Title"];
     ViewData["ContentAreaClass"] = "content-area--login";
-    var isJiraMode = string.Equals(Model.ActiveMode, "jira", StringComparison.OrdinalIgnoreCase);
+    var isJiraMode = Model.ActiveMode == "jira";
+    var title = Model.ActiveMode == "register" ? T["Auth.Register"] : T["Login.Title"];
+    ViewData["Title"] = title;
+    // The web copy (App:Mode=Web) signs in with Jira only: one panel, no switch, no registration.
+    var jiraOnly = AppMode.IsWeb;
 }
 
-<div class="auth-login-page" data-login-mode="@(isJiraMode ? "jira" : "local")">
+<div class="auth-login-page" data-login-mode="@(jiraOnly ? "single" : Model.ActiveMode)">
     <div class="auth-login-shell">
         <div class="auth-login-panel">
             <div class="auth-login-panel-head">
-                <h2>@T["Login.Title"]</h2>
+                <h2 data-login-title data-sign-in="@T["Login.Title"]" data-register="@T["Auth.Register"]">@title</h2>
             </div>
 
-            <div class="auth-login-methods" role="tablist">
-                <button type="button"
-                        class="auth-login-method @(isJiraMode ? null : "is-active")"
-                        data-login-switch="local"
-                        role="tab"
-                        aria-selected="@((!isJiraMode).ToString().ToLowerInvariant())">
-                    <span>@T["Login.Local.ShortTitle"]</span>
-                </button>
-                <button type="button"
-                        class="auth-login-method @(isJiraMode ? "is-active" : null)"
-                        data-login-switch="jira"
-                        role="tab"
-                        aria-selected="@(isJiraMode.ToString().ToLowerInvariant())">
-                    <span>@T["Login.Jira.ShortTitle"]</span>
-                </button>
-            </div>
+            @if (!jiraOnly)
+            {
+                @* Jira first (owner decision 2026-12-25). login-page.js switches the panels in place, the
+                   register form too: it takes the place of the Toolkit sign-in form. *@
+                <div class="auth-login-methods" role="group" aria-label="@T["Login.MethodsLabel"]">
+                    <button type="button" class="auth-login-method @(isJiraMode ? "is-active" : null)" data-login-switch="jira" aria-pressed="@(isJiraMode ? "true" : "false")">@T["Login.Jira.ShortTitle"]</button>
+                    <button type="button" class="auth-login-method @(isJiraMode ? null : "is-active")" data-login-switch="local" aria-pressed="@(isJiraMode ? "false" : "true")">@T["Login.Local.ShortTitle"]</button>
+                </div>
+            }
 
             <div class="auth-login-viewport">
                 <div class="auth-login-track">
-                    <section class="auth-login-form-panel" data-login-panel="local">
-                        <div class="auth-login-form-head">
-                            <h3>@T["Login.Local.Title"]</h3>
-                        </div>
-
-                        @if (!string.IsNullOrWhiteSpace(Model.LocalErrorMessage))
-                        {
-                            <div class="alert alert-danger" role="alert">@Model.LocalErrorMessage</div>
-                        }
-
-                        <form method="post"
-                              asp-page="./Login"
-                              asp-route-returnUrl="@Model.ReturnUrl"
-                              class="auth-login-form">
-                            <div class="auth-login-input auth-login-input--floating">
-                                <input id="local-email"
-                                       class="form-control"
-                                       asp-for="LocalInput.Email"
-                                       autocomplete="username"
-                                       placeholder=" " />
-                                <label class="form-label" for="local-email">@T["Login.Local.Email"]</label>
-                            </div>
-                            <div class="auth-login-input auth-login-input--floating">
-                                <input id="local-password"
-                                       class="form-control"
-                                       asp-for="LocalInput.Password"
-                                       type="password"
-                                       autocomplete="current-password"
-                                       placeholder=" " />
-                                <label class="form-label" for="local-password">@T["Login.Local.Password"]</label>
-                            </div>
-                            <label class="form-check auth-login-check">
-                                <input class="form-check-input" asp-for="LocalInput.RememberMe" />
-                                <span class="form-check-label">@T["Login.Local.RememberMe"]</span>
-                            </label>
-                            <button type="submit" class="btn btn-primary auth-login-submit">@T["Login.Local.Submit"]</button>
-                        </form>
-                    </section>
-
                     <section class="auth-login-form-panel" data-login-panel="jira">
-                        <div class="auth-login-form-head">
-                            <h3>@T["Login.Jira.Title"]</h3>
-                        </div>
+                        <p class="auth-login-hint">@T["Login.Jira.Title"]</p>
 
                         @if (!string.IsNullOrWhiteSpace(Model.JiraErrorMessage))
                         {
@@ -102,7 +58,7 @@
                                        placeholder=" " />
                                 <label class="form-label" for="jira-username">@T["Login.Jira.Username"]</label>
                             </div>
-                            <div class="auth-login-input auth-login-input--floating">
+                            <div class="auth-login-input auth-login-input--floating tbx-password">
                                 <input id="jira-password"
                                        class="form-control"
                                        asp-for="JiraInput.Password"
@@ -110,16 +66,106 @@
                                        autocomplete="current-password"
                                        placeholder=" " />
                                 <label class="form-label" for="jira-password">@T["Login.Jira.Password"]</label>
+                                <partial name="_PasswordToggle" />
                             </div>
                             <button type="submit" class="btn btn-primary auth-login-submit">@T["Login.Jira.Submit"]</button>
                         </form>
                     </section>
+
+                    @if (!jiraOnly)
+                    {
+                        <section class="auth-login-form-panel" data-login-panel="local">
+                            <p class="auth-login-hint">@T["Login.Local.Title"]</p>
+
+                            @if (!string.IsNullOrWhiteSpace(Model.LocalErrorMessage))
+                            {
+                                <div class="alert alert-danger" role="alert">@Model.LocalErrorMessage</div>
+                            }
+
+                            <form method="post"
+                                  asp-page="./Login"
+                                  asp-route-returnUrl="@Model.ReturnUrl"
+                                  class="auth-login-form">
+                                <div class="auth-login-input auth-login-input--floating">
+                                    <input id="local-email"
+                                           class="form-control"
+                                           asp-for="LocalInput.Email"
+                                           autocomplete="username"
+                                           placeholder=" " />
+                                    <label class="form-label" for="local-email">@T["Login.Local.Email"]</label>
+                                </div>
+                                <div class="auth-login-input auth-login-input--floating tbx-password">
+                                    <input id="local-password"
+                                           class="form-control"
+                                           asp-for="LocalInput.Password"
+                                           type="password"
+                                           autocomplete="current-password"
+                                           placeholder=" " />
+                                    <label class="form-label" for="local-password">@T["Login.Local.Password"]</label>
+                                    <partial name="_PasswordToggle" />
+                                </div>
+                                <label class="form-check auth-login-check">
+                                    <input class="form-check-input" asp-for="LocalInput.RememberMe" />
+                                    <span class="form-check-label">@T["Login.Local.RememberMe"]</span>
+                                </label>
+                                <button type="submit" class="btn btn-primary auth-login-submit">@T["Login.Local.Submit"]</button>
+                                <button type="button" class="btn btn-outline-secondary" data-login-switch="register">@T["Auth.Register"]</button>
+                            </form>
+                        </section>
+
+                        <section class="auth-login-form-panel" data-login-panel="register">
+                            <p class="auth-login-hint">@T["Register.Hint"]</p>
+
+                            <form method="post"
+                                  asp-page="./Login"
+                                  asp-page-handler="Register"
+                                  asp-route-returnUrl="@Model.ReturnUrl"
+                                  class="auth-login-form"
+                                  novalidate>
+                                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                                <div class="auth-login-input auth-login-input--floating">
+                                    <input class="form-control" asp-for="RegisterInput.Email" autocomplete="username" placeholder=" " aria-required="true" />
+                                    <label class="form-label" asp-for="RegisterInput.Email">@T["Login.Local.Email"]</label>
+                                    <span class="tbx-field-error" asp-validation-for="RegisterInput.Email"></span>
+                                </div>
+                                <div class="auth-login-input auth-login-input--floating tbx-password">
+                                    <input class="form-control" asp-for="RegisterInput.Password" autocomplete="new-password" placeholder=" " aria-required="true" aria-describedby="register-password-hint" />
+                                    <label class="form-label" asp-for="RegisterInput.Password">@T["Login.Local.Password"]</label>
+                                    <partial name="_PasswordToggle" />
+                                    <span class="tbx-field-hint" id="register-password-hint">@T["Account.Password.Rules"]</span>
+                                    <span class="tbx-field-error" asp-validation-for="RegisterInput.Password"></span>
+                                </div>
+                                <div class="auth-login-input auth-login-input--floating tbx-password">
+                                    <input class="form-control" asp-for="RegisterInput.ConfirmPassword" autocomplete="new-password" placeholder=" " />
+                                    <label class="form-label" asp-for="RegisterInput.ConfirmPassword">@T["Account.Field.ConfirmPassword"]</label>
+                                    <partial name="_PasswordToggle" />
+                                    <span class="tbx-field-error" asp-validation-for="RegisterInput.ConfirmPassword"></span>
+                                </div>
+                                <button type="submit" class="btn btn-primary auth-login-submit">@T["Register.Submit"]</button>
+                                <button type="button" class="btn btn-outline-secondary" data-login-switch="local">@T["Login.BackToSignIn"]</button>
+                            </form>
+                        </section>
+                    }
                 </div>
             </div>
+            @if (DesktopDownload.For(HttpContext.Request) is { } desktopDownload)
+            {
+                @* The full desktop app (notes, to-dos, DB tools, data on the computer): the license server's download page. *@
+                <div class="auth-login-desktop">
+                    <a class="btn btn-outline-secondary" href="@desktopDownload" target="_blank" rel="noopener">
+                        <tbx-icon name="download" />@T["DesktopDownload.Button"]
+                    </a>
+                    <p class="auth-login-desktop-hint">@T["DesktopDownload.Hint"]</p>
+                </div>
+            }
         </div>
     </div>
 </div>
 
 @section Scripts {
+    @if (!jiraOnly)
+    {
+        <partial name="_ValidationScriptsPartial" />
+    }
     <script src="~/js/login-page.js" asp-append-version="true"></script>
 }

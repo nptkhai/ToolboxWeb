@@ -1,0 +1,143 @@
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Time
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@inject ICurrentUserService CurrentUser
+@inject IFileVersionProvider Versions
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    The detail of an issue shared by the Jira screens: Content/js/jira-issue-view.js (tabs, files,
+    comments), Content/js/jira-attachments.js (the file viewer) and their two dialogs. Goes in the
+    Scripts section after jira-common.js, _JiraCatalogScript and DOMPurify, before jira-move.js and the
+    page's own script; the page also links css/jira-issue-view.css after css/jira-requests.css.
+*@
+@{
+    // Text key → localization key. The words the Workflow and Requests screens already had stay theirs.
+    string[] own =
+    [
+        "Tabs", "Tab.Subtask", "Tab.Issue", "Tab.Parent", "Tab.Flow", "Description", "Files", "NoFiles", "Comments", "NoComments", "CommentsAll", "New", "NewComments",
+        "Siblings.Title", "Siblings.TitleOwn", "Siblings.Nobody",
+        "Viewer.Position", "Viewer.Download", "Viewer.Failed", "Viewer.Other", "Viewer.TooLarge", "Viewer.NoPlay", "Viewer.Sheets", "Viewer.EmptySheet", "Viewer.SheetNote", "Viewer.Cut",
+        "Write.Label", "Write.Hint", "Write.HintFiles", "Write.HintNoFiles", "Write.AddFile", "Write.Remove", "Write.Send", "Write.PastedName", "Write.TooLarge", "Write.EmptyFile",
+        "Write.Title", "Write.Comment", "Write.Files", "Write.Cancel", "Write.Close", "Write.Sending", "Write.Sent", "Write.NoAnswer", "Write.Failed",
+        "Write.Row.wait", "Write.Row.running", "Write.Row.created", "Write.Row.failed", "Write.Row.unknown"
+    ];
+    string[] workflow =
+    [
+        "OpenInJira", "NoDescription", "Late", "Waiting", "NoDue", "NoEstimate", "Unassigned", "Current",
+        "Field.TypePriority", "Field.Assignee", "Field.Reporter", "Field.Due", "Field.Estimate", "Field.Updated",
+        "Flow.Statuses", "Flow.Next", "Flow.From", "Flow.NoNext", "Flow.NoFrom", "Flow.Unknown", "Flow.ByDefault", "Flow.Mapped", "Flow.Inferred"
+    ];
+    string[] requests = ["Retry", "Siblings.None", "Siblings.Done", "Siblings.Others"];
+    string[] filesText =
+    [
+        "Json.Error", "Json.Items", "Json.Keys", "Json.ShowText", "Json.ShowTree", "Md.CopyCode", "Md.Copied", "Md.TaskDone", "Md.TaskOpen", "Doc.CopyFailed",
+        "Md.Callout.note", "Md.Callout.tip", "Md.Callout.important", "Md.Callout.warning", "Md.Callout.caution"
+    ];
+    string Versioned(string path) => Versions.AddFileVersionToPath(Context.Request.PathBase, Url.Content(path));
+    var issueViewConfig = new
+    {
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        // The app's clock, as Jira's times are shown: comments written before the first visit are not new.
+        now = AppClock.Now.ToString("s", CultureInfo.InvariantCulture),
+        seenKey = BrowserStorageKey.ForUser("toolbox.jiraSeen.v1", CurrentUser.UserId),
+        maxComment = JiraIssueService.MaxCommentLength,
+        urls = new
+        {
+            detail = Url.Action("Issue", "JiraWorkflow"),
+            siblings = Url.Action("Siblings", "JiraRequests"),
+            file = Url.Action("Attachment", "JiraIssue"),
+            thumbnail = Url.Action("Thumbnail", "JiraIssue"),
+            rights = Url.Action("Rights", "JiraIssue"),
+            comment = Url.Action("Comment", "JiraIssue"),
+            attach = Url.Action("Attach", "JiraIssue")
+        },
+        // Loaded with the first file that needs them.
+        vendor = new
+        {
+            sheet = Versioned("~/vendor/sheetjs/js/xlsx.full.min.js"),
+            csv = Versioned("~/vendor/papaparse/papaparse.min.js"),
+            zip = Versioned("~/vendor/jszip/jszip.min.js"),
+            word = Versioned("~/vendor/docx-preview/docx-preview.min.js"),
+            highlight = Versioned("~/vendor/highlightjs/js/highlight.min.js"),
+            powershell = Versioned("~/vendor/highlightjs/js/languages/powershell.min.js"),
+            markdown = Versioned("~/vendor/markdown-it/markdown-it.min.js")
+        },
+        assets = new
+        {
+            filesCss = Versioned("~/css/files.css"),
+            filesViewers = Versioned("~/js/files/files-viewers.js"),
+            filesMarkdown = Versioned("~/js/files/files-markdown.js")
+        },
+        text = own.Select(k => (Key: k, Name: "JiraIssue." + k))
+            .Concat(workflow.Select(k => (Key: k, Name: "JiraWorkflow." + k)))
+            .Concat(requests.Select(k => (Key: k, Name: "JiraRequests." + k)))
+            .Append((Key: "Loading", Name: "JiraWorkflow.DetailLoading"))
+            .Append((Key: "LoadFailed", Name: "JiraWorkflow.DetailFailed"))
+            .ToDictionary(x => x.Key, x => T[x.Name].Value),
+        fileText = filesText.ToDictionary(k => k, k => T["Files." + k].Value)
+    };
+}
+
+<div class="content-area tbx-modal-host">
+@* A file of the issue: a picture, PDF, video, sheet, Word file or text, without downloading it. *@
+<div class="modal fade iv-viewer" id="iv-viewer" tabindex="-1" aria-labelledby="iv-viewer-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered iv-viewer-dialog">
+        <div class="modal-content">
+            <div class="modal-header iv-viewer-head">
+                <div class="iv-viewer-name">
+                    <h2 class="modal-title" id="iv-viewer-title" data-iv-title></h2>
+                    <p class="wf-muted" data-iv-meta></p>
+                </div>
+                <div class="iv-viewer-tools">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="@T["JiraIssue.Viewer.Zoom"]" data-iv-zoom>
+                        <button type="button" class="btn btn-outline-secondary" data-iv-zoom-out title="@T["JiraIssue.Viewer.ZoomOut"] (-)" aria-label="@T["JiraIssue.Viewer.ZoomOut"]"><tbx-icon name="zoom-out" /></button>
+                        <button type="button" class="btn btn-outline-secondary iv-zoom-level" data-iv-zoom-level title="@T["JiraIssue.Viewer.Fit"] (0)"></button>
+                        <button type="button" class="btn btn-outline-secondary" data-iv-zoom-in title="@T["JiraIssue.Viewer.ZoomIn"] (=)" aria-label="@T["JiraIssue.Viewer.ZoomIn"]"><tbx-icon name="zoom-in" /></button>
+                    </div>
+                    <a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener" data-iv-open-tab title="@T["JiraIssue.Viewer.OpenTab"]" aria-label="@T["JiraIssue.Viewer.OpenTab"]"><tbx-icon name="external-link" /></a>
+                    <a class="btn btn-outline-secondary btn-sm" download data-iv-download title="@T["JiraIssue.Viewer.Download"]" aria-label="@T["JiraIssue.Viewer.Download"]"><tbx-icon name="download" /></a>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]" title="@T["Action.Close"] (Esc)"></button>
+                </div>
+            </div>
+            <div class="modal-body iv-viewer-body">
+                <div class="iv-stage" data-iv-stage></div>
+                <button type="button" class="btn btn-outline-secondary iv-step is-previous" data-iv-previous title="@T["JiraIssue.Viewer.Previous"] (←)" aria-label="@T["JiraIssue.Viewer.Previous"]"><tbx-icon name="chevron-left" size="20" /></button>
+                <button type="button" class="btn btn-outline-secondary iv-step is-next" data-iv-next title="@T["JiraIssue.Viewer.Next"] (→)" aria-label="@T["JiraIssue.Viewer.Next"]"><tbx-icon name="chevron-right" size="20" /></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Nothing goes to Jira before this dialog: a comment and files, with the issue they go to. *@
+<div class="modal fade" id="iv-write-modal" tabindex="-1" aria-labelledby="iv-write-title" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="iv-write-title" data-iv-write-title></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p class="iv-write-into" data-iv-write-into></p>
+                <div data-iv-write-body></div>
+                <div data-iv-write-files></div>
+                <p class="iv-write-note"><tbx-icon name="info" size="14" /><span>@T["JiraIssue.Write.Mail"]</span></p>
+                <div data-iv-write-state aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-iv-write-cancel></button>
+                <button type="button" class="btn btn-primary" data-iv-write-send><tbx-icon name="send" />@T["JiraIssue.Write.Confirm"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<script id="jira-issue-view-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(issueViewConfig))</script>
+<script src="~/js/jira-issue-rules.js" asp-append-version="true"></script>
+<script src="~/js/jira-attachments.js" asp-append-version="true"></script>
+<script src="~/js/jira-issue-view.js" asp-append-version="true"></script>

@@ -24,7 +24,7 @@ Controllers stay thin. Services own business rules, user isolation, and activity
 - `Domain/`: contains `ApplicationUser`, `Note`, `ChecklistItem`, `FocusSession`, `QuickLink`, `PromptTemplate`, `ActivityLog`.
 - `Data/`: contains `ApplicationDbContext`, seed data, and design-time DbContext factory.
 - `Migrations/`: contains EF Core migration history for SQLite schema changes.
-- `Infrastructure/Excel/`: contains the shared Excel export abstraction. The current implementation emits CSV-compatible bytes and can be replaced by an Aspose-backed implementation later.
+- `Infrastructure/Excel/`: contains the shared Excel export abstraction. The current implementation emits CSV-compatible bytes. Despite the class name `AsposeExcelReportService`, it has no Aspose dependency; Aspose is commercial and must not be added (see the license policy in `AGENTS.md`). A real `.xlsx` writer, if needed, must use an allowed license.
 - `Content/`: configured as web root in `Program.cs` with `WebRootPath = "Content"`.
 
 ## Storage Rules
@@ -32,6 +32,9 @@ Controllers stay thin. Services own business rules, user isolation, and activity
 - SQLite stores user accounts, notes, checklist items, focus sessions, quick links, prompt templates, and activity history.
 - `localStorage` stores UI-only preferences: `toolbox.theme` and `toolbox.sidebar`.
 - Every user-owned entity has `UserId`. Services must always filter by `UserId`.
+- A desktop can be kept in step with an account of the IIS site. Rows people make carry `SyncId` and `ChangedAtUtc` (`Domain/ISyncItem.cs`) for that; `Services/Sync/` does the work.
+- Where the files live depends on `App:Mode` (`Infrastructure/Hosting/AppMode.cs`). Server: the `Storage:*` paths of the site (outside the published folder in Production). Desktop: `%LOCALAPPDATA%\Toolkit` (`app.db`, `uploads/`, `keys/`, `logs/`, `backups/`, `device.json`), so updating the app folder never touches the data.
+- Before new migrations run, `Infrastructure/Storage/DatabaseBackup.cs` copies the database to `backups/` (the five newest are kept); a failed copy stops the start-up. The same folder holds each person's own backups (`users/<user id>/`) and, on the IIS site, daily zips of everything (`system/`): `docs/BACKUP_SYNC.md`.
 
 ## Adding A New Tool
 

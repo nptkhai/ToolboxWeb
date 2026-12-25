@@ -103,6 +103,9 @@ public sealed record NoteContentFieldModel(
 public abstract class NoteBodyViewModel
 {
     public required int Id { get; init; }
+
+    /// <summary>Goes back with the edit form (FormVersion).</summary>
+    public string Version { get; init; } = string.Empty;
     public required string Title { get; init; }
     public string Content { get; init; } = string.Empty;
     public required NoteFormatInfo Format { get; init; }

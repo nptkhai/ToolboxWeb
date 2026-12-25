@@ -45,10 +45,6 @@
         return input ? input.value : '';
     }
 
-    function isTyping(target) {
-        return target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-    }
-
     // navigator.clipboard needs a secure context; the site may be served over plain http on a
     // LAN address, so fall back to the old selection-based copy there.
     async function copyText(text) {
@@ -367,7 +363,7 @@
                 label.textContent = messages.hide;
             }
             if (icon) {
-                icon.setAttribute('href', '#nv-i-eye-off');
+                icon.setAttribute('href', icon.getAttribute('href').replace(/#.*$/, '#eye-off'));
             }
 
             window.setTimeout(function () { hideSecret(output, label, icon); }, SECRET_TTL_MS);
@@ -391,7 +387,7 @@
             label.textContent = messages.reveal;
         }
         if (icon) {
-            icon.setAttribute('href', '#nv-i-eye');
+            icon.setAttribute('href', icon.getAttribute('href').replace(/#.*$/, '#eye'));
         }
     }
 
@@ -472,38 +468,14 @@
 
     // ------------------------------------------------------------------ delete confirmation
 
-    const deleteModalElement = document.getElementById('nv-delete');
-    let pendingDelete = null;
-
-    function confirmDelete(form) {
-        if (!deleteModalElement || !window.bootstrap) {
-            return true;
+    // Deletes ask through the app-wide dialog (data-confirm, site.js). Once confirmed, leaving the
+    // page is on purpose even if another form on it has unsaved changes.
+    document.addEventListener('submit', function (event) {
+        const form = event.target;
+        if (form.matches && form.matches('form[data-nv-delete]') && form.dataset.confirmed === 'true') {
+            leavingOnPurpose = true;
         }
-
-        const children = parseInt(form.dataset.children || '0', 10);
-        const message = children > 0
-            ? format(messages.deleteConfirmWithChildren, form.dataset.title, children)
-            : format(messages.deleteConfirm, form.dataset.title);
-        deleteModalElement.querySelector('[data-role="delete-message"]').textContent = message;
-
-        pendingDelete = form;
-        bootstrap.Modal.getOrCreateInstance(deleteModalElement).show();
-        return false;
-    }
-
-    if (deleteModalElement) {
-        deleteModalElement.querySelector('[data-role="delete-confirm"]').addEventListener('click', function () {
-            if (pendingDelete) {
-                leavingOnPurpose = true;
-                // submit() skips the submit event, so this does not ask a second time.
-                pendingDelete.submit();
-            }
-        });
-
-        deleteModalElement.addEventListener('shown.bs.modal', function () {
-            deleteModalElement.querySelector('[data-role="delete-confirm"]').focus();
-        });
-    }
+    });
 
     // ------------------------------------------------------------------ textarea sizing
 
@@ -563,42 +535,42 @@
         }
     });
 
-    document.addEventListener('submit', function (event) {
-        const form = event.target;
-        if (form.matches && form.matches('form[data-confirm-delete]') && !confirmDelete(form)) {
-            event.preventDefault();
-        }
-    });
+    // Shortcuts (Toolbox.keys, Content/js/shortcuts.js): Ctrl/⌘+S saves, ↑ ↓ move between notes
+    // in the list (Enter opens the one in focus, it is a link), "/" searches, N creates.
+    const keys = window.Toolbox?.keys;
+    if (keys) {
+        const searchBox = root.querySelector('[data-shortcut-target="search"]');
+        const newButton = root.querySelector('[data-shortcut-target="new"]');
+        const createModal = document.getElementById('nv-create');
+        const focusedItem = function (event) { return event.target.closest && event.target.closest('.nv-item'); };
 
-    document.addEventListener('keydown', function (event) {
-        const key = event.key;
-
-        if ((event.ctrlKey || event.metaKey) && (key === 's' || key === 'S')) {
-            event.preventDefault();
-            saveCurrent();
-            return;
-        }
-
-        if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)
-            || document.querySelector('.modal.show')) {
-            return;
-        }
-
-        if (key === '/') {
-            const search = root.querySelector('[data-shortcut-target="search"]');
-            if (search) {
-                event.preventDefault();
-                search.focus();
-                search.select();
+        keys.add({ keys: 'mod+s', label: keys.label('save'), inInputs: true, inModal: true, run: saveCurrent });
+        keys.add({
+            keys: ['arrowdown', 'arrowup'],
+            label: keys.label('move'),
+            display: ['↑ ↓'],
+            when: focusedItem,
+            run: function (event) {
+                const items = Array.from(root.querySelectorAll('[data-nv-items] .nv-item'));
+                const item = focusedItem(event);
+                items[items.indexOf(item) + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
             }
-        } else if ((key === 'n' || key === 'N') && window.bootstrap) {
-            const modal = document.getElementById('nv-create');
-            if (modal) {
-                event.preventDefault();
-                bootstrap.Modal.getOrCreateInstance(modal).show();
+        });
+        if (searchBox) {
+            keys.add({ keys: '/', label: keys.label('search'), button: searchBox, run: function () { searchBox.focus(); searchBox.select(); } });
+        }
+        if (createModal && window.bootstrap) {
+            keys.add({ keys: 'n', label: keys.label('new'), button: newButton, run: function () { bootstrap.Modal.getOrCreateInstance(createModal).show(); } });
+
+            // Opened from the command palette ("New note"): open the form once, then drop the flag.
+            if (new URLSearchParams(window.location.search).get('new') === '1') {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('new');
+                window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+                bootstrap.Modal.getOrCreateInstance(createModal).show();
             }
         }
-    });
+    }
 
     // In a Mixed group the editor follows the picked format. CSS shows the right block; this
     // switches the other blocks off so a hidden editor cannot overwrite what is being saved.
@@ -620,6 +592,12 @@
         };
         select.addEventListener('change', apply);
         apply();
+    });
+
+    // The sort order applies as soon as it is picked.
+    const sortForm = root.querySelector('[data-nv-sort]');
+    sortForm?.querySelector('select')?.addEventListener('change', function () {
+        sortForm.submit();
     });
 
     root.querySelectorAll('.nv-row').forEach(syncRow);

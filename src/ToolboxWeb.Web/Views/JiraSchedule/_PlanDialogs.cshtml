@@ -1,0 +1,228 @@
+@*
+    Planning on the Schedule screen (Content/js/jira-schedule-plan.js): the date and estimate of one
+    subtask, auto-schedule, making room again, and the settings. All of them change the draft or this
+    browser only; Jira is written from _SaveDialog.
+*@
+@{
+    string[] dayKeys = ["1", "2", "3", "4", "5", "6", "7"];
+}
+<div class="modal fade" id="sch-edit-modal" tabindex="-1" aria-labelledby="sch-edit-title" aria-hidden="true" data-sch-layer>
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="sch-edit-title">@T["JiraSchedule.Edit.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p class="sch-edit-task" id="sch-edit-task"></p>
+                <div class="tbx-form-grid is-two">
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="sch-edit-date">@T["JiraSchedule.Edit.Date"]</label>
+                        <input class="form-control" id="sch-edit-date" autocomplete="off" aria-describedby="sch-edit-date-error" />
+                        <span class="tbx-field-error" id="sch-edit-date-error"></span>
+                    </div>
+                    <div class="tbx-field" id="sch-edit-estimate-box">
+                        <label class="tbx-field-label" for="sch-edit-estimate">@T["JiraRequests.Field.Estimate"]</label>
+                        <input class="form-control" id="sch-edit-estimate" type="text" autocomplete="off" placeholder="2h 30m" aria-describedby="sch-edit-estimate-error" />
+                        <span class="tbx-field-error" id="sch-edit-estimate-error"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary">@T["JiraSchedule.Apply"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="offcanvas offcanvas-end tbx-sidepanel sch-auto" tabindex="-1" id="sch-auto" aria-labelledby="sch-auto-title" data-bs-backdrop="false" data-bs-scroll="true" data-sch-layer>
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="sch-auto-title">@T["JiraSchedule.Auto"]</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@T["Action.Close"]"></button>
+    </div>
+    <form class="sch-auto-form" data-sch-auto-form data-no-unsaved novalidate>
+        <div class="offcanvas-body">
+            <section class="sch-auto-scope">
+                <h3 class="sch-part">@T["JiraSchedule.Auto.Params"]</h3>
+                <div class="sch-params">
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="sch-auto-start">@T["JiraSchedule.Auto.Start"]</label>
+                        <input class="form-control" id="sch-auto-start" autocomplete="off" />
+                    </div>
+                    <div class="tbx-field">
+                        <span class="tbx-field-label" id="sch-auto-weeks-label">@T["JiraSchedule.Weeks"]</span>
+                        <div class="sch-segments" role="group" aria-labelledby="sch-auto-weeks-label" data-sch-auto-weeks>
+                            @foreach (var weeks in new[] { 1, 2, 3, 4 })
+                            {
+                                <button type="button" aria-pressed="false" data-sch-weeks-value="@weeks">@weeks</button>
+                            }
+                        </div>
+                    </div>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="sch-auto-limit">@T["JiraSchedule.Auto.Limit"]</label>
+                        <input class="form-control" id="sch-auto-limit" type="number" min="0.5" max="24" step="0.5" inputmode="decimal" />
+                    </div>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="sch-auto-budget">@T["JiraSchedule.Budget"]</label>
+                        <input class="form-control" id="sch-auto-budget" type="number" min="1" max="100" step="1" inputmode="numeric" />
+                    </div>
+                </div>
+                <div class="sch-auto-checks">
+                    <div class="form-check sch-keep" data-sch-auto-held-box hidden>
+                        <input class="form-check-input" type="checkbox" id="sch-auto-held" aria-describedby="sch-auto-held-hint" checked />
+                        <label class="form-check-label" for="sch-auto-held"></label>
+                        <p class="wf-muted" id="sch-auto-held-hint">@T["JiraSchedule.Plan.KeepHeldHint"]</p>
+                    </div>
+                    <div class="form-check sch-keep">
+                        <input class="form-check-input" type="checkbox" id="sch-auto-keep" />
+                        <label class="form-check-label" for="sch-auto-keep">@T["JiraSchedule.Auto.Keep"]</label>
+                    </div>
+                    <div class="form-check sch-keep">
+                        <input class="form-check-input" type="checkbox" id="sch-auto-skip" aria-describedby="sch-auto-skip-hint" />
+                        <label class="form-check-label" for="sch-auto-skip">@T["JiraSchedule.Auto.Skip"]</label>
+                        <p class="wf-muted" id="sch-auto-skip-hint">@T["JiraSchedule.Auto.SkipHint"]</p>
+                    </div>
+                </div>
+                <p class="wf-muted">@T["JiraSchedule.Auto.LockHint"]</p>
+            </section>
+            <section class="sch-auto-order">
+                <h3 class="sch-part">@T["JiraSchedule.Auto.Order"]</h3>
+                <p class="wf-muted">@T["JiraSchedule.Auto.OrderHint"]</p>
+                <ol class="sch-rules" data-sch-auto-groups></ol>
+            </section>
+            <section class="sch-auto-extra" data-sch-auto-extra></section>
+        </div>
+        <div class="tbx-sidepanel-footer sch-auto-footer">
+            <div class="sch-auto-preview">
+                <div data-sch-auto-preview role="status"></div>
+                <span class="tbx-field-error" data-sch-auto-error role="alert"></span>
+            </div>
+            <button type="submit" class="btn btn-primary" data-sch-auto-ok disabled><tbx-icon name="wand-sparkles" />@T["JiraSchedule.Auto.Submit"]</button>
+        </div>
+    </form>
+</div>
+
+<div class="modal fade" id="sch-compact-modal" tabindex="-1" aria-labelledby="sch-compact-title" aria-hidden="true" data-sch-layer>
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="sch-compact-title">@T["JiraSchedule.Compact"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                @foreach (var mode in new[] { "all", "over" })
+                {
+                    <label class="sch-option" for="sch-compact-@mode" data-sch-compact-option="@mode">
+                        <input class="form-check-input" type="radio" name="sch-compact" id="sch-compact-@mode" value="@mode" />
+                        <span>
+                            <strong>@T["JiraSchedule.Compact." + mode]</strong>
+                            <span class="wf-muted">@T["JiraSchedule.CompactText." + mode]</span>
+                            <span class="sch-option-count" data-sch-compact-count="@mode"></span>
+                        </span>
+                    </label>
+                }
+                <div class="form-check sch-keep" data-sch-compact-held-box hidden>
+                    <input class="form-check-input" type="checkbox" id="sch-compact-held" aria-describedby="sch-compact-held-hint" checked />
+                    <label class="form-check-label" for="sch-compact-held"></label>
+                    <p class="wf-muted" id="sch-compact-held-hint">@T["JiraSchedule.Plan.KeepHeldHint"]</p>
+                </div>
+                <div class="form-check sch-keep" data-sch-compact-late-box>
+                    <input class="form-check-input" type="checkbox" id="sch-compact-late" />
+                    <label class="form-check-label" for="sch-compact-late"></label>
+                </div>
+                <p class="wf-muted mb-0">@T["JiraSchedule.Compact.Hint"]</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary" data-sch-compact-ok>@T["JiraSchedule.Compact.Submit"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="sch-settings-modal" tabindex="-1" aria-labelledby="sch-settings-title" aria-hidden="true" data-sch-layer>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <form class="modal-content" data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="sch-settings-title">@T["JiraSchedule.Settings"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body sch-settings">
+                <section>
+                    <div class="sch-set-head"><h3 class="sch-part">@T["JiraSchedule.Set.Hours"]</h3><span class="tbx-pill is-accent" data-sch-set-hours></span></div>
+                    <div class="sch-shifts">
+                        @foreach (var shift in new[] { "morning", "afternoon" })
+                        {
+                            <fieldset class="sch-shift">
+                                <legend class="tbx-field-label">@T["JiraSchedule.Set.Shift." + shift]</legend>
+                                <input class="form-control" type="text" inputmode="numeric" maxlength="5" autocomplete="off" id="sch-set-@(shift)-from" aria-label="@T["JiraSchedule.Set.From." + shift]" />
+                                <span aria-hidden="true">–</span>
+                                <input class="form-control" type="text" inputmode="numeric" maxlength="5" autocomplete="off" id="sch-set-@(shift)-to" aria-label="@T["JiraSchedule.Set.To." + shift]" />
+                            </fieldset>
+                        }
+                    </div>
+                    <span class="tbx-field-error" id="sch-set-time-error" role="alert"></span>
+                    <div class="sch-timeline" aria-hidden="true" data-sch-set-timeline></div>
+                </section>
+                <section>
+                    <h3 class="sch-part" id="sch-set-days-label">@T["JiraSchedule.Set.Days"]</h3>
+                    <div class="sch-segments is-days" role="group" aria-labelledby="sch-set-days-label" data-sch-set-days>
+                        @foreach (var day in dayKeys)
+                        {
+                            <button type="button" aria-pressed="false" data-sch-set-day="@day">@T["JiraSchedule.Set.Day." + day]</button>
+                        }
+                    </div>
+                </section>
+                <section>
+                    <h3 class="sch-part">@T["JiraSchedule.Set.Off"]</h3>
+                    <p class="wf-muted">@T["JiraSchedule.Set.OffHint"]</p>
+                    <ul class="sch-off-list" data-sch-set-off-list></ul>
+                    <div class="sch-off-add">
+                        <div class="tbx-field">
+                            <label class="tbx-field-label" for="sch-set-off">@T["JiraSchedule.Set.OffDate"]</label>
+                            <input class="form-control" id="sch-set-off" autocomplete="off" aria-describedby="sch-set-off-error" />
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary" data-sch-set-off-add><tbx-icon name="plus" />@T["JiraSchedule.Set.OffAdd"]</button>
+                    </div>
+                    <span class="tbx-field-error" id="sch-set-off-error" role="alert"></span>
+                </section>
+                <section class="tbx-form-grid is-two">
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="sch-set-budget">@T["JiraSchedule.Budget"]</label>
+                        <input class="form-control" id="sch-set-budget" type="number" min="1" max="100" step="0.5" inputmode="decimal" aria-describedby="sch-set-budget-hint" />
+                        <span class="tbx-field-hint" id="sch-set-budget-hint" data-sch-set-budget-hint></span>
+                        <span class="tbx-field-error" id="sch-set-budget-error"></span>
+                    </div>
+                    <div class="tbx-field">
+                        <span class="tbx-field-label" id="sch-set-weeks-label">@T["JiraSchedule.Weeks"]</span>
+                        <div class="sch-segments" role="group" aria-labelledby="sch-set-weeks-label" data-sch-set-weeks>
+                            @foreach (var weeks in new[] { 1, 2, 3, 4 })
+                            {
+                                <button type="button" aria-pressed="false" data-sch-set-week="@weeks">@weeks</button>
+                            }
+                        </div>
+                        <span class="tbx-field-hint">@T["JiraSchedule.Set.WeeksHint"]</span>
+                    </div>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="sch-set-late">@T["JiraSchedule.Set.Late"]</label>
+                        <input class="form-control" id="sch-set-late" type="number" min="1" max="365" step="1" inputmode="numeric" aria-describedby="sch-set-late-hint" />
+                        <span class="tbx-field-hint" id="sch-set-late-hint">@T["JiraSchedule.Set.LateHint"]</span>
+                        <span class="tbx-field-error" id="sch-set-late-error"></span>
+                    </div>
+                    <div class="tbx-field">
+                        <label class="tbx-field-label" for="sch-set-estimate">@T["JiraSchedule.Set.Estimate"]</label>
+                        <input class="form-control" id="sch-set-estimate" type="text" autocomplete="off" aria-describedby="sch-set-estimate-hint" />
+                        <span class="tbx-field-hint" id="sch-set-estimate-hint">@T["JiraSchedule.Set.EstimateHint"]</span>
+                        <span class="tbx-field-error" id="sch-set-estimate-error"></span>
+                    </div>
+                </section>
+                <p class="wf-muted mb-0">@T["JiraSchedule.Set.Where"]</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary">@T["JiraSchedule.Set.Submit"]</button>
+            </div>
+        </form>
+    </div>
+</div>

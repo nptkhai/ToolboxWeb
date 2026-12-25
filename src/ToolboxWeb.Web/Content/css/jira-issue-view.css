@@ -1,0 +1,616 @@
+/* The detail of an issue on the Jira screens (Views/Shared/_JiraIssueView.cshtml,
+   Content/js/jira-issue-view.js, Content/js/jira-attachments.js): text, files, comments and the file
+   viewer. On top of jira-workflow.css and jira-requests.css. Tokens only. */
+
+.iv-tabs {
+    flex-wrap: wrap;
+    row-gap: 0;
+}
+
+    .iv-tabs .wf-detail-tab {
+        position: relative;
+    }
+
+.iv-dot {
+    background: var(--accent);
+    border-radius: var(--radius-round);
+    display: inline-block;
+    height: 8px;
+    margin-left: var(--space-1);
+    vertical-align: middle;
+    width: 8px;
+}
+
+.iv-part + .iv-part {
+    border-top: 1px solid var(--line);
+    margin-top: var(--space-3);
+    padding-top: var(--space-1);
+}
+
+.iv-part .wf-rich a[data-iv-file] img,
+.iv-part .wf-rich img[data-iv-file] {
+    cursor: zoom-in;
+}
+
+/* ------------------------------------------------------------------ the parent's own head */
+
+.iv-head {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+}
+
+    .iv-head .wf-fields {
+        margin: 0;
+    }
+
+.iv-head-top {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.iv-head-title {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ files */
+
+.iv-thumbs,
+.iv-files,
+.iv-pending,
+.iv-write-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.iv-thumbs {
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+}
+
+.iv-thumb {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    cursor: zoom-in;
+    display: block;
+    overflow: hidden;
+    text-decoration: none;
+}
+
+    .iv-thumb:hover {
+        border-color: var(--line-strong);
+        color: var(--text);
+    }
+
+    .iv-thumb:focus-visible,
+    .iv-file:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.iv-thumb-box {
+    align-items: center;
+    background: var(--surface-2);
+    display: flex;
+    height: 92px;
+    justify-content: center;
+}
+
+    .iv-thumb-box img {
+        height: 100%;
+        object-fit: cover;
+        object-position: top;
+        width: 100%;
+    }
+
+.iv-thumb-name {
+    display: block;
+    font-size: var(--text-xs);
+    overflow: hidden;
+    padding: var(--space-1) var(--space-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.iv-thumbs + .iv-files {
+    margin-top: var(--space-2);
+}
+
+    .iv-files li {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        font-size: var(--text-sm);
+        gap: 0 var(--space-2);
+        padding: var(--space-1) 0;
+    }
+
+.iv-file {
+    align-items: center;
+    display: inline-flex;
+    gap: var(--space-2);
+    max-width: 100%;
+    min-width: 0;
+}
+
+    .iv-file svg {
+        flex: none;
+    }
+
+.iv-file-name {
+    overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ comments and writing */
+
+.wf-comments li.is-new {
+    border-left-color: var(--accent);
+}
+
+.iv-write {
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+}
+
+    .iv-write [hidden] {
+        display: none;
+    }
+
+    .iv-write.is-over {
+        background: var(--accent-tint);
+        border-color: var(--accent);
+    }
+
+    .iv-write textarea {
+        min-height: 76px;
+        resize: vertical;
+    }
+
+.iv-write-actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.iv-write-hint {
+    flex: 1 1 160px;
+    font-size: var(--text-xs);
+}
+
+.iv-write-error {
+    color: var(--danger);
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+    .iv-write-error:empty,
+    .iv-pending:empty {
+        display: none;
+    }
+
+.iv-pending {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .iv-pending li {
+        align-items: center;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        display: flex;
+        font-size: var(--text-sm);
+        gap: var(--space-2);
+        max-width: 100%;
+        padding: var(--space-1) var(--space-2);
+    }
+
+    .iv-pending img {
+        border-radius: var(--radius-pill);
+        height: 32px;
+        object-fit: cover;
+        width: 44px;
+    }
+
+.iv-write-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.iv-write-into {
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+}
+
+.iv-write-text {
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    max-height: 240px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: var(--space-2) var(--space-3);
+    white-space: pre-wrap;
+}
+
+.iv-write-note {
+    align-items: flex-start;
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+}
+
+    .iv-write-note svg {
+        flex: none;
+        margin-top: 3px;
+    }
+
+.iv-write-list {
+    margin-bottom: var(--space-3);
+}
+
+    .iv-write-list li {
+        align-items: center;
+        display: flex;
+        font-size: var(--text-sm);
+        gap: var(--space-2);
+        padding: var(--space-1) 0;
+    }
+
+    .iv-write-list .iv-write-name {
+        flex: 1 1 auto;
+    }
+
+    .iv-write-list .wf-muted {
+        flex: none;
+    }
+
+/* ------------------------------------------------------------------ the file viewer */
+
+.iv-viewer-dialog {
+    height: calc(100dvh - var(--space-6));
+    margin: var(--space-4) auto;
+    max-width: min(1600px, calc(100vw - var(--space-6)));
+}
+
+    .iv-viewer-dialog .modal-content {
+        height: 100%;
+    }
+
+.iv-viewer-head {
+    gap: var(--space-3);
+}
+
+.iv-viewer-name {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+    .iv-viewer-name .modal-title {
+        font-size: var(--text-lg);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .iv-viewer-name p {
+        font-size: var(--text-xs);
+        margin: 0;
+    }
+
+.iv-viewer-tools {
+    align-items: center;
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+}
+
+    .iv-viewer-tools [hidden] {
+        display: none;
+    }
+
+    .iv-viewer-tools .btn-close {
+        margin: 0;
+    }
+
+.iv-zoom-level {
+    font-variant-numeric: tabular-nums;
+    min-width: 64px;
+}
+
+.modal.iv-viewer .iv-viewer-body {
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+    position: relative;
+}
+
+.iv-stage {
+    background: var(--surface-2);
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+}
+
+    .iv-stage > .tbx-error-state,
+    .iv-stage > .iv-loading,
+    .iv-stage > .iv-info {
+        margin: auto;
+        max-width: 560px;
+        width: 100%;
+    }
+
+.iv-info-name {
+    color: var(--text);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+/* The picture sits in the middle; one larger than the window scrolls from its corner. */
+.iv-canvas {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-3);
+}
+
+    .iv-canvas img {
+        cursor: grab;
+        display: block;
+        flex: none;
+        margin: auto;
+        max-width: none;
+        user-select: none;
+    }
+
+        .iv-canvas img:active {
+            cursor: grabbing;
+        }
+
+        .iv-canvas img.is-fit {
+            cursor: zoom-in;
+            max-height: 100%;
+            max-width: 100%;
+            object-fit: contain;
+        }
+
+.iv-media {
+    margin: auto;
+    max-height: 100%;
+    max-width: 100%;
+}
+
+    audio.iv-media {
+        width: min(480px, 100%);
+    }
+
+.iv-frame {
+    border: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+}
+
+    .iv-frame.is-hidden {
+        inset: 0;
+        position: absolute;
+        visibility: hidden;
+    }
+
+.iv-text {
+    background: var(--surface);
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-3) var(--space-4);
+}
+
+    .iv-text:focus-visible,
+    .iv-sheet:focus-visible {
+        box-shadow: inset var(--focus-ring);
+        outline: none;
+    }
+
+.iv-sheets {
+    background: var(--surface);
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+.iv-sheet {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+.iv-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--text-sm);
+}
+
+    .iv-table th,
+    .iv-table td {
+        border-bottom: 1px solid var(--line);
+        border-right: 1px solid var(--line);
+        max-width: 420px;
+        padding: var(--space-1) var(--space-2);
+        vertical-align: top;
+        white-space: pre-wrap;
+    }
+
+    .iv-table td {
+        min-width: 72px;
+        overflow-wrap: break-word;
+    }
+
+        .iv-table td.is-number {
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+        }
+
+    .iv-table th {
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: var(--weight-medium);
+        position: sticky;
+        text-align: center;
+    }
+
+    .iv-table thead th {
+        top: 0;
+        z-index: 1;
+    }
+
+    .iv-table tbody th,
+    .iv-table thead th:first-child {
+        left: 0;
+    }
+
+    .iv-table thead th:first-child {
+        z-index: 2;
+    }
+
+.iv-sheet-tabs {
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+    overflow-x: auto;
+    padding: var(--space-1) var(--space-2);
+}
+
+.iv-sheet-tab {
+    background: none;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    flex: none;
+    font-size: var(--text-sm);
+    padding: var(--space-1) var(--space-3);
+}
+
+    .iv-sheet-tab[aria-selected="true"] {
+        background: var(--accent-tint);
+        color: var(--accent-strong);
+        font-weight: var(--weight-medium);
+    }
+
+    .iv-sheet-tab:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.iv-stage-note {
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    flex: none;
+    font-size: var(--text-xs);
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+}
+
+    .iv-stage-note:empty {
+        display: none;
+    }
+
+.iv-stage-text {
+    color: var(--muted);
+    padding: var(--space-4);
+}
+
+.modal .iv-step {
+    align-items: center;
+    background: var(--surface);
+    display: flex;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+    position: absolute;
+    top: calc(50% - 22px);
+    width: 36px;
+}
+
+    .iv-step.is-previous {
+        left: var(--space-3);
+    }
+
+    .iv-step.is-next {
+        right: var(--space-3);
+    }
+
+    .modal .iv-step[hidden] {
+        display: none;
+    }
+
+/* A sheet, a text or a page needs the whole width: the buttons stand under it instead of over it. */
+.iv-viewer .iv-viewer-body:has(.iv-sheets, .iv-text, .iv-frame:not(.is-hidden)) .iv-stage {
+    margin-bottom: 52px;
+}
+
+.iv-viewer .iv-viewer-body:has(.iv-sheets, .iv-text, .iv-frame:not(.is-hidden)) .iv-step {
+    bottom: var(--space-2);
+    height: 36px;
+    top: auto;
+}
+
+@media (max-width: 599.98px) {
+    .iv-viewer-dialog {
+        height: 100dvh;
+        margin: 0;
+        max-width: none;
+    }
+
+        .iv-viewer-dialog .modal-content {
+            border: 0;
+            border-radius: 0;
+        }
+
+    .iv-viewer-head {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .iv-viewer-name {
+        flex-basis: 100%;
+    }
+
+    .iv-viewer-tools {
+        flex: 1 1 100%;
+    }
+
+        .iv-viewer-tools .btn-close {
+            margin-left: auto;
+        }
+}

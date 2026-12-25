@@ -1,6 +1,8 @@
 @using System.Globalization
 @using System.Text.Json
 @using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Services
+@using ToolboxWeb.Web.ViewModels.Jira
 @model ToolboxWeb.Web.ViewModels.Jira.JiraWorklistPageViewModel
 @{
     ViewData["Title"] = T["Jira.Worklist.Title"];
@@ -10,10 +12,29 @@
     {
         currentCulture,
         taskBoardApiUrl = Url.Action("TaskBoard", "Jira"),
-        autoScheduleApiUrl = Url.Action("AutoScheduleSearch", "Jira"),
-        loginUrl = Url.Page("/Account/Login", new { area = "Identity" }),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
         browseBaseUrl = Model.Session.BaseUrl?.TrimEnd('/'),
         dayCapacityHours = 8,
+        unsaved = new
+        {
+            message = T["Jira.Unsaved.Message"].Value,
+            leaveTitle = T["Jira.Unsaved.LeaveTitle"].Value,
+            leaveMessage = T["Jira.Unsaved.LeaveMessage"].Value,
+            leaveOk = T["Jira.Unsaved.LeaveOk"].Value
+        },
+        save = new
+        {
+            url = Url.Action("UpdateDueDates", "Jira"),
+            intro = T["Jira.Save.Intro"].Value,
+            noDue = T["Jira.Save.NoDueDate"].Value,
+            saving = T["Jira.Save.Saving"].Value,
+            done = T["Jira.Save.Done"].Value,
+            partial = T["Jira.Save.Partial"].Value,
+            failed = T["Jira.Save.Failed"].Value,
+            ok = T["Jira.Save.ItemOk"].Value,
+            close = T["Action.Close"].Value,
+            confirm = T["Jira.Save.Confirm"].Value
+        },
         columns = new
         {
             index = T["Jira.Table.Index"].Value,
@@ -30,45 +51,105 @@
     }, jsonOptions);
     var boardConfigJson = JsonSerializer.Serialize(new
     {
-        hint = T["Jira.TaskBoard.Hint"].Value,
-        jumpToday = T["Jira.TaskBoard.JumpToday"].Value,
-        noTasks = T["Jira.TaskBoard.NoTasks"].Value,
-        emptyState = T["Jira.TaskBoard.EmptyState"].Value,
         error = T["Jira.TaskBoard.Error"].Value,
+        retry = T["Jira.Search.Retry"].Value,
+        loading = T["Jira.Board.Loading"].Value,
+        empty = T["Jira.Board.Empty"].Value,
+        noTasks = T["Jira.TaskBoard.NoTasks"].Value,
+        today = T["Jira.Board.Today"].Value,
         movedToast = T["Jira.TaskBoard.MovedToast"].Value,
-        weekPickerPlaceholder = T["Jira.Dashboard.Filter.WeekPlaceholder"].Value,
-        weekPickerOption = T["Jira.Dashboard.Filter.WeekOption"].Value
+        cardHours = T["Jira.TaskBoard.CardHours"].Value,
+        late = T["Jira.Dashboard.DaysLate"].Value,
+        load = T["Jira.Board.Load"].Value,
+        over = T["Jira.Board.Over"].Value,
+        moreCards = T["Jira.Board.MoreCards"].Value,
+        dayCount = T["Jira.Board.DayCount"].Value,
+        moveButton = T["Jira.Board.MoveButton"].Value,
+        moveItem = T["Jira.Board.MoveItem"].Value,
+        picked = T["Jira.Board.Picked"].Value,
+        movedTo = T["Jira.Board.MovedTo"].Value,
+        dropped = T["Jira.Board.Dropped"].Value,
+        cancelled = T["Jira.Board.Cancelled"].Value,
+        totalsLogged = T["Jira.Board.TotalsLogged"].Value,
+        totalsOpen = T["Jira.Board.TotalsOpen"].Value,
+        totalsCapacity = T["Jira.Board.TotalsCapacity"].Value,
+        saveError = T["Jira.Save.CardError"].Value
     }, jsonOptions);
-    var autoScheduleConfigJson = JsonSerializer.Serialize(new
+    var searchJqlBlock = new JiraJqlBlockViewModel
     {
-        error = T["Jira.AutoSchedule.Error"].Value,
-        resultEmpty = T["Jira.AutoSchedule.ResultGridEmpty"].Value,
-        dueEditedToast = T["Jira.AutoSchedule.DueEditedToast"].Value,
-        savedToast = T["Jira.AutoSchedule.SavedToast"].Value,
-        discardedToast = T["Jira.AutoSchedule.DiscardedToast"].Value,
-        groupSummary = T["Jira.AutoSchedule.GroupSummary"].Value,
-        noEligibleTasks = T["Jira.AutoSchedule.NoEligibleTasks"].Value,
-        configSummary = T["Jira.AutoSchedule.ConfigSummary"].Value,
-        configSummarySkipped = T["Jira.AutoSchedule.ConfigSummarySkipped"].Value,
-        noDueWarning = T["Jira.AutoSchedule.NoDueWarning"].Value,
-        startDateRequired = T["Jira.AutoSchedule.StartDateRequired"].Value,
-        noProposalsToast = T["Jira.AutoSchedule.NoProposalsToast"].Value,
-        criteria = new
+        Id = "jira-search-jql",
+        BrowseBaseUrl = Model.Session.BaseUrl
+    };
+    var searchConfigJson = JsonSerializer.Serialize(new
+    {
+        searchUrl = Url.Action("Search", "Jira"),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        browseBaseUrl = Model.Session.BaseUrl?.TrimEnd('/'),
+        sheetUrl = Url.Content("~/vendor/sheetjs/js/xlsx.full.min.js"),
+        defaults = new
         {
-            dueDate = T["Jira.AutoSchedule.CriteriaDueDate"].Value,
-            status = T["Jira.AutoSchedule.CriteriaStatus"].Value,
-            createDate = T["Jira.AutoSchedule.CriteriaCreateDate"].Value
+            mode = "filter",
+            assignee = "currentUser()",
+            from = Model.Search.FromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            to = Model.Search.ToDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
         },
-        directions = new
+        text = new
         {
-            dueSoonestFirst = T["Jira.AutoSchedule.DirDueSoonestFirst"].Value,
-            dueLatestFirst = T["Jira.AutoSchedule.DirDueLatestFirst"].Value,
-            doingFirst = T["Jira.AutoSchedule.DirDoingFirst"].Value,
-            todoFirst = T["Jira.AutoSchedule.DirTodoFirst"].Value,
-            createOldestFirst = T["Jira.AutoSchedule.DirCreateOldestFirst"].Value,
-            createNewestFirst = T["Jira.AutoSchedule.DirCreateNewestFirst"].Value
+            searching = T["Jira.Search.Searching"].Value,
+            assigneeRequired = T["Jira.Search.AssigneeRequired"].Value,
+            dateOrder = T["Jira.Search.DateOrder"].Value,
+            failed = T["Jira.SearchFailed"].Value,
+            retry = T["Jira.Search.Retry"].Value,
+            empty = T["Jira.Search.Empty"].Value,
+            filterEmpty = T["Jira.Dashboard.FilterEmpty"].Value,
+            editFilters = T["Jira.Search.EditFilters"].Value,
+            count = T["Jira.Search.Count"].Value,
+            truncated = T["Jira.Search.Truncated"].Value,
+            summaryJql = T["Jira.Search.SummaryJql"].Value,
+            any = T["Jira.Search.Any"].Value,
+            noParent = T["Jira.Dashboard.Group.NoParent"].Value,
+            groupMeta = T["Jira.Search.GroupMeta"].Value,
+            daysLate = T["Jira.Dashboard.DaysLate"].Value,
+            noEstimate = T["Jira.Dashboard.NoEstimate"].Value,
+            pageCounter = T["Jira.Search.PageCounter"].Value,
+            pageFirst = T["Jira.Search.PageFirst"].Value,
+            pagePrev = T["Jira.Search.PagePrev"].Value,
+            pageNext = T["Jira.Search.PageNext"].Value,
+            pageLast = T["Jira.Search.PageLast"].Value,
+            exportFailed = T["Jira.Search.ExportFailed"].Value,
+            exportSheet = T["Jira.Search.ExportSheet"].Value,
+            waiting = T["Jira.Waiting"].Value,
+            labels = new
+            {
+                subTaskType = T["Jira.Worklist.SubTaskType"].Value,
+                assignee = T["Jira.Worklist.Assignee"].Value,
+                due = T["Jira.Table.DueDate"].Value,
+                status = T["Jira.Worklist.Status"].Value,
+                project = T["Jira.Worklist.Project"].Value,
+                issueKey = T["Jira.Worklist.IssueKey"].Value,
+                reporter = T["Jira.Worklist.Reporter"].Value
+            }
+        },
+        columns = new
+        {
+            key = T["Jira.Table.Key"].Value,
+            summary = T["Jira.Table.Summary"].Value,
+            status = T["Jira.Table.Status"].Value,
+            type = T["Jira.Table.Type"].Value,
+            subTaskType = T["Jira.Table.SubTaskType"].Value,
+            dueDate = T["Jira.Table.DueDate"].Value,
+            estimate = T["Jira.Table.Estimate"].Value,
+            logged = T["Jira.Table.LogTime"].Value,
+            parent = T["Jira.Table.Parent"].Value,
+            parentSummary = T["Jira.Table.IssueSummary"].Value
         }
     }, jsonOptions);
+    var boardPeriodPicker = new JiraPeriodPickerViewModel
+    {
+        IdPrefix = "jira-board-period",
+        Periods = ["week", "month"],
+        PeriodType = "week"
+    };
 }
 
 @section Styles {
@@ -86,344 +167,264 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="jira-tab-board" data-bs-toggle="tab" data-bs-target="#jira-tab-board-pane" type="button" role="tab" aria-controls="jira-tab-board-pane" aria-selected="false">@T["Jira.Worklist.Tabs.Board"]</button>
         </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link" id="jira-tab-auto" data-bs-toggle="tab" data-bs-target="#jira-tab-auto-pane" type="button" role="tab" aria-controls="jira-tab-auto-pane" aria-selected="false">@T["Jira.Worklist.Tabs.AutoSchedule"]</button>
+        <li class="nav-item jira-page-tabs-link" role="presentation">
+            <a href="@Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml)"><tbx-icon name="calendar" />@T["Jira.Worklist.OpenSchedule"]</a>
         </li>
     </ul>
 
     <div class="tab-content jira-tab-content">
         <div class="tab-pane fade show active" id="jira-tab-search-pane" role="tabpanel" aria-labelledby="jira-tab-search">
-            <section class="panel jira-panel">
-                @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
-                {
-                    <div class="alert alert-danger" role="alert">@Model.ErrorMessage</div>
-                }
-
-                <form method="post" class="jira-search-form" data-jira-search-form>
-                    @Html.AntiForgeryToken()
-                    <div class="form-grid jira-search-grid">
-                        <div>
-                            <label class="form-label" for="jira-filter-select">@T["Jira.Worklist.FiltersLabel"]</label>
-                            <select id="jira-filter-select" class="form-select" data-jira-filter-select>
-                                <option value="">@T["Jira.Worklist.FiltersEmpty"]</option>
-                                @foreach (var filter in Model.Filters)
-                                {
-                                    <option value="@filter.Id" data-jql="@filter.Jql">@filter.Name</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label" asp-for="Search.Project">@T["Jira.Worklist.Project"]</label>
-                            <input class="form-control" asp-for="Search.Project" />
-                        </div>
-                        <div>
-                            <label class="form-label" asp-for="Search.IssueKey">@T["Jira.Worklist.IssueKey"]</label>
-                            <input class="form-control" asp-for="Search.IssueKey" />
-                        </div>
-                        <div>
-                            <label class="form-label" asp-for="Search.Status">@T["Jira.Worklist.Status"]</label>
-                            <select class="form-select" asp-for="Search.Status">
-                                <option value="">@T["Jira.Worklist.StatusEmpty"]</option>
-                                <option>Open</option>
-                                <option>In Analysis</option>
-                                <option>To Do</option>
-                                <option>In Progress</option>
-                                <option>Done</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label" asp-for="Search.Assignee">@T["Jira.Worklist.Assignee"]</label>
-                            <select class="form-select" asp-for="Search.Assignee">
-                                <option value="">@T["Jira.Worklist.AssigneeEmpty"]</option>
-                                <option value="currentUser()">@T["Jira.Worklist.AssigneeCurrentUser"]</option>
-                                @foreach (var user in Model.Users)
-                                {
-                                    <option value="@user.Name">@user.DisplayName</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label" asp-for="Search.Reporter">@T["Jira.Worklist.Reporter"]</label>
-                            <select class="form-select" asp-for="Search.Reporter">
-                                <option value="">@T["Jira.Worklist.ReporterEmpty"]</option>
-                                @foreach (var user in Model.Users)
-                                {
-                                    <option value="@user.Name">@user.DisplayName</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label" asp-for="Search.FromDate">@T["Jira.Worklist.FromDate"]</label>
-                            <input class="form-control" asp-for="Search.FromDate" type="date" />
-                        </div>
-                        <div>
-                            <label class="form-label" asp-for="Search.ToDate">@T["Jira.Worklist.ToDate"]</label>
-                            <input class="form-control" asp-for="Search.ToDate" type="date" />
-                        </div>
+            @* Stage 5.2: two exclusive modes (filters / JQL), searches without reloading the page, the
+               form folds into a one-line summary, results in a grouped Tabulator. Content/js/jira-search.js *@
+            <div class="jira-search" data-jira-search>
+                <section class="tbx-panel jira-search-panel">
+                    <div class="jira-search-summary" data-search-summary hidden>
+                        <tbx-icon name="search" />
+                        <p class="jira-search-summary-text" data-search-summary-text></p>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-search-edit>
+                            <tbx-icon name="pencil" />
+                            <span>@T["Jira.Search.EditFilters"]</span>
+                        </button>
                     </div>
 
-                    <label class="form-check jira-advanced-toggle">
-                        <input class="form-check-input" asp-for="Search.Advanced" data-jira-advanced-toggle />
-                        <span class="form-check-label">@T["Jira.Worklist.AdvancedLabel"]</span>
-                    </label>
+                    <form class="jira-search-form" data-search-form novalidate>
+                        @Html.AntiForgeryToken()
+                        <div class="jira-period-tabs jira-search-modes" role="group" aria-label="@T["Jira.Search.ModeLabel"]">
+                            <button type="button" class="jira-period-tab is-active" data-search-mode-button="filter" aria-pressed="true">@T["Jira.Search.ModeFilter"]</button>
+                            <button type="button" class="jira-period-tab" data-search-mode-button="jql" aria-pressed="false">@T["Jira.Search.ModeJql"]</button>
+                        </div>
 
-                    <div class="jira-advanced-block @(Model.Search.Advanced ? string.Empty : "d-none")" data-jira-advanced-panel>
-                        <label class="form-label" asp-for="Search.AdvancedJql">@T["Jira.Worklist.AdvancedJql"]</label>
-                        <textarea class="form-control" asp-for="Search.AdvancedJql" rows="4">@Model.Search.AdvancedJql</textarea>
-                    </div>
+                        <div class="jira-search-grid" data-search-mode="filter">
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-assignee">@T["Jira.Worklist.Assignee"]<span class="tbx-required" aria-hidden="true">*</span></label>
+                                <select id="jira-search-assignee" class="form-select" data-search-field="assignee" data-search-combo="users">
+                                    <option value="">@T["Jira.Worklist.AssigneeEmpty"]</option>
+                                    <option value="currentUser()" selected>@T["Jira.Worklist.AssigneeCurrentUser"]</option>
+                                    @foreach (var user in Model.Users)
+                                    {
+                                        <option value="@user.Name">@user.DisplayName</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-from">@T["Jira.Worklist.FromDate"]</label>
+                                <input id="jira-search-from" class="form-control" autocomplete="off" data-search-field="from" data-search-date value="@Model.Search.FromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                            </div>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-to">@T["Jira.Worklist.ToDate"]</label>
+                                <input id="jira-search-to" class="form-control" autocomplete="off" data-search-field="to" data-search-date value="@Model.Search.ToDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                            </div>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-status">@T["Jira.Worklist.Status"]</label>
+                                @* Statuses come from the Statuses catalog (Content/js/jira-search.js); any name can be typed. *@
+                                <input id="jira-search-status" class="form-control" autocomplete="off" data-search-field="status" data-search-combo="statuses"
+                                       data-placeholder="@T["Jira.Worklist.AnyStatus"]" list="jira-search-status-list" />
+                                <datalist id="jira-search-status-list"></datalist>
+                            </div>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-project">@T["Jira.Worklist.Project"]</label>
+                                <input id="jira-search-project" class="form-control" autocomplete="off" data-search-field="project" data-search-combo="projects"
+                                       placeholder="@T["Jira.Search.ProjectExample"]" list="jira-search-project-list" />
+                                <datalist id="jira-search-project-list"></datalist>
+                            </div>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-subtasktype">@T["Jira.Worklist.SubTaskType"]</label>
+                                <input id="jira-search-subtasktype" class="form-control" autocomplete="off" data-search-field="subTaskType" data-search-combo="subtasktypes"
+                                       data-placeholder="@T["Jira.Worklist.AnySubTaskType"]" list="jira-search-subtasktype-list" />
+                                <datalist id="jira-search-subtasktype-list"></datalist>
+                            </div>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-key">@T["Jira.Worklist.IssueKey"]</label>
+                                <input id="jira-search-key" class="form-control" autocomplete="off" data-search-field="issueKey" placeholder="@T["Jira.Search.IssueKeyExample"]" />
+                            </div>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-reporter">@T["Jira.Worklist.Reporter"]</label>
+                                <select id="jira-search-reporter" class="form-select" data-search-field="reporter" data-search-combo="users">
+                                    <option value="">@T["Jira.Search.Any"]</option>
+                                    @foreach (var user in Model.Users)
+                                    {
+                                        <option value="@user.Name">@user.DisplayName</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="jira-search-actions">
+                                <button type="submit" class="btn btn-primary"><tbx-icon name="search" /><span>@T["Jira.Worklist.SearchButton"]</span></button>
+                                <button type="button" class="btn btn-outline-secondary" data-search-reset>@T["Jira.Worklist.ResetButton"]</button>
+                            </div>
+                        </div>
 
-                    <div class="inline-actions">
-                        <button type="submit" class="btn btn-primary">@T["Jira.Worklist.SearchButton"]</button>
-                        <a class="btn btn-outline-secondary" href="@(Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraWorklistHtml) ?? "/jira-worklist.html")">@T["Jira.Worklist.ResetButton"]</a>
-                    </div>
-                </form>
-            </section>
+                        <div class="jira-search-jql" data-search-mode="jql" hidden>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-search-saved">@T["Jira.Worklist.FiltersLabel"]</label>
+                                <select id="jira-search-saved" class="form-select" data-search-saved data-select-box>
+                                    <option value="">@T["Jira.Search.SavedNone"]</option>
+                                    @foreach (var filter in Model.Filters)
+                                    {
+                                        <option value="@filter.Id" data-jql="@filter.Jql">@filter.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="tbx-field jira-search-jql-field">
+                                <label class="tbx-field-label" for="jira-search-jql-text">@T["Jira.Worklist.AdvancedJql"]</label>
+                                <textarea id="jira-search-jql-text" class="form-control jira-jql-input" rows="5" spellcheck="false" data-search-field="jql" aria-describedby="jira-search-jql-hint"></textarea>
+                                <span class="tbx-field-hint" id="jira-search-jql-hint">@T["Jira.Search.JqlHint"]</span>
+                            </div>
+                            <div class="jira-search-actions">
+                                <button type="submit" class="btn btn-primary"><tbx-icon name="search" /><span>@T["Jira.Worklist.SearchButton"]</span></button>
+                                <button type="button" class="btn btn-outline-secondary" data-search-format>@T["Jira.Search.FormatJql"]</button>
+                            </div>
+                        </div>
 
-            @if (!string.IsNullOrWhiteSpace(Model.AppliedJql))
-            {
-                <section class="panel jira-panel">
-                    <div class="panel-header">
-                        <h2>@T["Jira.Worklist.AppliedJql"]</h2>
-                    </div>
-                    <pre class="jira-jql-preview">@Model.AppliedJql</pre>
+                        <p class="jira-search-error" role="alert" data-search-error></p>
+                    </form>
                 </section>
-            }
 
-            <section class="panel jira-panel">
-                <div class="panel-header">
-                    <div>
-                        <h2>@T["Jira.Worklist.ResultsTitle"]</h2>
-                        <p>@T["Jira.Worklist.ResultsNote"]</p>
-                    </div>
-                </div>
+                <section class="tbx-panel jira-table-panel jira-search-results" aria-labelledby="jira-search-results-title" data-search-results>
+                    <header class="jira-panel-head">
+                        <div>
+                            <h2 id="jira-search-results-title">@T["Jira.Worklist.ResultsTitle"]</h2>
+                            <p class="jira-panel-sub" data-search-count></p>
+                        </div>
+                        <div class="jira-search-tools">
+                            <div class="jira-chips" role="group" aria-label="@T["Jira.Search.ChipsLabel"]" data-search-chips>
+                                <button type="button" class="tbx-chip" data-chip="all" aria-pressed="true">@T["Jira.Chips.All"] <span class="jira-chip-count" data-chip-count></span></button>
+                                <button type="button" class="tbx-chip" data-chip="open" aria-pressed="false">@T["Jira.Chips.Open"] <span class="jira-chip-count" data-chip-count></span></button>
+                                <button type="button" class="tbx-chip" data-chip="overdue" aria-pressed="false">@T["Jira.Chips.Overdue"] <span class="jira-chip-count" data-chip-count></span></button>
+                                <button type="button" class="tbx-chip" data-chip="done" aria-pressed="false">@T["Jira.Chips.Done"] <span class="jira-chip-count" data-chip-count></span></button>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary jira-search-export" data-search-export disabled>
+                                <tbx-icon name="download" />
+                                <span>@T["Jira.Search.Export"]</span>
+                            </button>
+                        </div>
+                    </header>
 
-                @if (!Model.Issues.Any())
-                {
-                    <div class="muted">@T["Jira.Worklist.NoResults"]</div>
-                }
-                else
-                {
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle jira-table">
-                            <thead>
-                                <tr>
-                                    <th>@T["Jira.Table.Key"]</th>
-                                    <th>@T["Jira.Table.Summary"]</th>
-                                    <th>@T["Jira.Table.Status"]</th>
-                                    <th>@T["Jira.Table.Type"]</th>
-                                    <th>@T["Jira.Table.DueDate"]</th>
-                                    <th>@T["Jira.Table.Parent"]</th>
-                                    <th>@T["Jira.Table.Estimate"]</th>
-                                    <th>@T["Jira.Table.Logged"]</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                            @foreach (var issue in Model.Issues)
-                            {
-                                <tr>
-                                    <td>@issue.IssueKey</td>
-                                    <td>@issue.Summary</td>
-                                    <td>@issue.Status</td>
-                                    <td>@issue.Type</td>
-                                    <td>@(issue.DueDate?.ToString("dd/MM/yyyy") ?? "-")</td>
-                                    <td>@(string.IsNullOrWhiteSpace(issue.Parent) ? "-" : $"{issue.Parent} - {issue.ParentSummary}")</td>
-                                    <td>@(string.IsNullOrWhiteSpace(issue.Estimate) ? "-" : issue.Estimate)</td>
-                                    <td>@(string.IsNullOrWhiteSpace(issue.LoggedDates) ? "-" : issue.LoggedDates)</td>
-                                </tr>
-                            }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </section>
+                    <p class="jira-search-note" data-search-truncated hidden></p>
+                    <div data-search-state></div>
+                    <div class="jira-grid-host" aria-busy="false" data-search-grid></div>
+
+                    <partial name="_JiraJqlBlock" model="searchJqlBlock" />
+                </section>
+            </div>
         </div>
 
         <div class="tab-pane fade" id="jira-tab-board-pane" role="tabpanel" aria-labelledby="jira-tab-board">
-            <div class="jira-dashboard-toolbar" data-jira-board-toolbar>
-                <div class="jira-dashboard-toolbar-label">
-                    <span class="jira-dashboard-toolbar-caption">@T["Jira.Dashboard.ToolbarLabel"]</span>
-                    <strong data-jira-board-range-label></strong>
+            @* Stage 5.3: subtasks by due date, one column a day (a calendar for the month). Moving a card
+               changes its due date here first; "Write to Jira" saves the moves after a confirmation.
+               Content/js/jira-task-board.js *@
+            <div class="jira-board" data-jira-board>
+                <div class="jira-toolbar" data-jira-board-toolbar>
+                    <partial name="_JiraPeriodPicker" model="boardPeriodPicker" />
+                    <span class="visually-hidden" role="status" aria-live="polite" data-jira-board-range-label></span>
+                    <dl class="jira-board-totals" data-board-totals></dl>
                 </div>
 
-                <div class="jira-dashboard-toolbar-controls">
-                    <div class="jira-dashboard-period-tabs" data-jira-board-period-tabs>
-                        <button type="button" class="jira-dashboard-period-button is-active" data-period="week">@T["Jira.Dashboard.Filter.Week"]</button>
-                        <button type="button" class="jira-dashboard-period-button" data-period="month">@T["Jira.Dashboard.Filter.Month"]</button>
+                <div class="jira-board-bar">
+                    <div class="jira-chips" role="group" aria-label="@T["Jira.Search.ChipsLabel"]" data-board-chips>
+                        <button type="button" class="tbx-chip" data-chip="all" aria-pressed="true">@T["Jira.Chips.All"] <span class="jira-chip-count" data-chip-count></span></button>
+                        <button type="button" class="tbx-chip" data-chip="open" aria-pressed="false">@T["Jira.Chips.Open"] <span class="jira-chip-count" data-chip-count></span></button>
+                        <button type="button" class="tbx-chip" data-chip="overdue" aria-pressed="false">@T["Jira.Chips.Overdue"] <span class="jira-chip-count" data-chip-count></span></button>
                     </div>
-
-                    <div class="jira-dashboard-period-nav">
-                        <button type="button" class="jira-dashboard-nav-button" data-nav-step="-2" title="@T["Jira.Dashboard.Filter.NavBack2"]" aria-label="@T["Jira.Dashboard.Filter.NavBack2"]">&laquo;</button>
-                        <button type="button" class="jira-dashboard-nav-button" data-nav-step="-1" title="@T["Jira.Dashboard.Filter.NavBack1"]" aria-label="@T["Jira.Dashboard.Filter.NavBack1"]">&lsaquo;</button>
-
-                        <div class="jira-dashboard-period-input is-active" data-period-input="week">
-                            <input id="jira-board-week" class="form-control jira-dashboard-picker jira-dashboard-week-picker" type="text" autocomplete="off" />
-                        </div>
-                        <div class="jira-dashboard-period-input" data-period-input="month">
-                            <input id="jira-board-month" class="form-control jira-dashboard-picker" type="text" autocomplete="off" />
-                        </div>
-
-                        <button type="button" class="jira-dashboard-nav-button" data-nav-step="1" title="@T["Jira.Dashboard.Filter.NavForward1"]" aria-label="@T["Jira.Dashboard.Filter.NavForward1"]">&rsaquo;</button>
-                        <button type="button" class="jira-dashboard-nav-button" data-nav-step="2" title="@T["Jira.Dashboard.Filter.NavForward2"]" aria-label="@T["Jira.Dashboard.Filter.NavForward2"]">&raquo;</button>
+                    <div class="form-check jira-board-switch">
+                        <input class="form-check-input" type="checkbox" id="jira-board-hide-done" data-board-hide-done />
+                        <label class="form-check-label" for="jira-board-hide-done">@T["Jira.Board.HideDone"]</label>
                     </div>
-
-                    <button type="button" class="jira-dashboard-nav-button jira-icon-button" data-jira-board-today title="@T["Jira.TaskBoard.JumpToday"]" aria-label="@T["Jira.TaskBoard.JumpToday"]">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-                    </button>
-                    <button type="button" class="btn btn-primary jira-dashboard-search" data-jira-board-search>@T["Jira.Dashboard.Filter.Search"]</button>
+                    <div class="form-check jira-board-switch">
+                        <input class="form-check-input" type="checkbox" id="jira-board-hide-weekend" data-board-hide-weekend />
+                        <label class="form-check-label" for="jira-board-hide-weekend">@T["Jira.Board.HideWeekend"]</label>
+                    </div>
+                    <ul class="jira-board-legend" aria-label="@T["Jira.Board.LegendLabel"]">
+                        <li><span class="jira-legend-swatch is-done" aria-hidden="true"></span>@T["Jira.Board.LegendDone"]</li>
+                        <li><span class="jira-legend-swatch is-open" aria-hidden="true"></span>@T["Jira.Board.LegendOpen"]</li>
+                        <li><span class="jira-legend-swatch is-over" aria-hidden="true"></span>@T["Jira.Board.LegendOver"]</li>
+                    </ul>
                 </div>
+
+                <div data-jira-board-alert></div>
+
+                <section class="tbx-panel jira-board-panel" aria-label="@T["Jira.Worklist.Tabs.Board"]">
+                    <p class="jira-board-help">@T["Jira.Board.Help"]</p>
+                    <div class="jira-board-daystrip" role="group" aria-label="@T["Jira.Board.DayStripLabel"]" data-board-daystrip></div>
+                    <div id="jira-board-root" class="jira-board-root" data-board-root aria-busy="false"></div>
+                </section>
+                <p class="visually-hidden" aria-live="assertive" data-board-live></p>
             </div>
 
-            <div data-jira-board-alert></div>
-
-            <section class="jira-dashboard-table-card">
-                <div class="jira-dashboard-table-head">
-                    <div>
-                        <h2>@T["Jira.Worklist.Tabs.Board"]</h2>
-                        <p>@T["Jira.TaskBoard.Hint"]</p>
-                    </div>
-                </div>
-                <div id="jira-board-root" class="jira-board-root"></div>
-            </section>
-        </div>
-
-        <div class="tab-pane fade" id="jira-tab-auto-pane" role="tabpanel" aria-labelledby="jira-tab-auto">
-            <section class="panel jira-panel">
-                <div class="jira-auto-filter-card" data-jira-auto-filter>
-                    <div class="jira-auto-filter-row">
-                        <div class="jira-auto-filter-group">
-                            <label class="form-label">@T["Jira.AutoSchedule.Project"]</label>
-                            <select class="form-select" id="jira-auto-project">
-                                <option value="">@T["Jira.AutoSchedule.ProjectAll"]</option>
-                            </select>
-                        </div>
-                        <div class="jira-auto-filter-group">
-                            <label class="form-label">@T["Jira.AutoSchedule.Status"]</label>
-                            <select class="form-select" id="jira-auto-status">
-                                <option value="all">@T["Jira.AutoSchedule.StatusAll"]</option>
-                                <option value="todo">@T["Jira.AutoSchedule.StatusTodo"]</option>
-                                <option value="doing">@T["Jira.AutoSchedule.StatusDoing"]</option>
-                            </select>
-                        </div>
-                        <div class="jira-auto-filter-group jira-auto-filter-grow">
-                            <label class="form-label">@T["Jira.AutoSchedule.Text"]</label>
-                            <input type="text" class="form-control" id="jira-auto-text" />
-                        </div>
-                        <div class="jira-auto-filter-group">
-                            <label class="form-label">@T["Jira.AutoSchedule.DueFrom"]</label>
-                            <input type="date" class="form-control" id="jira-auto-due-from" />
-                        </div>
-                        <div class="jira-auto-filter-group">
-                            <label class="form-label">@T["Jira.AutoSchedule.DueTo"]</label>
-                            <input type="date" class="form-control" id="jira-auto-due-to" />
-                        </div>
-                        <button type="button" class="btn btn-primary" data-jira-auto-search>@T["Jira.AutoSchedule.SearchButton"]</button>
-                        <button type="button" class="btn btn-outline-secondary" data-jira-auto-sort disabled>@T["Jira.AutoSchedule.SortButton"]</button>
-                    </div>
-                </div>
-
-                <div data-jira-auto-alert></div>
-
-                <div class="jira-auto-grids">
-                    <div class="jira-auto-grid-col">
-                        <div class="jira-auto-grid-head">
-                            <h3>@T["Jira.AutoSchedule.SearchGridTitle"]</h3>
-                            <span class="jira-auto-grid-count" data-jira-auto-count></span>
-                        </div>
-                        <div id="jira-auto-search-grid" class="jira-auto-grid-host"></div>
-                    </div>
-                    <div class="jira-auto-grid-col">
-                        <div class="jira-auto-grid-head">
-                            <h3>@T["Jira.AutoSchedule.ResultGridTitle"]</h3>
-                            <div class="jira-auto-grid-actions">
-                                <span class="jira-auto-grid-hint" data-jira-auto-result-hint></span>
-                                <button type="button" class="btn btn-outline-secondary" data-jira-auto-discard disabled>@T["Jira.AutoSchedule.DiscardProposal"]</button>
-                                <button type="button" class="btn btn-primary" data-jira-auto-save disabled>@T["Jira.AutoSchedule.SaveProposal"]</button>
-                            </div>
-                        </div>
-                        <div id="jira-auto-result-grid" class="jira-auto-grid-host"></div>
-                    </div>
-                </div>
-            </section>
-
-            <div class="modal fade" id="jira-auto-config-modal" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-lg">
-                    <div class="modal-content">
+            @* Change one card's due date without dragging (phones, or a precise date). *@
+            <div class="modal fade" id="jira-board-move" tabindex="-1" aria-labelledby="jira-board-move-title" aria-hidden="true" data-board-move-modal>
+                <div class="modal-dialog modal-dialog-centered">
+                    <form class="modal-content" data-board-move-form novalidate>
                         <div class="modal-header">
-                            <h5 class="modal-title">@T["Jira.AutoSchedule.ConfigTitle"]</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            <h2 class="modal-title fs-5" id="jira-board-move-title">@T["Jira.Board.MoveTitle"]</h2>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
                         </div>
-                        <div class="modal-body">
-                            <p class="jira-auto-config-summary" data-jira-auto-config-summary></p>
-                            <div class="alert alert-warning d-none" data-jira-auto-config-warning></div>
-
-                            <div class="jira-auto-config-section">
-                                <div class="jira-auto-config-title">@T["Jira.AutoSchedule.ConfigSectionManual"]</div>
-                                <p class="jira-auto-config-hint">@T["Jira.AutoSchedule.ConfigSectionManualHint"]</p>
-                                <div class="jira-auto-manual-list" data-jira-auto-manual-list></div>
-                            </div>
-
-                            <div class="jira-auto-config-section">
-                                <div class="jira-auto-config-title">@T["Jira.AutoSchedule.ConfigSectionCriteria"]</div>
-                                <p class="jira-auto-config-hint">@T["Jira.AutoSchedule.ConfigSectionCriteriaHint"]</p>
-                                <div data-jira-auto-criteria-list></div>
-                            </div>
-
-                            <div class="jira-auto-config-section">
-                                <div class="jira-auto-config-title">@T["Jira.AutoSchedule.ConfigSectionCapacity"]</div>
-                                <div class="jira-auto-cap-mode-row">
-                                    <label class="form-check"><input type="radio" class="form-check-input" name="jira-auto-cap-mode" id="jira-auto-cap-hours" checked /> <span class="form-check-label">@T["Jira.AutoSchedule.ConfigCapacityByHours"]</span></label>
-                                    <label class="form-check"><input type="radio" class="form-check-input" name="jira-auto-cap-mode" id="jira-auto-cap-percent" /> <span class="form-check-label">@T["Jira.AutoSchedule.ConfigCapacityByPercent"]</span></label>
-                                </div>
-                                <div class="jira-auto-cap-row" data-jira-auto-cap-hours-row>
-                                    <input type="number" class="form-control jira-auto-cap-input" id="jira-auto-cap-hours-value" min="1" step="0.5" value="8" />
-                                </div>
-                                <div class="jira-auto-cap-row d-none" data-jira-auto-cap-percent-row>
-                                    <input type="number" class="form-control jira-auto-cap-input" id="jira-auto-cap-percent-value" min="1" max="100" step="5" value="100" />
-                                    <span class="jira-auto-cap-preview">(&asymp; <span data-jira-auto-cap-percent-preview>8</span>h)</span>
-                                </div>
-                            </div>
-
-                            <div class="jira-auto-config-section">
-                                <div class="jira-auto-config-title">@T["Jira.AutoSchedule.ConfigSectionOther"]</div>
-                                <div class="jira-auto-config-row">
-                                    <div class="jira-auto-filter-group">
-                                        <label class="form-label">@T["Jira.AutoSchedule.ConfigStartDate"]</label>
-                                        <input type="date" class="form-control" id="jira-auto-cfg-start-date" required />
-                                    </div>
-                                    <label class="form-check jira-auto-config-checkbox"><input type="checkbox" class="form-check-input" id="jira-auto-cfg-skip-weekend" checked /> <span class="form-check-label">@T["Jira.AutoSchedule.ConfigSkipWeekend"]</span></label>
-                                </div>
-                                <div class="jira-auto-config-row">
-                                    <label class="form-check"><input type="radio" class="form-check-input" name="jira-auto-cfg-scope" id="jira-auto-scope-all" checked /> <span class="form-check-label">@T["Jira.AutoSchedule.ConfigScopeAll"]</span></label>
-                                    <label class="form-check"><input type="radio" class="form-check-input" name="jira-auto-cfg-scope" id="jira-auto-scope-unplanned" /> <span class="form-check-label">@T["Jira.AutoSchedule.ConfigScopeUnplanned"]</span></label>
-                                </div>
+                        <div class="modal-body tbx-form-grid">
+                            <p class="jira-board-move-item" data-board-move-item></p>
+                            <div class="tbx-field">
+                                <label class="tbx-field-label" for="jira-board-move-date">@T["Jira.Board.MoveDate"]</label>
+                                <input class="form-control" id="jira-board-move-date" autocomplete="off" data-board-move-date />
+                                <span class="tbx-field-hint">@T["Jira.Board.MoveHint"]</span>
                             </div>
                         </div>
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Jira.AutoSchedule.ConfigCancel"]</button>
-                            <button type="button" class="btn btn-primary" data-jira-auto-config-run>@T["Jira.AutoSchedule.ConfigRun"]</button>
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                            <button type="submit" class="btn btn-primary">@T["Jira.Board.Apply"]</button>
                         </div>
-                    </div>
+                    </form>
                 </div>
+            </div>
+
+            @* All cards of one day in the month view. *@
+            <div class="offcanvas offcanvas-end tbx-sidepanel" tabindex="-1" id="jira-board-day" aria-labelledby="jira-board-day-title" data-board-day-panel>
+                <div class="offcanvas-header">
+                    <h2 class="offcanvas-title fs-5" id="jira-board-day-title" data-board-day-title></h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@T["Action.Close"]"></button>
+                </div>
+                <div class="offcanvas-body" data-board-day-body></div>
             </div>
         </div>
     </div>
     </section>
 </div>
 
+<script id="jira-search-config" type="application/json">@Html.Raw(searchConfigJson)</script>
+@* Due dates moved on the board live in the browser until they are written to
+   Jira. The bar floats at the bottom while there are any; the modal confirms the write. *@
+<div class="jira-unsaved-bar" role="region" aria-label="@T["Jira.Unsaved.Label"]" data-jira-unsaved hidden>
+    <tbx-icon name="circle-alert" />
+    <span class="jira-unsaved-text" data-jira-unsaved-text></span>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-jira-unsaved-discard>@T["Jira.Unsaved.Discard"]</button>
+    <button type="button" class="btn btn-sm btn-primary" data-jira-unsaved-save hidden>@T["Jira.Save.Button"]</button>
+</div>
+
+<div class="modal fade" id="jira-save-modal" tabindex="-1" aria-labelledby="jira-save-title" aria-hidden="true" data-jira-save-modal>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="jira-save-title">@T["Jira.Save.Title"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p class="jira-save-intro" data-jira-save-intro></p>
+                <ul class="jira-save-list" data-jira-save-list></ul>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-jira-save-cancel>@T["Action.Cancel"]</button>
+                <button type="button" class="btn btn-primary" data-jira-save-confirm>@T["Jira.Save.Confirm"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script id="jira-worklist-config" type="application/json">@Html.Raw(worklistConfigJson)</script>
 <script id="jira-task-board-config" type="application/json">@Html.Raw(boardConfigJson)</script>
-<script id="jira-auto-schedule-config" type="application/json">@Html.Raw(autoScheduleConfigJson)</script>
 
 @section Scripts {
-    <script src="~/vendor/kendo/js/kendo.ui.core.min.js" asp-append-version="true"></script>
-    @if (currentCulture == "vi-VN")
-    {
-        <script src="~/vendor/kendo/cultures/kendo.culture.vi-VN.min.js" asp-append-version="true"></script>
-        <script src="~/vendor/kendo/messages/kendo.messages.vi-VN.min.js" asp-append-version="true"></script>
-    }
+    <partial name="_KendoScripts" />
     <script src="~/vendor/tabulator/js/tabulator.min.js" asp-append-version="true"></script>
-    <script src="~/js/jira-pages.js" asp-append-version="true"></script>
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_JiraCatalogScript" model="Model.Session.BaseUrl" />
+    <script src="~/js/jira-search.js" asp-append-version="true"></script>
     <script src="~/js/jira-task-board.js" asp-append-version="true"></script>
-    <script src="~/js/jira-auto-schedule.js" asp-append-version="true"></script>
     <script src="~/js/jira-worklist-tabs.js" asp-append-version="true"></script>
 }
