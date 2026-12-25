@@ -436,12 +436,6 @@
         gap: var(--space-1);
     }
 
-    .jc-wf-tools .btn[aria-pressed="true"] {
-        background: var(--accent-tint);
-        border-color: var(--accent);
-        color: var(--accent-strong);
-    }
-
     .jc-wf-tool[hidden] {
         display: none;
     }

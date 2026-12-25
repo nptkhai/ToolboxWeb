@@ -60,6 +60,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJiraStatisticsService, JiraStatisticsService>();
         services.AddSingleton<JiraStatSyncRuns>();
         services.AddScoped<IJiraWorkService, JiraWorkService>();
+        services.AddScoped<IJiraSearchService, JiraSearchService>();
         services.AddScoped<IJiraIssueService, JiraIssueService>();
         services.AddScoped<IJiraRequestService, JiraRequestService>();
         services.AddScoped<IJiraTransitionService, JiraTransitionService>();

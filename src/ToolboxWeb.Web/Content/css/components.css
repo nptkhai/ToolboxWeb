@@ -72,6 +72,12 @@
         padding-left: calc(var(--space-3) + 16px + var(--space-2));
     }
 
+/* In a row of small controls (the toolbars of the Jira screens) the box keeps to its share. */
+.tbx-search--sm {
+    flex: 0 1 320px;
+    min-width: 220px;
+}
+
 /* ---------------------------------------------------------------- list rows */
 .tbx-list {
     background: var(--surface);
@@ -210,6 +216,224 @@
         box-shadow: var(--focus-ring);
         outline: none;
     }
+
+/* ---------------------------------------------------------------- segmented control */
+/* One choice out of a few that belong together (view, period, theme, open or locked): a grey track,
+   the picked part raised. Markup: <div class="tbx-segmented" role="group" aria-label="…"> with
+   <button type="button" aria-pressed="true|false"> in it. --fill takes the width of its field,
+   --sm fits a card or a column head; a button with an icon alone also gets is-icon. */
+.tbx-segmented {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    margin: 0;
+    max-width: 100%;
+    padding: 2px;
+}
+
+    .tbx-segmented[hidden] {
+        display: none;
+    }
+
+    .tbx-segmented > button {
+        align-items: center;
+        background: transparent;
+        border: 0;
+        border-radius: var(--radius-pill);
+        color: var(--muted);
+        display: inline-flex;
+        flex: 1 1 auto;
+        font-size: var(--text-sm);
+        font-weight: var(--weight-medium);
+        gap: var(--space-1);
+        justify-content: center;
+        line-height: 1.2;
+        min-height: 28px;
+        min-width: 28px;
+        padding: 0 var(--space-3);
+        transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+        white-space: nowrap;
+    }
+
+        .tbx-segmented > button:hover {
+            color: var(--text);
+        }
+
+        .tbx-segmented > button[aria-pressed="true"] {
+            background: var(--segment-on);
+            box-shadow: var(--shadow);
+            color: var(--text);
+        }
+
+        .tbx-segmented > button:focus-visible {
+            box-shadow: var(--focus-ring);
+            outline: none;
+        }
+
+        .tbx-segmented > button:disabled {
+            opacity: .5;
+        }
+
+        .tbx-segmented > button.is-icon {
+            padding: 0;
+        }
+
+.tbx-segmented--fill {
+    display: flex;
+}
+
+    .tbx-segmented--fill > button {
+        flex: 1 1 0;
+        min-height: 32px;
+        padding: 0 var(--space-1);
+    }
+
+/* As tall as the input beside it. */
+.tbx-segmented--field > button {
+    min-height: 32px;
+}
+
+.tbx-segmented--sm {
+    gap: 1px;
+    padding: 1px;
+}
+
+    .tbx-segmented--sm > button {
+        font-size: var(--text-xs);
+        min-height: 20px;
+        min-width: 22px;
+        padding: 0 6px;
+    }
+
+@media (pointer: coarse) {
+    .tbx-segmented > button {
+        min-height: 36px;
+    }
+
+    .tbx-segmented--sm > button {
+        min-height: 28px;
+        min-width: 32px;
+    }
+}
+
+/* ---------------------------------------------------------------- tab strip */
+/* Open documents or lists on top of one white block (Files & folders, Workflow, Requests):
+   <div class="tbx-tabs-row"><div class="tbx-tabs" role="tablist"><div class="tbx-tab is-active">
+   <button class="tbx-tab-open" role="tab">…</button></div></div></div>. Tabs inside a page keep
+   Bootstrap's underlined .nav-tabs. */
+.tbx-tabs-row {
+    align-items: stretch;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex: none;
+    min-height: 40px;
+}
+
+.tbx-tabs {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.tbx-tab {
+    align-items: center;
+    background: var(--surface-2);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex: none;
+    max-width: 280px;
+    position: relative;
+}
+
+    .tbx-tab:not(.is-active):hover {
+        background: var(--hover);
+    }
+
+    .tbx-tab.is-active {
+        background: var(--surface);
+    }
+
+        .tbx-tab.is-active::after {
+            background: var(--accent);
+            bottom: 0;
+            content: "";
+            height: 2px;
+            left: 0;
+            position: absolute;
+            right: 0;
+        }
+
+.tbx-tab-open {
+    align-items: center;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
+}
+
+    .tbx-tab-open .tbx-icon {
+        flex: none;
+    }
+
+    .tbx-tab.is-active .tbx-tab-open {
+        color: var(--text);
+        font-weight: var(--weight-medium);
+    }
+
+    .tbx-tab-open:focus-visible {
+        box-shadow: inset var(--focus-ring);
+        outline: none;
+    }
+
+/* ---------------------------------------------------------------- splitter */
+/* The bar between two columns; Content/js/split-pane.js moves it (drag, arrow keys, double click). */
+.tbx-splitter {
+    background: var(--surface-2);
+    border: solid var(--line);
+    border-width: 0 1px;
+    cursor: col-resize;
+    position: relative;
+    touch-action: none;
+}
+
+    .tbx-splitter::after {
+        background: var(--line-strong);
+        border-radius: var(--radius-pill);
+        content: "";
+        height: 32px;
+        left: calc(50% - 1.5px);
+        position: absolute;
+        top: calc(50% - 16px);
+        width: 3px;
+    }
+
+    .tbx-splitter:hover,
+    .tbx-splitter:focus-visible,
+    .tbx-splitter.is-dragging {
+        background: var(--accent-tint);
+        outline: none;
+    }
+
+        .tbx-splitter:hover::after,
+        .tbx-splitter:focus-visible::after,
+        .tbx-splitter.is-dragging::after {
+            background: var(--accent);
+        }
+
+@media (max-width: 899.98px) {
+    .tbx-splitter {
+        display: none;
+    }
+}
 
 /* ---------------------------------------------------------------- form field */
 /* Label above, control, then a hint or the validation message in a reserved line. */

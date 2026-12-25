@@ -80,6 +80,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
@@ -119,9 +120,9 @@
                     <button type="button" class="sch-pool-toggle" aria-expanded="false" aria-controls="sch-pool" data-sch-pool-toggle>
                         <span class="sch-pool-title">@T["JiraSchedule.Pool"]</span><span class="tbx-chip-count" data-sch-pool-count></span><tbx-icon name="chevron-down" />
                     </button>
-                    <div class="wf-search sch-search">
+                    <div class="tbx-search sch-search">
                         <label class="visually-hidden" for="sch-search">@T["JiraSchedule.Search"]</label>
-                        <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+                        <tbx-icon name="search" />
                         <input class="form-control form-control-sm" id="sch-search" type="search" autocomplete="off" placeholder="@T["JiraSchedule.SearchPlaceholder"]" data-sch-search />
                     </div>
                 </div>

@@ -218,28 +218,6 @@
     flex: 1 1 auto;
 }
 
-.sp-search {
-    flex: 1 1 240px;
-    max-width: 420px;
-    min-width: 0;
-    position: relative;
-}
-
-.sp-search-icon {
-    color: var(--muted);
-    left: var(--space-3);
-    pointer-events: none;
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-}
-
-/* Five classes: the field padding in vendor-sync.css would otherwise put the text under the icon. */
-.content-area .sp-page .sp-search .form-control#sp-search {
-    padding-left: calc(var(--space-3) + 16px + var(--space-2));
-}
-
-.sp-view-switch,
 .sp-filter-chips {
     display: flex;
     flex-wrap: wrap;
@@ -468,7 +446,7 @@
         width: 100%;
     }
 
-    .sp-search {
+    .sp-toolbar .tbx-search {
         flex-basis: 100%;
         max-width: none;
     }
@@ -490,7 +468,6 @@
 }
 
 @media (pointer: coarse) {
-    .sp-view-switch .tbx-chip,
     .sp-filter-chips .tbx-chip {
         min-height: 44px;
     }

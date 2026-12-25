@@ -5,7 +5,7 @@
 @using ToolboxWeb.Web.ViewModels.Jira
 @model ToolboxWeb.Web.ViewModels.Jira.JiraWorklistPageViewModel
 @{
-    ViewData["Title"] = T["Jira.Worklist.Title"];
+    ViewData["Title"] = T["Nav.JiraSearch"];
     var currentCulture = CultureInfo.CurrentUICulture.Name;
     var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     var worklistConfigJson = JsonSerializer.Serialize(new
@@ -189,9 +189,9 @@
 
                     <form class="jira-search-form" data-search-form novalidate>
                         @Html.AntiForgeryToken()
-                        <div class="jira-period-tabs jira-search-modes" role="group" aria-label="@T["Jira.Search.ModeLabel"]">
-                            <button type="button" class="jira-period-tab is-active" data-search-mode-button="filter" aria-pressed="true">@T["Jira.Search.ModeFilter"]</button>
-                            <button type="button" class="jira-period-tab" data-search-mode-button="jql" aria-pressed="false">@T["Jira.Search.ModeJql"]</button>
+                        <div class="tbx-segmented tbx-segmented--field jira-search-modes" role="group" aria-label="@T["Jira.Search.ModeLabel"]">
+                            <button type="button" data-search-mode-button="filter" aria-pressed="true">@T["Jira.Search.ModeFilter"]</button>
+                            <button type="button" data-search-mode-button="jql" aria-pressed="false">@T["Jira.Search.ModeJql"]</button>
                         </div>
 
                         <div class="jira-search-grid" data-search-mode="filter">

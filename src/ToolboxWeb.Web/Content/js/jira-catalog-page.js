@@ -701,10 +701,10 @@
                 + `<p class="jc-wf-used">${escapeHtml(used.length ? fmt(text['Wf.UsedBy'], used.join(', ')) : text['Wf.Unused'])}</p>`
                 + (w.description ? `<p class="jc-wf-used">${escapeHtml(w.description)}</p>` : '') + '</div>'
                 + '<div class="jc-wf-tools">'
-                + `<div class="btn-group btn-group-sm" role="group" aria-label="${escapeHtml(text['Wf.ViewAs'])}">`
-                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="matrix" aria-pressed="${wfView === 'matrix'}">${icon('layout-grid')}<span>${escapeHtml(text['Wf.Matrix'])}</span></button>`
-                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="diagram" aria-pressed="${diagram}">${icon('workflow')}<span>${escapeHtml(text['Wf.Diagram'])}</span></button>`
-                + `<button type="button" class="btn btn-outline-secondary" data-wf-view="table" aria-pressed="${wfView === 'table'}">${icon('list')}<span>${escapeHtml(text['Wf.Table'])}</span></button>`
+                + `<div class="tbx-segmented" role="group" aria-label="${escapeHtml(text['Wf.ViewAs'])}">`
+                + `<button type="button" data-wf-view="matrix" aria-pressed="${wfView === 'matrix'}">${icon('layout-grid')}<span>${escapeHtml(text['Wf.Matrix'])}</span></button>`
+                + `<button type="button" data-wf-view="diagram" aria-pressed="${diagram}">${icon('workflow')}<span>${escapeHtml(text['Wf.Diagram'])}</span></button>`
+                + `<button type="button" data-wf-view="table" aria-pressed="${wfView === 'table'}">${icon('list')}<span>${escapeHtml(text['Wf.Table'])}</span></button>`
                 + '</div>'
                 + tool('data-wf-zoom="in"', 'zoom-in', text['Wf.ZoomIn']) + tool('data-wf-zoom="out"', 'zoom-out', text['Wf.ZoomOut'])
                 + tool('data-wf-zoom="fit"', 'maximize', text['Wf.Fit']) + tool('data-wf-png', 'download', text['Wf.SavePng'])

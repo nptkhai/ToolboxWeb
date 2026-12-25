@@ -52,7 +52,7 @@
                     </div>
                     <div class="tbx-field">
                         <span class="tbx-field-label" id="sch-auto-weeks-label">@T["JiraSchedule.Weeks"]</span>
-                        <div class="sch-segments" role="group" aria-labelledby="sch-auto-weeks-label" data-sch-auto-weeks>
+                        <div class="tbx-segmented tbx-segmented--fill" role="group" aria-labelledby="sch-auto-weeks-label" data-sch-auto-weeks>
                             @foreach (var weeks in new[] { 1, 2, 3, 4 })
                             {
                                 <button type="button" aria-pressed="false" data-sch-weeks-value="@weeks">@weeks</button>
@@ -167,10 +167,10 @@
                 </section>
                 <section>
                     <h3 class="sch-part" id="sch-set-days-label">@T["JiraSchedule.Set.Days"]</h3>
-                    <div class="sch-segments is-days" role="group" aria-labelledby="sch-set-days-label" data-sch-set-days>
+                    <div class="sch-weekdays" role="group" aria-labelledby="sch-set-days-label" data-sch-set-days>
                         @foreach (var day in dayKeys)
                         {
-                            <button type="button" aria-pressed="false" data-sch-set-day="@day">@T["JiraSchedule.Set.Day." + day]</button>
+                            <button type="button" class="tbx-chip" aria-pressed="false" data-sch-set-day="@day">@T["JiraSchedule.Set.Day." + day]</button>
                         }
                     </div>
                 </section>
@@ -196,7 +196,7 @@
                     </div>
                     <div class="tbx-field">
                         <span class="tbx-field-label" id="sch-set-weeks-label">@T["JiraSchedule.Weeks"]</span>
-                        <div class="sch-segments" role="group" aria-labelledby="sch-set-weeks-label" data-sch-set-weeks>
+                        <div class="tbx-segmented tbx-segmented--fill" role="group" aria-labelledby="sch-set-weeks-label" data-sch-set-weeks>
                             @foreach (var weeks in new[] { 1, 2, 3, 4 })
                             {
                                 <button type="button" aria-pressed="false" data-sch-set-week="@weeks">@weeks</button>

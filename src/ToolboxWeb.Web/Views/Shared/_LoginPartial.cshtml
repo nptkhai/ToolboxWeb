@@ -94,14 +94,14 @@
             <div class="dropdown-divider"></div>
 
             <p class="account-dropdown-label" id="account-theme-label">@T["Account.Theme"]</p>
-            <div class="account-segmented" role="group" aria-labelledby="account-theme-label" data-theme-options>
+            <div class="tbx-segmented tbx-segmented--fill" role="group" aria-labelledby="account-theme-label" data-theme-options>
                 <button type="button" data-theme-set="light" aria-pressed="false"><tbx-icon name="sun" />@T["Account.Theme.Light"]</button>
                 <button type="button" data-theme-set="dark" aria-pressed="false"><tbx-icon name="moon" />@T["Account.Theme.Dark"]</button>
                 <button type="button" data-theme-set="system" aria-pressed="false"><tbx-icon name="monitor" />@T["Account.Theme.System"]</button>
             </div>
 
             <p class="account-dropdown-label" id="account-language-label">@T["Account.Language"]</p>
-            <form asp-area="" asp-controller="Culture" asp-action="Set" method="post" class="account-segmented" role="group" aria-labelledby="account-language-label">
+            <form asp-area="" asp-controller="Culture" asp-action="Set" method="post" class="tbx-segmented tbx-segmented--fill" role="group" aria-labelledby="account-language-label">
                 <input type="hidden" name="returnUrl" value="@returnUrl" />
                 <button type="submit" name="culture" value="vi-VN" lang="vi" aria-pressed="@(currentCulture == "vi-VN" ? "true" : "false")">@T["Language.Vietnamese"]</button>
                 <button type="submit" name="culture" value="en-US" lang="en" aria-pressed="@(currentCulture == "en-US" ? "true" : "false")">@T["Language.English"]</button>

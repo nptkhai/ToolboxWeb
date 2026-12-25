@@ -6,6 +6,9 @@ namespace ToolboxWeb.Web.ViewModels.Jira;
 /// <summary>An issue as the Workflow screen lists it.</summary>
 public sealed class JiraWorkIssue
 {
+    /// <summary>Asks a search for <see cref="SubTaskType"/>; the client puts the id this Jira has for the field in its place.</summary>
+    public const string SubTaskTypeField = "sub-task-type";
+
     public string Key { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
     public string Project { get; set; } = string.Empty;
@@ -57,6 +60,9 @@ public sealed class JiraWorkIssue
 
     /// <summary>When it was created, in the app time zone; only when the search asked for "created".</summary>
     public DateTime? Created { get; set; }
+
+    /// <summary>The "Sub-task Type" field (Developing, Meeting…); only when the search asked for <see cref="SubTaskTypeField"/>.</summary>
+    public string SubTaskType { get; set; } = string.Empty;
 
     /// <summary>How many subtasks it has; only when the search asked for "subtasks".</summary>
     public int? SubtaskCount { get; set; }

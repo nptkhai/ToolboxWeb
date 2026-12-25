@@ -22,6 +22,7 @@ public static class ToolboxRouteSlugs
         public const string JiraRequests = "requests";
         public const string JiraSchedule = "schedule";
         public const string JiraTree = "project-tree";
+        public const string JiraSearch = "search";
         public const string Assistant = "assistant";
         public const string TextCompare = "text-compare";
         public const string CodePlayground = "code-playground";
@@ -56,6 +57,7 @@ public static class ToolboxRouteSlugs
         public const string JiraRequests = "requests.html";
         public const string JiraSchedule = "schedule.html";
         public const string JiraTree = "project-tree.html";
+        public const string JiraSearch = "search.html";
         public const string Assistant = "assistant.html";
         public const string TextCompare = "text-compare.html";
         public const string CodePlayground = "code-playground.html";
@@ -83,7 +85,7 @@ public static class ToolboxRouteSlugs
     [
         Pages.JiraDashboard, HtmlPages.JiraDashboard, Pages.JiraWorklist, HtmlPages.JiraWorklist, Pages.JiraCatalog, HtmlPages.JiraCatalog,
         Pages.JiraWorkflow, HtmlPages.JiraWorkflow, Pages.JiraRequests, HtmlPages.JiraRequests, Pages.JiraSchedule, HtmlPages.JiraSchedule,
-        Pages.JiraTree, HtmlPages.JiraTree, Pages.Assistant, HtmlPages.Assistant,
+        Pages.JiraTree, HtmlPages.JiraTree, Pages.JiraSearch, HtmlPages.JiraSearch, Pages.Assistant, HtmlPages.Assistant,
         LegacyPages.JiraDashboard, LegacyPages.JiraDashboardHtml, LegacyPages.JiraWorklist, LegacyPages.JiraWorklistHtml
     ];
 
@@ -120,10 +122,11 @@ public static class ToolboxRouteSlugs
         public const string JiraRequestsHtml = "jira-requests-html";
         public const string JiraScheduleHtml = "jira-schedule-html";
         public const string JiraTreeHtml = "jira-tree-html";
+        public const string JiraSearchHtml = "jira-search-html";
         public const string AssistantHtml = "assistant-html";
 
-        /// <summary>The first screen of a Jira account: after signing in, "/" and the logo (owner decision 2026-12-22).</summary>
-        public const string JiraHomeHtml = JiraRequestsHtml;
+        /// <summary>The first screen of a Jira account: after signing in, "/" and the logo. Task management (owner decision 2026-12-25; Requests before that).</summary>
+        public const string JiraHomeHtml = JiraWorklistHtml;
         public const string TextCompareHtml = "text-compare-html";
         public const string CodePlaygroundHtml = "code-playground-html";
         public const string CodePlaygroundRun = "code-playground-run";

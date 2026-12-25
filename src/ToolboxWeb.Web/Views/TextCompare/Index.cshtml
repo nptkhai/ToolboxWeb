@@ -81,11 +81,11 @@
 
 <div class="tc-page" data-text-compare>
     <div class="tbx-toolbar tbx-list-toolbar tc-toolbar" role="toolbar" aria-label="@T["TextCompare.Toolbar"]">
-        <div class="btn-group tc-view" role="group" aria-label="@T["TextCompare.View.Label"]" data-tc-view-group>
-            <button type="button" class="btn btn-outline-secondary" data-tc-view="split" aria-pressed="true">
+        <div class="tbx-segmented tc-view" role="group" aria-label="@T["TextCompare.View.Label"]" data-tc-view-group>
+            <button type="button" data-tc-view="split" aria-pressed="true">
                 <tbx-icon name="columns-2" />@T["TextCompare.View.Split"]
             </button>
-            <button type="button" class="btn btn-outline-secondary" data-tc-view="unified" aria-pressed="false">
+            <button type="button" data-tc-view="unified" aria-pressed="false">
                 <tbx-icon name="rows-2" />@T["TextCompare.View.Unified"]
             </button>
         </div>

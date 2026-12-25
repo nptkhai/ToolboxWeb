@@ -647,7 +647,9 @@ public sealed partial class JiraClient : IJiraClient
 
     public async Task<JiraWorkSearchResult> SearchWorkAsync(string jql, int maxIssues, IReadOnlyList<string>? extraFields = null, bool strict = false, CancellationToken cancellationToken = default)
     {
-        var fields = extraFields is { Count: > 0 } ? WorkFields + "," + string.Join(',', extraFields) : WorkFields;
+        var subTaskTypeField = extraFields?.Contains(JiraWorkIssue.SubTaskTypeField) == true ? await ResolveSubTaskTypeFieldAsync(cancellationToken) : null;
+        var extra = (extraFields ?? []).Select(x => x == JiraWorkIssue.SubTaskTypeField ? subTaskTypeField : x).Where(x => !string.IsNullOrEmpty(x)).ToList();
+        var fields = extra.Count > 0 ? WorkFields + "," + string.Join(',', extra) : WorkFields;
         var issues = new List<JiraWorkIssue>();
         var warnings = new List<string>();
         var total = 0;
@@ -662,7 +664,17 @@ public sealed partial class JiraClient : IJiraClient
                 break;
             }
 
-            issues.AddRange(page.EnumerateArray().Select(MapWorkIssue));
+            foreach (var item in page.EnumerateArray())
+            {
+                var issue = MapWorkIssue(item);
+                if (subTaskTypeField is not null && item.TryGetProperty("fields", out var own))
+                {
+                    issue.SubTaskType = ReadOptionValue(own, subTaskTypeField);
+                }
+
+                issues.Add(issue);
+            }
+
             if (issues.Count >= total)
             {
                 break;

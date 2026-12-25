@@ -614,3 +614,31 @@
             margin-left: auto;
         }
 }
+
+/* ------------------------------------------------------------------ the panel at the side (_JiraDrawer) */
+
+.iv-open {
+    margin-left: auto;
+}
+
+.iv-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .iv-actions:empty {
+        display: none;
+    }
+
+    .iv-actions .btn {
+        align-items: center;
+        display: inline-flex;
+        gap: var(--space-1);
+    }
+
+.iv-parent {
+    font-size: var(--text-sm);
+    margin: 0;
+    overflow-wrap: anywhere;
+}

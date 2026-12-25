@@ -8,6 +8,7 @@ namespace ToolboxWeb.Web.ViewModels;
 /// <summary>One page of the app menu.</summary>
 /// <param name="GoKey">Second key of the "G then letter" shortcut, or null.</param>
 /// <param name="InSidebar">False for pages reached another way (activity, account) that the command palette still lists.</param>
+/// <param name="Section">Small heading above the item in the sidebar; items next to each other with the same one stand under it together. Null in a group without sections.</param>
 public sealed record AppNavItem(
     string Key,
     string Href,
@@ -15,7 +16,8 @@ public sealed record AppNavItem(
     string Label,
     string? GoKey,
     bool InSidebar,
-    Func<string, string, bool> IsActive);
+    Func<string, string, bool> IsActive,
+    string? Section = null);
 
 public sealed record AppNavGroup(string Key, string Label, IReadOnlyList<AppNavItem> Items);
 
@@ -44,22 +46,23 @@ public static class AppNavigation
         var groups = new List<AppNavGroup>();
         if (isJiraUser)
         {
-            static bool IsJiraDashboard(string controller, string action) =>
-                string.Equals(controller, "Jira", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(action, "DashboardPage", StringComparison.OrdinalIgnoreCase);
-
-            var assistant = new AppNavItem("jira-assistant", Href(ToolboxRouteSlugs.RouteNames.AssistantHtml, "/assistant.html"), "wand-sparkles", L("Nav.Assistant"), "i", true, On("AiAssistant"));
+            // What is opened every day first (owner decision 2026-12-25).
+            var daily = L("Nav.Section.Daily");
+            var follow = L("Nav.Section.Follow");
+            var support = L("Nav.Section.Support");
+            var assistant = new AppNavItem("jira-assistant", Href(ToolboxRouteSlugs.RouteNames.AssistantHtml, "/assistant.html"), "wand-sparkles", L("Nav.Assistant"), "i", true, On("AiAssistant"), support);
             groups.Add(new AppNavGroup("jira", L("Nav.Group.Jira"),
             [
-                new("jira-dashboard", Href(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml, "/statistics.html"), "gauge", L("Nav.JiraDashboard"), "j", true, IsJiraDashboard),
-                new("jira-worklist", Href(ToolboxRouteSlugs.RouteNames.JiraWorklistHtml, "/tasks.html"), "kanban", L("Nav.JiraWorklist"), "w", true,
-                    (controller, action) => string.Equals(controller, "Jira", StringComparison.OrdinalIgnoreCase) && !IsJiraDashboard(controller, action)),
-                new("jira-requests", Href(ToolboxRouteSlugs.RouteNames.JiraRequestsHtml, "/requests.html"), "inbox", L("Nav.JiraRequests"), "y", true, On("JiraRequests")),
-                new("jira-tree", Href(ToolboxRouteSlugs.RouteNames.JiraTreeHtml, "/project-tree.html"), "list-tree", L("Nav.JiraTree"), "b", true, On("JiraTree")),
-                new("jira-schedule", Href(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml, "/schedule.html"), "calendar", L("Nav.JiraSchedule"), "k", true, On("JiraSchedule")),
-                new("jira-workflow", Href(ToolboxRouteSlugs.RouteNames.JiraWorkflowHtml, "/workflow.html"), "workflow", L("Nav.JiraWorkflow"), "r", true, On("JiraWorkflow")),
-                new("jira-catalog", Href(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml, "/catalogs.html"), "library", L("Nav.JiraCatalog"), "m", true, On("JiraCatalog")),
-                .. showAssistant ? new[] { assistant } : []
+                new("jira-worklist", Href(ToolboxRouteSlugs.RouteNames.JiraWorklistHtml, "/tasks.html"), "kanban", L("Nav.JiraWorklist"), "w", true, On("JiraToday"), daily),
+                new("jira-requests", Href(ToolboxRouteSlugs.RouteNames.JiraRequestsHtml, "/requests.html"), "inbox", L("Nav.JiraRequests"), "y", true, On("JiraRequests"), daily),
+                new("jira-schedule", Href(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml, "/schedule.html"), "calendar", L("Nav.JiraSchedule"), "k", true, On("JiraSchedule"), daily),
+                new("jira-workflow", Href(ToolboxRouteSlugs.RouteNames.JiraWorkflowHtml, "/workflow.html"), "workflow", L("Nav.JiraWorkflow"), "r", true, On("JiraWorkflow"), follow),
+                new("jira-tree", Href(ToolboxRouteSlugs.RouteNames.JiraTreeHtml, "/project-tree.html"), "list-tree", L("Nav.JiraTree"), "b", true, On("JiraTree"), follow),
+                new("jira-dashboard", Href(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml, "/statistics.html"), "gauge", L("Nav.JiraDashboard"), "j", true, (controller, action) => controller == "Jira" && action != "SearchPage", follow),
+                .. showAssistant ? new[] { assistant } : [],
+                new("jira-catalog", Href(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml, "/catalogs.html"), "library", L("Nav.JiraCatalog"), "m", true, On("JiraCatalog"), support),
+                // Opened from Task management and Ctrl+K, so the menu stays short.
+                new("jira-search", Href(ToolboxRouteSlugs.RouteNames.JiraSearchHtml, "/search.html"), "search", L("Nav.JiraSearch"), "o", false, (controller, action) => controller == "Jira" && action == "SearchPage")
             ]));
         }
 
@@ -101,7 +104,7 @@ public static class AppNavigation
         [
             .. tools,
             new("schema-compare", Href(ToolboxRouteSlugs.RouteNames.SchemaCompareHtml, "/schema-compare.html"), "git-compare", L("Nav.SchemaCompare"), "s", true, On("SchemaCompare")),
-            new("sql-profiler", Href(ToolboxRouteSlugs.RouteNames.SqlProfilerHtml, "/sql-profiler.html"), "activity", L("Nav.SqlProfiler"), "q", true, On("SqlProfiler"))
+            new("sql-profiler", Href(ToolboxRouteSlugs.RouteNames.SqlProfilerHtml, "/sql-profiler.html"), "database", L("Nav.SqlProfiler"), "q", true, On("SqlProfiler"))
         ]));
 
         if (showDevTools)

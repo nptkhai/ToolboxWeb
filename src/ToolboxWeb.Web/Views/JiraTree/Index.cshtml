@@ -80,6 +80,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
@@ -110,9 +111,9 @@
                 <h2 class="wf-list-title" id="jt-title" data-jt-title></h2>
                 <span class="wf-muted jt-reading" role="status" data-jt-reading hidden>@T["JiraTree.Reading"]</span>
             </div>
-            <div class="wf-search jt-filter">
+            <div class="tbx-search jt-filter">
                 <label class="visually-hidden" for="jt-filter">@T["JiraTree.Filter"]</label>
-                <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+                <tbx-icon name="search" />
                 <input class="form-control form-control-sm" id="jt-filter" type="search" autocomplete="off" placeholder="@T["JiraTree.FilterPlaceholder"]" data-jt-filter disabled />
             </div>
             <div class="jt-notes" data-jt-notes role="status"></div>

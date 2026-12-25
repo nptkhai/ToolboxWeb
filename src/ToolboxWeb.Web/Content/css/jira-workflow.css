@@ -51,26 +51,6 @@
         text-decoration: none;
     }
 
-.wf-search {
-    align-items: center;
-    display: flex;
-    min-width: 220px;
-    position: relative;
-}
-
-    /* Above vendor-sync's .content-area .form-control:not(…) rule, which loads after this file. */
-    .content-area .wf-page .wf-search .form-control:not(.k-input) {
-        padding-left: calc(var(--space-2) + 22px);
-    }
-
-.wf-search-icon {
-    color: var(--muted);
-    display: inline-flex;
-    left: var(--space-2);
-    pointer-events: none;
-    position: absolute;
-}
-
 .wf-toolbar .btn .tbx-icon {
     margin-right: var(--space-1);
 }
@@ -85,71 +65,7 @@
     padding: 0;
 }
 
-/* Workflow tabs: the same strip as the file tabs of Files & folders. */
-.wf-tabs-row {
-    border-bottom: 1px solid var(--line);
-    display: flex;
-    flex: none;
-    min-height: 40px;
-}
-
-.wf-tabs {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: thin;
-}
-
-.wf-tab {
-    align-items: center;
-    background: var(--surface-2);
-    border-right: 1px solid var(--line);
-    display: flex;
-    flex: none;
-    max-width: 280px;
-    position: relative;
-}
-
-    .wf-tab.is-active {
-        background: var(--surface);
-    }
-
-        .wf-tab.is-active::after {
-            background: var(--accent);
-            bottom: 0;
-            content: "";
-            height: 2px;
-            left: 0;
-            position: absolute;
-            right: 0;
-        }
-
-    .wf-tab:not(.is-active):hover {
-        background: var(--hover);
-    }
-
-.wf-tab-open {
-    align-items: center;
-    background: none;
-    border: 0;
-    color: var(--muted);
-    display: flex;
-    font-size: var(--text-sm);
-    gap: var(--space-2);
-    min-width: 0;
-    padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
-}
-
-    .wf-tab-open .tbx-icon {
-        flex: none;
-    }
-
-.wf-tab.is-active .wf-tab-open {
-    color: var(--text);
-    font-weight: var(--weight-medium);
-}
-
+/* The tabs themselves are the shared strip (.tbx-tabs in components.css). */
 .wf-tab-label {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -164,7 +80,7 @@
     font-weight: var(--weight-regular, 400);
 }
 
-.wf-tab.is-active .wf-tab-count {
+.tbx-tab.is-active .wf-tab-count {
     color: var(--accent-strong);
 }
 
@@ -185,7 +101,7 @@
     width: 24px;
 }
 
-    .wf-tab:hover .wf-tab-pin,
+    .tbx-tab:hover .wf-tab-pin,
     .wf-tab-pin:focus-visible,
     .wf-tab-pin[aria-pressed="true"] {
         opacity: 1;
@@ -199,11 +115,6 @@
         background: var(--hover);
         color: var(--text);
     }
-
-.wf-tab-open:focus-visible {
-    box-shadow: inset var(--focus-ring);
-    outline: none;
-}
 
 .wf-tab-pin:focus-visible,
 .wf-detail-tab:focus-visible,
@@ -1016,18 +927,6 @@ a.wf-key {
 
 /* ------------------------------------------------------------------ view switch and Kanban */
 
-.wf-page .wf-view-switch .btn {
-    align-items: center;
-    display: inline-flex;
-    gap: var(--space-1);
-}
-
-    .wf-page .wf-view-switch .btn[aria-pressed="true"] {
-        background: var(--accent-tint);
-        border-color: var(--accent);
-        color: var(--accent-strong);
-    }
-
 .wf-board {
     background: var(--surface-2);
     display: flex;
@@ -1326,7 +1225,7 @@ a.wf-key {
     }
 
     .wf-status-field,
-    .wf-search {
+    .wf-toolbar .tbx-search {
         flex: 1 1 100%;
         min-width: 0;
     }
@@ -1338,7 +1237,7 @@ a.wf-key {
         width: auto;
     }
 
-    .wf-tab {
+    .tbx-tab {
         max-width: 220px;
     }
 

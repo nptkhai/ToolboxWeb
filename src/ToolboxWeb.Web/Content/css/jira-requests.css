@@ -1,11 +1,6 @@
 /* Requests screen (Views/JiraRequests/Index.cshtml, Content/js/jira-requests.js). The list, detail
    and tab strip are the Workflow screen's (jira-workflow.css); only what differs is here. */
 
-.rq-page .rq-search {
-    flex: 1 1 200px;
-    max-width: 320px;
-}
-
 .rq-field {
     align-items: center;
     display: flex;
@@ -57,16 +52,16 @@
     grid-template-columns: repeat(var(--rq-tab-count, 8), minmax(144px, 1fr));
 }
 
-.rq-page .rq-tabs .wf-tab {
+.rq-page .rq-tabs .tbx-tab {
     max-width: none;
     min-width: 0;
 }
 
-    .rq-page .rq-tabs .wf-tab:last-child {
+    .rq-page .rq-tabs .tbx-tab:last-child {
         border-right: 0;
     }
 
-.rq-page .rq-tabs .wf-tab-open {
+.rq-page .rq-tabs .tbx-tab-open {
     flex: 1 1 auto;
     gap: var(--space-1);
     justify-content: center;
@@ -846,10 +841,6 @@
         /* Tall enough to reach the top before its content has loaded, and to stay there. */
         min-height: calc(100dvh - var(--header-height, 48px) - var(--space-4));
         overflow-anchor: none;
-    }
-
-    .rq-page .rq-search {
-        flex: 1 1 100%;
     }
 
     /* Shift + click needs a keyboard. */

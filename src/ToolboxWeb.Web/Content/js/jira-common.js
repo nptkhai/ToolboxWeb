@@ -503,7 +503,6 @@
             try {
                 tabs.forEach((tab) => {
                     const active = tab.dataset.period === state.periodType;
-                    tab.classList.toggle("is-active", active);
                     tab.setAttribute("aria-pressed", active ? "true" : "false");
                 });
                 wraps.forEach((wrap) => {
@@ -813,6 +812,28 @@
      * JiraApiResponse.data; throws with the server's message. settings: { token, loginUrl }; an
      * ended Jira session goes to loginUrl.
      */
+    // Task management shows the last sync: it says so when something was written to Jira since, from
+    // any screen of this browser. Only the time is kept.
+    const WRITTEN_KEY = "toolbox.jira.written.v1";
+    const WRITES = /\/(Transition|Worklog|DeleteWorklog|Subtask|Save|Issue|Comment|Attach)$/i;
+
+    function markWritten() {
+        try {
+            window.localStorage.setItem(WRITTEN_KEY, String(Date.now()));
+        } catch (error) {
+            // Only a hint.
+        }
+    }
+
+    /** When this browser last wrote to Jira (ms), 0 when it did not. */
+    function writtenAt() {
+        try {
+            return Number(window.localStorage.getItem(WRITTEN_KEY)) || 0;
+        } catch (error) {
+            return 0;
+        }
+    }
+
     async function request(url, body, settings) {
         const form = body instanceof FormData;
         const response = await fetch(url, {
@@ -832,6 +853,7 @@
             // answered: Toolkit itself said no. Without it (no network, an error page) a write may have happened.
             throw Object.assign(new Error(result?.message || String(response.status)), { answered: Boolean(result) });
         }
+        if (body && WRITES.test(String(url).split("?")[0])) markWritten();
         return result.data;
     }
 
@@ -939,6 +961,7 @@
 
     window.ToolboxJira = {
         request,
+        writtenAt,
         copyText,
         cleanHtml,
         wallDateTime,

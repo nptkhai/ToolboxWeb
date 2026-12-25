@@ -12,15 +12,15 @@
     var safeRequested = Url.IsLocalUrl(requested) ? requested : string.Empty;
     var isJiraPage = ToolboxRouteSlugs.IsJiraScreen(safeRequested);
     var homeHref = CurrentUser.IsJiraUser
-        ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html"
+        ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/tasks.html"
         : Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html";
     var jiraLoginUrl = Url.Page("/Account/Login", new { area = "Identity", mode = "jira", returnUrl = safeRequested });
 }
 
-<section class="panel access-denied-panel">
+<section class="tbx-panel access-denied-panel">
     <h2>@(isJiraPage ? T["Auth.AccessDenied.JiraHeading"] : T["Auth.AccessDenied.Heading"])</h2>
-    <p class="muted">@(isJiraPage ? T["Auth.AccessDenied.JiraMessage"] : T["Auth.AccessDenied.Message"])</p>
-    <div class="inline-actions">
+    <p class="access-denied-text">@(isJiraPage ? T["Auth.AccessDenied.JiraMessage"] : T["Auth.AccessDenied.Message"])</p>
+    <div class="tbx-toolbar">
         @if (isJiraPage)
         {
             <form method="post" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@jiraLoginUrl">

@@ -1,0 +1,161 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@model string
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
+@inject ICurrentUserService CurrentUser
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Task management (Jira group): what to do today, drawn by Content/js/jira-today.js from the last
+    sync, which stays in this browser. What it counts is in Content/js/jira-today-rules.js. Work logs
+    and status changes are the Requests screen's dialogs.
+*@
+@{
+    ViewData["Title"] = T["JiraToday.Title"];
+    string[] keys =
+    [
+        "Sync", "Syncing.data", "Syncing.past", "Syncing.history", "Syncing.marks", "SyncedAt", "Synced", "SyncFailed", "Never", "Empty",
+        "Note.Old", "Note.Changed", "Note.Missing", "Note.Storage", "Part.past", "Part.history", "Part.marks",
+        "Kpi.logged", "Kpi.loggedOf", "Kpi.loggedLeft", "Kpi.loggedFull", "Kpi.loggedOff", "Kpi.loggedUnknown", "Kpi.late", "Kpi.lateDetail", "Kpi.lateNone",
+        "Kpi.today", "Kpi.todayDetail", "Kpi.todayNone", "Kpi.waiting", "Kpi.waitingDetail", "Kpi.waitingNone",
+        "Focus.Count", "Focus.Empty", "Group.doing", "Group.late", "Group.today", "Group.waiting", "More", "Less", "Row.Log", "Row.Menu", "Row.Accept", "Row.NoSubtask", "Row.Hours",
+        "Ask.Empty", "Ask.hours", "Ask.reopened", "Ask.comments", "Ask.nolog", "Ask.pending", "Ask.noestimate", "Ask.nodue", "Ask.nosubtask",
+        "Week.Day", "Week.Off", "Parents.Meta", "Parents.NoEstimate", "Parents.Empty", "Open.Schedule", "NothingToLog", "Keys.Open", "Cmd.sync", "Cmd.log", "Cmd.search"
+    ];
+    string[] requests =
+    [
+        "Loading", "Retry", "Truncated", "NoDue", "NoEstimate", "OpenInJira", "Keys.NextPrev", "Keys.Log", "Skip.there", "Skip.noroute", "Bulk.Some", "Field.Parent",
+        .. JiraDialogTexts.Create, .. JiraDialogTexts.Log
+    ];
+    string[] schedule = ["Note.LogLast", "Note.LogUntil", "Note.LogToday", "Tag.late", "Tag.held", "Tag.logged", "Card.waiting", "Keys.Menu"];
+    string[] workflow = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.ResolutionNeeded", "Move.ResolutionOptional"];
+    var requestsHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraRequestsHtml);
+    var scheduleHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml);
+    var searchHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraSearchHtml);
+    var config = new
+    {
+        browseBase = Model.TrimEnd('/'),
+        storageKey = BrowserStorageKey.ForUser("toolbox.jiraToday.v1", CurrentUser.UserId),
+        // Working hours and days off are those of the Schedule screen; only read here.
+        scheduleKey = BrowserStorageKey.ForUser("toolbox.jiraSchedule.prefs.v1", CurrentUser.UserId),
+        dataUrl = Url.Action("Data", "JiraRequests"),
+        pastUrl = Url.Action("Past", "JiraSchedule"),
+        historyUrl = Url.Action("History", "JiraRequests"),
+        marksUrl = Url.Action("Marks", "JiraRequests"),
+        subtaskFormUrl = Url.Action("SubtaskForm", "JiraRequests"),
+        subtaskUrl = Url.Action("Subtask", "JiraRequests"),
+        logFormUrl = Url.Action("LogForm", "JiraRequests"),
+        logDayUrl = Url.Action("LogDay", "JiraRequests"),
+        logUrl = Url.Action("Worklog", "JiraRequests"),
+        logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
+        requestsUrl = requestsHref,
+        scheduleUrl = scheduleHref,
+        searchUrl = searchHref,
+        treeUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraTreeHtml),
+        catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        maxKeys = JiraRequestService.MaxKeys,
+        maxIssues = JiraWorkService.MaxIssuesPerTab,
+        maxMoves = JiraTransitionService.MaxIssues,
+        maxLogIssues = JiraWorklogService.MaxIssues,
+        maxLogComment = JiraWorklogService.MaxCommentLength,
+        maxTitleLength = JiraSubtaskService.MaxTitleLength,
+        text = keys.Select(k => (Key: k, Name: "JiraToday." + k))
+            .Concat(requests.Select(k => (Key: k, Name: "JiraRequests." + k)))
+            .Concat(schedule.Select(k => (Key: k, Name: "JiraSchedule." + k)))
+            .Concat(workflow.Select(k => (Key: k, Name: "JiraWorkflow." + k)))
+            .ToDictionary(x => x.Key, x => T[x.Name].Value)
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-today.css" asp-append-version="true" />
+    @if (AiAccess.IsAllowed)
+    {
+        <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    }
+}
+
+<div class="td-page" data-td-page>
+    <div class="tbx-toolbar tbx-list-toolbar" role="toolbar" aria-label="@T["JiraToday.Toolbar"]">
+        <p class="td-day" data-td-day></p>
+        <span class="td-synced" data-td-synced role="status" aria-live="polite"></span>
+        <span class="tbx-toolbar-spacer"></span>
+        <a class="btn btn-outline-secondary td-btn" href="@searchHref"><tbx-icon name="search" />@T["JiraToday.Search"]</a>
+        <button type="button" class="btn btn-outline-secondary td-btn" data-td-log-all disabled><tbx-icon name="clock" />@T["JiraToday.Row.Log"]</button>
+        <button type="button" class="btn btn-primary td-btn" data-td-sync><tbx-icon name="refresh-cw" /><span data-td-sync-text>@T["JiraToday.Sync"]</span></button>
+    </div>
+
+    <div class="td-notes" data-td-notes role="status"></div>
+    <section class="tbx-panel" data-td-empty hidden>
+        <div class="tbx-empty">
+            <span class="tbx-empty-icon"><tbx-icon name="kanban" size="20" /></span>
+            <p class="tbx-empty-text">@T["JiraToday.Empty"]</p>
+            <button type="button" class="btn btn-primary td-btn" data-td-sync><tbx-icon name="refresh-cw" />@T["JiraToday.Sync"]</button>
+        </div>
+    </section>
+
+    <div class="td-body" data-td-body hidden>
+        <section class="td-kpis" aria-label="@T["JiraToday.Kpi.Label"]" data-td-kpis></section>
+        <div class="td-columns">
+            <section class="tbx-panel" aria-labelledby="td-focus-title">
+                <header class="tbx-panel-header">
+                    <h2 class="tbx-panel-title" id="td-focus-title">@T["JiraToday.Focus.Title"]</h2>
+                    <span class="td-sub" data-td-focus-count></span>
+                </header>
+                <div data-td-focus></div>
+            </section>
+            <div class="td-side">
+                <section class="tbx-panel" aria-labelledby="td-ask-title">
+                    <header class="tbx-panel-header"><h2 class="tbx-panel-title" id="td-ask-title">@T["JiraToday.Ask.Title"]</h2></header>
+                    <div data-td-ask></div>
+                </section>
+                <section class="tbx-panel" aria-labelledby="td-week-title">
+                    <header class="tbx-panel-header">
+                        <h2 class="tbx-panel-title" id="td-week-title">@T["JiraToday.Week.Title"]</h2>
+                        <a class="td-link" href="@scheduleHref">@T["JiraToday.Open.Schedule"]<tbx-icon name="chevron-right" size="14" /></a>
+                    </header>
+                    <div class="td-week" data-td-week></div>
+                    <p class="td-legend">
+                        <span><i class="is-logged"></i>@T["JiraToday.Week.Logged"]</span>
+                        <span><i class="is-planned"></i>@T["JiraToday.Week.Planned"]</span>
+                        <span><i class="is-over"></i>@T["JiraToday.Week.Over"]</span>
+                    </p>
+                </section>
+                <section class="tbx-panel" aria-labelledby="td-parents-title">
+                    <header class="tbx-panel-header"><h2 class="tbx-panel-title" id="td-parents-title">@T["JiraToday.Parents.Title"]</h2></header>
+                    <div data-td-parents></div>
+                </section>
+            </div>
+        </div>
+    </div>
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+</div>
+
+<partial name="_JiraMoveDialog" model="Model" />
+<partial name="~/Views/JiraRequests/_LogDialog.cshtml" />
+
+<script id="jira-today-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_JiraCatalogScript" model="Model" />
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <partial name="_JiraIssueView" />
+    <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
+    <script src="~/js/jira-schedule-rules.js" asp-append-version="true"></script>
+    <script src="~/js/jira-today-rules.js" asp-append-version="true"></script>
+    <partial name="_AiAssist" />
+    <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
+    <partial name="_JiraDrawer" />
+    <script src="~/js/jira-today.js" asp-append-version="true"></script>
+}

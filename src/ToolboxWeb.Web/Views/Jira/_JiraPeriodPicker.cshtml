@@ -14,11 +14,11 @@
      data-week-option="@T["Jira.Period.WeekOption"]" data-week-short="@T["Jira.Period.WeekShort"]" data-week-placeholder="@T["Jira.Period.WeekPlaceholder"]">
     @if (Model.Periods.Count > 1)
     {
-        <div class="jira-period-tabs" role="group" aria-label="@T["Jira.Period.Label"]">
+        <div class="tbx-segmented tbx-segmented--field" role="group" aria-label="@T["Jira.Period.Label"]">
             @foreach (var period in Model.Periods)
             {
                 var active = period == Model.PeriodType;
-                <button type="button" class="jira-period-tab @(active ? "is-active" : null)" data-period="@period" aria-pressed="@(active ? "true" : "false")">@PeriodName(period)</button>
+                <button type="button" data-period="@period" aria-pressed="@(active ? "true" : "false")">@PeriodName(period)</button>
             }
         </div>
     }

@@ -11,7 +11,7 @@ public class HomeController : Controller
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            var jiraHomeHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html";
+            var jiraHomeHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/tasks.html";
             var dashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html";
             var isJiraUser = User.HasClaim(ToolboxClaimTypes.AuthSource, AuthSources.Jira);
 

@@ -59,6 +59,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
@@ -75,18 +76,18 @@
             <label class="wf-status-label" for="wf-statuses">@T["JiraWorkflow.Status.Label"]</label>
             <select id="wf-statuses" multiple data-wf-statuses></select>
         </div>
-        <div class="wf-search">
+        <div class="tbx-search tbx-search--sm">
             <label class="visually-hidden" for="wf-search">@T["JiraWorkflow.Search"]</label>
-            <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+            <tbx-icon name="search" />
             <input class="form-control form-control-sm" id="wf-search" type="search" autocomplete="off"
                    placeholder="@T["JiraWorkflow.SearchPlaceholder"]" data-wf-search />
         </div>
         <span class="tbx-toolbar-spacer"></span>
-        <div class="btn-group btn-group-sm wf-view-switch" role="group" aria-label="@T["JiraWorkflow.View.Label"]">
-            <button type="button" class="btn btn-outline-secondary" data-wf-view="list" aria-pressed="true">
+        <div class="tbx-segmented" role="group" aria-label="@T["JiraWorkflow.View.Label"]">
+            <button type="button" data-wf-view="list" aria-pressed="true">
                 <tbx-icon name="list" /><span class="wf-btn-text">@T["JiraWorkflow.View.List"]</span>
             </button>
-            <button type="button" class="btn btn-outline-secondary" data-wf-view="kanban" aria-pressed="false">
+            <button type="button" data-wf-view="kanban" aria-pressed="false">
                 <tbx-icon name="kanban" /><span class="wf-btn-text">@T["JiraWorkflow.View.Kanban"]</span>
             </button>
         </div>
@@ -104,8 +105,8 @@
     @* One white block, like the tabs of Files & folders: the workflow tabs on top, then the
        chips, then the list joined to the detail (or the Kanban board). *@
     <div class="tbx-panel wf-workspace" data-wf-workspace>
-        <div class="wf-tabs-row">
-            <div class="wf-tabs" role="tablist" aria-label="@T["JiraWorkflow.TabsLabel"]" data-wf-tabs></div>
+        <div class="tbx-tabs-row">
+            <div class="tbx-tabs" role="tablist" aria-label="@T["JiraWorkflow.TabsLabel"]" data-wf-tabs></div>
         </div>
         <div class="wf-chips-row" data-wf-chips-row hidden>
             <div class="wf-chips" role="group" aria-label="@T["JiraWorkflow.ChipsLabel"]" data-wf-chips></div>

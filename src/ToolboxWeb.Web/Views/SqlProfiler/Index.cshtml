@@ -274,14 +274,14 @@
                 <div class="sp-warning" data-role="dropped" hidden></div>
 
                 <div class="sp-toolbar">
-                    <div class="sp-search">
+                    <div class="tbx-search">
                         <label class="visually-hidden" for="sp-search">@T["SqlProfiler.Search"]</label>
-                        <tbx-icon name="search" class="sp-search-icon" />
+                        <tbx-icon name="search" />
                         <input class="form-control" id="sp-search" type="search" autocomplete="off" placeholder="@T["SqlProfiler.Search"]" />
                     </div>
-                    <div class="sp-view-switch" role="group" aria-label="@T["SqlProfiler.View.Label"]">
-                        <button class="tbx-chip" type="button" data-view="calls" aria-pressed="true">@T["SqlProfiler.View.Calls"]</button>
-                        <button class="tbx-chip" type="button" data-view="objects" aria-pressed="false">@T["SqlProfiler.View.Objects"]</button>
+                    <div class="tbx-segmented" role="group" aria-label="@T["SqlProfiler.View.Label"]">
+                        <button type="button" data-view="calls" aria-pressed="true">@T["SqlProfiler.View.Calls"]</button>
+                        <button type="button" data-view="objects" aria-pressed="false">@T["SqlProfiler.View.Objects"]</button>
                     </div>
                     <span class="sp-spacer"></span>
                     <button class="btn btn-outline-secondary btn-sm" type="button" id="sp-pause" aria-pressed="false">

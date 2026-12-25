@@ -36,6 +36,7 @@
     --danger-tint: color-mix(in srgb, var(--danger) 12%, var(--surface));
     --line-strong: color-mix(in srgb, var(--line) 70%, var(--text) 30%);
     --hover: color-mix(in srgb, var(--text) 5%, transparent);
+    --segment-on: var(--surface);  /* the picked part of .tbx-segmented, raised from its track */
     --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
     --shadow: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent);
     --shadow-pressed: inset 0 1px 2px color-mix(in srgb, var(--text) 22%, transparent);
@@ -111,6 +112,12 @@
 
     /* The code playground's result frame: white like a real browser page, in both themes. */
     --preview-canvas: #FFFFFF;
+
+    /* Menu: one colour per group, on the icon tile only (owner decision 2026-12-25; the one
+       exception to "colour is for status"). At least 4.5:1 on its own tint. */
+    --nav-jira: #3A6E9B;
+    --nav-personal: #0F766E;
+    --nav-tools: #7E22CE;
 }
 
 :root[data-theme="dark"] {
@@ -134,6 +141,7 @@
     --danger: #F87171;
 
     --hover: color-mix(in srgb, var(--text) 6%, transparent);
+    --segment-on: color-mix(in srgb, var(--text) 16%, var(--surface-2));
     --shadow: none;
     --shadow-pressed: inset 0 1px 3px color-mix(in srgb, #000000 60%, transparent);
     --shadow-popup: 0 12px 32px -12px color-mix(in srgb, #000000 70%, transparent);
@@ -160,6 +168,10 @@
     --syntax-title: #A5B4FC;
 
     --preview-canvas: #FFFFFF;
+
+    --nav-jira: #8ED3F2;
+    --nav-personal: #2DD4BF;
+    --nav-tools: #C4B5FD;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -381,68 +381,13 @@
 
 /* ------------------------------------------------------------------ tabs and document */
 
-.fx-tabs-row {
-    align-items: stretch;
-    border-bottom: 1px solid var(--line);
-    display: flex;
-    min-height: 40px;
-}
-
-.fx-tabs {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: thin;
-}
-
+/* The strip is .tbx-tabs (components.css); a file name is short, so its tab is narrower. */
 .fx-tab {
-    align-items: center;
-    border-right: 1px solid var(--line);
-    display: flex;
-    flex: none;
     max-width: 240px;
-    position: relative;
 }
-
-    .fx-tab.is-active {
-        background: var(--surface);
-    }
-
-        .fx-tab.is-active::after {
-            background: var(--accent);
-            bottom: 0;
-            content: "";
-            height: 2px;
-            left: 0;
-            position: absolute;
-            right: 0;
-        }
-
-    .fx-tab:not(.is-active) {
-        background: var(--surface-2);
-    }
 
 .fx-tab-open {
-    align-items: center;
-    background: none;
-    border: 0;
-    color: var(--muted);
-    display: flex;
-    font-size: var(--text-sm);
     gap: var(--space-1);
-    min-width: 0;
-    padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
-}
-
-.fx-tab.is-active .fx-tab-open {
-    color: var(--text);
-    font-weight: var(--weight-medium);
-}
-
-.fx-tab-open:focus-visible {
-    box-shadow: inset var(--focus-ring);
-    outline: none;
 }
 
 .fx-tab-name {

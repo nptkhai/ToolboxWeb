@@ -172,8 +172,12 @@ public sealed partial class FakeJiraClient
         Key = x.Key, Summary = x.Summary, Project = x.Project, StatusId = x.StatusId, Status = x.Status, StatusCategory = x.StatusCategory,
         IssueTypeId = x.IssueTypeId, IssueType = x.IssueType, Subtask = x.Subtask, Priority = x.Priority, Assignee = x.Assignee,
         AssigneeName = x.AssigneeName, CreatorName = x.CreatorName, Reporter = x.Reporter, DueDate = x.DueDate, EstimateSeconds = x.EstimateSeconds, Updated = x.Updated,
-        Parent = x.Parent, ParentSummary = x.ParentSummary, Created = x.Created, SubtaskCount = x.SubtaskCount, SpentSeconds = SpentOf(x)
+        Parent = x.Parent, ParentSummary = x.ParentSummary, Created = x.Created, SubtaskCount = x.SubtaskCount, SpentSeconds = SpentOf(x), SubTaskType = SubTaskTypeOf(x)
     };
+
+    // The sample titles name their kind ("Meeting: …"); a subtask without one is development work.
+    private static string SubTaskTypeOf(JiraWorkIssue x) =>
+        x.Subtask ? SampleSubTaskTypes.FirstOrDefault(type => x.Summary.Contains(type, StringComparison.OrdinalIgnoreCase)) ?? SampleSubTaskTypes[0] : string.Empty;
 
     private List<JiraWorkIssue> BuildWorkIssues()
     {
@@ -381,6 +385,18 @@ public sealed partial class FakeJiraClient
                 _at++;
             }
 
+            // "is EMPTY" and "is not EMPTY".
+            if (compare.Equals("is", StringComparison.OrdinalIgnoreCase) && field is "due" or "duedate" or "assignee")
+            {
+                var filled = values is ["not", ..];
+                if (filled)
+                {
+                    _at++;
+                }
+
+                return x => (field == "assignee" ? x.AssigneeName.Length > 0 : x.DueDate is not null) == filled;
+            }
+
             if (field is "due" or "duedate" && values is [var given] && DayOf(given) is { } day)
             {
                 // As in Jira: an issue without a due date matches no comparison.
@@ -413,10 +429,13 @@ public sealed partial class FakeJiraClient
                 "status" => (x, v) => x.StatusId == v || string.Equals(x.Status, v, StringComparison.OrdinalIgnoreCase),
                 "statuscategory" => (x, v) => CategoryMatches(x.StatusCategory, v),
                 "key" or "issuekey" => (x, v) => string.Equals(x.Key, v, StringComparison.OrdinalIgnoreCase),
-                "text" or "summary" => (x, v) => x.Summary.Contains(v, StringComparison.OrdinalIgnoreCase),
+                // Every word, in any order; the last one may go on ("đăng k*").
+                "text" or "summary" => (x, v) => v.Split([' ', '"', '\\', '*'], StringSplitOptions.RemoveEmptyEntries).All(word => x.Summary.Contains(word, StringComparison.OrdinalIgnoreCase)),
+                "reporter" => (x, v) => string.Equals(x.Reporter, v.Equals("currentUser()", StringComparison.OrdinalIgnoreCase) ? "Sample Jira User" : v, StringComparison.OrdinalIgnoreCase),
+                "sub-task type" => (x, v) => string.Equals(SubTaskTypeOf(x), v, StringComparison.OrdinalIgnoreCase),
                 _ => (_, _) => true
             };
-            if (field is not ("project" or "issuetype" or "type" or "assignee" or "status" or "statuscategory" or "key" or "issuekey" or "text" or "summary" or "parent" or "updated" or "creator"))
+            if (field is not ("project" or "issuetype" or "type" or "assignee" or "status" or "statuscategory" or "key" or "issuekey" or "text" or "summary" or "parent" or "updated" or "creator" or "reporter" or "sub-task type"))
             {
                 return _ => true;
             }

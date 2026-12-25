@@ -406,6 +406,8 @@
             state.status = 'ready';
             state.loadedAt = new Date();
             state.today = data.today;
+            const wanted = new URLSearchParams(window.location.search).get('week');
+            if (!state.week && rules.isDate(wanted)) goWeek(wanted, true);
             if (!state.week) goWeek(rules.isWorkday(data.today, state.prefs.settings) || rules.weekday(data.today) < 6 ? data.today : rules.addDays(data.today, 7), true);
         } catch (error) {
             if (token !== state.token) return;

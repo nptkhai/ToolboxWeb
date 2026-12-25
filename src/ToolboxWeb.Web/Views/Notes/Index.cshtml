@@ -52,12 +52,12 @@
             }
         </p>
 
-        <form class="nv-search" method="get" action="@ListUrl(null, null)" role="search">
+        <form class="tbx-search nv-search" method="get" action="@ListUrl(null, null)" role="search">
             @if (formatSlug is not null)
             {
                 <input type="hidden" name="format" value="@formatSlug" />
             }
-            <tbx-icon name="search" class="nv-search-icon" />
+            <tbx-icon name="search" />
             <input class="form-control" type="search" name="search" value="@Model.Search"
                    placeholder="@T["Notes.SearchNotesPlaceholder"]" aria-label="@T["Notes.SearchNotesPlaceholder"]"
                    autocomplete="off" data-shortcut-target="search" />

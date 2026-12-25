@@ -7,16 +7,11 @@
     justify-content: flex-start;
 }
 
-.jd-scope,
 .jd-sync {
     align-items: center;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-}
-
-.jd-scope[hidden] {
-    display: none;
 }
 
 /* Two short lines, so the bar stays one row beside the wide week picker. */

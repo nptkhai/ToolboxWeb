@@ -116,26 +116,7 @@
 }
 
 .nv-page .nv-search {
-    flex: 1 1 240px;
-    margin: 0 0 0 auto;
-    max-width: 420px;
-    position: relative;
-}
-
-/* Room for the magnifier. Needs this weight to beat vendor-sync.css, which loads later and
-   resets every form-control's padding. */
-.content-area .nv-page .nv-search .form-control:not(.k-input-inner):not(.k-input) {
-    padding-left: 38px;
-}
-
-.nv-page .nv-search-icon {
-    color: var(--muted);
-    left: 13px;
-    pointer-events: none;
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 1;
+    margin-left: auto;
 }
 
 /* ---------------------------------------------------------------- format chips + sort */

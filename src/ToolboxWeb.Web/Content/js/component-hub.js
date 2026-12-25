@@ -59,8 +59,16 @@
     });
 
     // ------------------------------------------------------------------ foundations samples
-    document.querySelectorAll('[data-foundation-chips]').forEach(function (group) {
-        const chips = Array.from(group.querySelectorAll('.tbx-chip'));
+    const split = document.querySelector('[data-foundation-split]');
+    if (split && window.Toolbox?.splitPane) {
+        window.Toolbox.splitPane({
+            handle: split.querySelector('.tbx-splitter'), container: split, side: split.firstElementChild,
+            variable: '--foundation-side', min: 100, share: 0.7, start: 0.4
+        });
+    }
+
+    document.querySelectorAll('[data-foundation-chips], [data-foundation-segmented]').forEach(function (group) {
+        const chips = Array.from(group.querySelectorAll('button'));
         chips.forEach(function (chip) {
             chip.addEventListener('click', function () {
                 chips.forEach(function (other) {

@@ -274,6 +274,7 @@
         rebuild();
         render();
         if (state.data) {
+            openWanted();
             readHistories();
             loadMarks();
         }
@@ -352,8 +353,8 @@
         els.tabs.innerHTML = tabs().map((tab) => {
             const active = tab === state.prefs.tab;
             const tone = counts[tab] ? TONES[tab] || '' : '';
-            return `<div class="wf-tab rq-tab ${tone}${active ? ' is-active' : ''}" role="presentation">`
-                + `<button type="button" class="wf-tab-open" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-rq-tab="${tab}" title="${esc(text['Tab.' + tab])}">`
+            return `<div class="tbx-tab rq-tab ${tone}${active ? ' is-active' : ''}" role="presentation">`
+                + `<button type="button" class="tbx-tab-open" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-rq-tab="${tab}" title="${esc(text['Tab.' + tab])}">`
                 + `${icon(ICONS[tab], 14)}<span class="wf-tab-label">${esc(text['Tab.' + tab])}</span>`
                 + `<span class="wf-tab-count">${state.status === 'ready' ? number(counts[tab]) : state.status === 'error' ? '–' : '…'}</span></button></div>`;
         }).join('');
@@ -1060,6 +1061,22 @@
         readHistories();
         loadMarks();
     });
+
+    // Task management links here: ?tab=missing&chip=nolog&key=ABC-1. Only for this visit's first list.
+    const wanted = new URLSearchParams(window.location.search);
+    if (rules.TABS.includes(wanted.get('tab'))) {
+        if (wanted.get('tab') === 'done') hideDone(false);
+        state.prefs.tab = wanted.get('tab');
+        showDays();
+    }
+    if (rules.CHIPS[wanted.get('chip')]) state.chips.add(wanted.get('chip'));
+
+    function openWanted() {
+        const key = wanted.get('key');
+        wanted.delete('key');
+        const item = key && state.items.find((x) => x.issue.key === key);
+        if (item) openRow(item.id);
+    }
 
     load();
 })(window, document);

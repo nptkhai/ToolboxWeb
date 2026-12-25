@@ -78,6 +78,29 @@
         syncSidebarState();
     });
 
+    // The name of a group folds it; the page on show stays visible in a folded group (site.css).
+    const foldButtons = Array.from(sidebar?.querySelectorAll('[data-nav-fold]') || []);
+    const foldedGroups = () => (root.dataset.navClosed || '').split(' ').filter(Boolean);
+
+    function syncFolds() {
+        const folded = foldedGroups();
+        foldButtons.forEach(function (button) {
+            button.setAttribute('aria-expanded', String(!folded.includes(button.dataset.navFold)));
+        });
+    }
+
+    foldButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            const key = button.dataset.navFold;
+            const folded = foldedGroups();
+            const next = folded.includes(key) ? folded.filter((x) => x !== key) : folded.concat(key);
+            root.dataset.navClosed = next.join(' ');
+            store('toolbox.nav.closed', next.length ? next.join(' ') : null);
+            syncFolds();
+        });
+    });
+    syncFolds();
+
     document.querySelectorAll('[data-sidebar-close]').forEach(function (element) {
         element.addEventListener('click', function () { closeDrawer(true); });
     });

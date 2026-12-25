@@ -84,16 +84,8 @@
     padding: 0 var(--space-2);
 }
 
-.pg-layout .btn[aria-pressed="true"],
-.pg-devices .btn[aria-pressed="true"] {
-    background: var(--accent-tint);
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-    color: var(--accent-strong);
-}
-
-.pg-mobile-tabs {
+.tbx-segmented.pg-mobile-tabs {
     display: none;
-    gap: var(--space-2);
 }
 
 /* ---------------------------------------------------------------- work area */
@@ -172,7 +164,8 @@
 }
 
 .pg-splitter:focus-visible {
-    outline: 2px solid var(--focus-ring);
+    box-shadow: var(--focus-ring);
+    outline: none;
 }
 
 /* ---------------------------------------------------------------- editor */
@@ -210,8 +203,8 @@
     }
 
     .pg-tab:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: -2px;
+        box-shadow: inset var(--focus-ring);
+        outline: none;
     }
 
 /* The dot shows the language colour once the tab has code, a hollow ring while it is empty. */
@@ -531,8 +524,8 @@
     }
 
     .pg-pick:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: 2px;
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
 .pg-saved-count {
@@ -587,7 +580,7 @@
         display: none;
     }
 
-    .pg-mobile-tabs {
+    .tbx-segmented.pg-mobile-tabs {
         display: flex;
     }
 

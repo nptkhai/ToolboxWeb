@@ -651,3 +651,25 @@
         flex-direction: column;
     }
 }
+
+/* The column splitter with two columns to move it between. */
+.foundation-split {
+    --foundation-side: 40%;
+    display: grid;
+    font-size: var(--text-sm);
+    grid-template-columns: var(--foundation-side) 7px minmax(0, 1fr);
+    min-height: 96px;
+    overflow: hidden;
+}
+
+.foundation-split-side,
+.foundation-split-main {
+    min-width: 0;
+    padding: var(--space-3);
+}
+
+@media (max-width: 899.98px) {
+    .foundation-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

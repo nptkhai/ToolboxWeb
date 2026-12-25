@@ -116,7 +116,6 @@
 
 .sch-week:focus-visible,
 .sch-day-pick:focus-visible,
-.sch-segments button:focus-visible,
 .sch-group h3 button:focus-visible,
 .sch-pool-toggle:focus-visible {
     box-shadow: var(--focus-ring);
@@ -298,6 +297,8 @@
     }
 
 .sch-page .sch-search {
+    flex: none;
+    max-width: none;
     min-width: 0;
 }
 
@@ -890,44 +891,18 @@
 
 /* ------------------------------------------------------------------ buttons in a row, one or more pressed */
 
-.sch-segments {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    height: var(--input-height);
-    overflow: hidden;
+/* Working days: several can be on, so these are chips and no segmented control. */
+.sch-weekdays {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
 }
 
-    .sch-segments button {
-        background: var(--surface);
-        border: 0;
-        border-right: 1px solid var(--line);
-        color: var(--text);
-        font-size: var(--text-md);
-    }
-
-        .sch-segments button:last-child {
-            border-right: 0;
-        }
-
-        .sch-segments button:hover {
-            background: var(--surface-2);
-        }
-
-        .sch-segments button[aria-pressed="true"] {
-            background: var(--accent-tint);
-            color: var(--accent-strong);
-            font-weight: var(--weight-semibold);
-        }
-
-        .sch-segments button:focus-visible {
-            box-shadow: inset 0 0 0 2px var(--accent);
-        }
-
-    .sch-segments.is-days {
-        max-width: 420px;
+    .sch-weekdays .tbx-chip {
+        justify-content: center;
+        min-height: 32px;
+        min-width: 48px;
+        padding: 0 var(--space-2);
     }
 
 /* ------------------------------------------------------------------ auto-schedule panel */

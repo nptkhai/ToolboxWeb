@@ -105,12 +105,12 @@
             <button type="button" class="btn btn-outline-secondary" data-pg-share>
                 <tbx-icon name="share-2" />@T["CodePlayground.Share"]
             </button>
-            <div class="btn-group pg-layout" role="group" aria-label="@T["CodePlayground.Layout.Label"]">
-                <button type="button" class="btn btn-outline-secondary tbx-icon-button" data-pg-layout="split" aria-pressed="true"
+            <div class="tbx-segmented pg-layout" role="group" aria-label="@T["CodePlayground.Layout.Label"]">
+                <button type="button" class="is-icon" data-pg-layout="split" aria-pressed="true"
                         aria-label="@T["CodePlayground.Layout.Split"]" title="@T["CodePlayground.Layout.Split"]">
                     <tbx-icon name="columns-2" />
                 </button>
-                <button type="button" class="btn btn-outline-secondary tbx-icon-button" data-pg-layout="stack" aria-pressed="false"
+                <button type="button" class="is-icon" data-pg-layout="stack" aria-pressed="false"
                         aria-label="@T["CodePlayground.Layout.Stack"]" title="@T["CodePlayground.Layout.Stack"]">
                     <tbx-icon name="rows-2" />
                 </button>
@@ -118,10 +118,10 @@
         </div>
     </div>
 
-    <div class="pg-mobile-tabs" role="group" aria-label="@T["CodePlayground.View.Label"]">
-        <button type="button" class="tbx-chip" data-pg-mobile="code" aria-pressed="true">@T["CodePlayground.View.Code"]</button>
-        <button type="button" class="tbx-chip" data-pg-mobile="result" aria-pressed="false">@T["CodePlayground.View.Result"]</button>
-        <button type="button" class="tbx-chip" data-pg-mobile="console" aria-pressed="false">
+    <div class="tbx-segmented tbx-segmented--fill pg-mobile-tabs" role="group" aria-label="@T["CodePlayground.View.Label"]">
+        <button type="button" data-pg-mobile="code" aria-pressed="true">@T["CodePlayground.View.Code"]</button>
+        <button type="button" data-pg-mobile="result" aria-pressed="false">@T["CodePlayground.View.Result"]</button>
+        <button type="button" data-pg-mobile="console" aria-pressed="false">
             @T["CodePlayground.Console"]<span class="tbx-chip-count" data-pg-console-count-mobile>0</span>
         </button>
     </div>
@@ -156,14 +156,14 @@
                 <button type="button" class="btn btn-outline-secondary btn-sm tbx-icon-button" data-pg-reload aria-label="@T["CodePlayground.Reload"]" title="@T["CodePlayground.Reload"]">
                     <tbx-icon name="refresh-cw" />
                 </button>
-                <div class="btn-group pg-devices" role="group" aria-label="@T["CodePlayground.Device.Label"]">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-pg-device="desktop" aria-pressed="true">
+                <div class="tbx-segmented pg-devices" role="group" aria-label="@T["CodePlayground.Device.Label"]">
+                    <button type="button" data-pg-device="desktop" aria-pressed="true">
                         <tbx-icon name="monitor" />@T["CodePlayground.Device.Desktop"]
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-pg-device="768" aria-pressed="false">
+                    <button type="button" data-pg-device="768" aria-pressed="false">
                         <tbx-icon name="tablet" />768
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-pg-device="375" aria-pressed="false">
+                    <button type="button" data-pg-device="375" aria-pressed="false">
                         <tbx-icon name="smartphone" />375
                     </button>
                 </div>

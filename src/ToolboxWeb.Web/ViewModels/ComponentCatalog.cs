@@ -77,6 +77,8 @@ public static class ComponentCatalog
         new("field", "Form field", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),
         new("pill", "Status pill", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),
         new("chip", "Filter chip", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),
+        new("segmented", "Segmented control", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),
+        new("splitter", "Column splitter", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),
         new("list-row", "List row", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),
         new("states", "Empty, error and loading states", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),
         new("confirm", "Confirm dialog", FoundationsFamily, ToolboxWeb, ComponentStatus.Usable, HasDemo: true),

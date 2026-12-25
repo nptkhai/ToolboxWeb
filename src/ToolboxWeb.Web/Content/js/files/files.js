@@ -910,8 +910,8 @@
             const active = tab.key === state.active;
             const dirty = NS.isDirty && NS.isDirty(tab);
             const kind = tab.doc?.kind || NS.kindOf?.(tab.name) || 'text';
-            return `<div class="fx-tab${active ? ' is-active' : ''}${dirty ? ' is-dirty' : ''}" data-key="${escapeHtml(tab.key)}">`
-                + `<button type="button" class="fx-tab-open" role="tab" id="fx-tab-${escapeHtml(btoa(unescape(encodeURIComponent(tab.key))).replace(/[^a-z0-9]/gi, ''))}" aria-selected="${active}" tabindex="${active ? 0 : -1}" title="${escapeHtml(rootName(tab.rootId) + ' / ' + tab.path)}">`
+            return `<div class="tbx-tab fx-tab${active ? ' is-active' : ''}${dirty ? ' is-dirty' : ''}" data-key="${escapeHtml(tab.key)}">`
+                + `<button type="button" class="tbx-tab-open fx-tab-open" role="tab" id="fx-tab-${escapeHtml(btoa(unescape(encodeURIComponent(tab.key))).replace(/[^a-z0-9]/gi, ''))}" aria-selected="${active}" tabindex="${active ? 0 : -1}" title="${escapeHtml(rootName(tab.rootId) + ' / ' + tab.path)}">`
                 + `<span class="fx-node-icon fx-kind-${escapeHtml(kind)}" aria-hidden="true">${icon(KIND_ICONS[kind] || 'file')}</span><span class="fx-tab-name">${escapeHtml(tab.name)}</span>`
                 + `${dirty ? `<span class="fx-tab-dot" aria-label="${escapeHtml(text['Tabs.Unsaved'] || '')}"></span>` : ''}</button>`
                 + `<button type="button" class="fx-tab-close" tabindex="-1" aria-label="${escapeHtml(fmt(text['Tabs.Close'], tab.name))}" data-fx-close>${icon('x', 14)}</button></div>`;

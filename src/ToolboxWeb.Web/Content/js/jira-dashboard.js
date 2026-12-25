@@ -447,7 +447,7 @@
         const main = (data.scopes || []).includes(config.reviewCategory) ? config.reviewCategory : data.scopes?.[0];
         els.scope.hidden = !main || !data.figures;
         els.scope.innerHTML = [main, config.allProjects].filter(Boolean).map((scope) =>
-            `<button type="button" class="tbx-chip" data-jd-pick-scope="${escapeHtml(scope)}" aria-pressed="${scope === data.scope}">${escapeHtml(scope === config.allProjects ? text.AllProjects : scope)}</button>`).join("");
+            `<button type="button" data-jd-pick-scope="${escapeHtml(scope)}" aria-pressed="${scope === data.scope}">${escapeHtml(scope === config.allProjects ? text.AllProjects : scope)}</button>`).join("");
     }
 
     function renderSyncText() {

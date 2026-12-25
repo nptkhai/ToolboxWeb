@@ -211,7 +211,7 @@ public class LoginModel : PageModel
         }
 
         return isJiraUser
-            ? (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html")
+            ? (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/tasks.html")
             : (Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html");
     }
 

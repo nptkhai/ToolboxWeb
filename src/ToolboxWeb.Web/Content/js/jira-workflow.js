@@ -393,8 +393,8 @@
             const title = (workflow ? tab.label + ' · ' : '') + (workflow ? fmt(text.TabMeta, number(tab.statuses.length), countText) : fmt(text.TabMetaAll, countText));
             const pinned = state.prefs.pinnedTab === tab.id;
             const glyph = { all: 'list', other: 'inbox' }[tab.kind] || 'workflow';
-            return `<div class="wf-tab${selected ? ' is-active' : ''}${pinned ? ' is-pinned' : ''}" role="presentation">`
-                + `<button type="button" class="wf-tab-open" role="tab" id="wf-tab-${esc(tab.id)}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-tab="${esc(tab.id)}" title="${esc(title)}">`
+            return `<div class="tbx-tab${selected ? ' is-active' : ''}${pinned ? ' is-pinned' : ''}" role="presentation">`
+                + `<button type="button" class="tbx-tab-open" role="tab" id="wf-tab-${esc(tab.id)}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}" data-wf-tab="${esc(tab.id)}" title="${esc(title)}">`
                 + `${icon(glyph, 14)}<span class="wf-tab-label">${esc(workflow ? shortName(tab.label) : tab.label)}</span>`
                 + `<span class="wf-tab-count${count === null ? ' is-unknown' : ''}">${esc(short)}</span></button>`
                 + `<button type="button" class="wf-tab-pin" data-wf-pin="${esc(tab.id)}" aria-pressed="${pinned}" aria-label="${esc((pinned ? text.Unpin : text.Pin) + ': ' + tab.label)}" title="${esc(pinned ? text.Unpin : text.Pin)}">${icon('pin', 14)}</button>`

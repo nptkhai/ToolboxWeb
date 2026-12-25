@@ -1,0 +1,24 @@
+@using System.Text.Json
+@*
+    The panel at the side with one issue: its status, hours and texts (window.ToolboxJiraDrawer,
+    Content/js/jira-drawer.js). Used by Task management and Search. Goes in the Scripts section after
+    _JiraIssueView and jira-move.js, before the page's own script.
+*@
+@{
+    // Text key → localization key. The words the other Jira screens already had stay theirs.
+    var text = new Dictionary<string, string>
+    {
+        ["OpenInJira"] = "JiraRequests.OpenInJira", ["NoDue"] = "JiraRequests.NoDue", ["NoEstimate"] = "JiraRequests.NoEstimate", ["Unassigned"] = "JiraRequests.Unassigned",
+        ["Parent"] = "JiraRequests.Field.Parent", ["Due"] = "JiraRequests.Field.Due", ["Estimate"] = "JiraRequests.Field.Estimate", ["TypePriority"] = "JiraRequests.Field.TypePriority",
+        ["Logged"] = "JiraSchedule.Detail.logged", ["Late"] = "JiraSchedule.Tag.late", ["Assignee"] = "JiraWorkflow.Field.Assignee", ["Log"] = "JiraSchedule.Menu.log", ["Tree"] = "JiraWorkflow.ShowInTree"
+    }.ToDictionary(x => x.Key, x => T[x.Value].Value);
+}
+<div class="offcanvas offcanvas-end tbx-sidepanel wf-drawer" tabindex="-1" id="jira-drawer" aria-labelledby="jira-drawer-title" data-bs-backdrop="false" data-bs-scroll="true">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title" id="jira-drawer-title"></h2>
+        <button type="button" class="btn-close" data-jira-drawer-close aria-label="@T["Action.Close"]" title="@T["Action.Close"] (Esc)"></button>
+    </div>
+    <div class="offcanvas-body" data-jira-drawer-body></div>
+</div>
+<script id="jira-drawer-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(new { text }))</script>
+<script src="~/js/jira-drawer.js" asp-append-version="true"></script>

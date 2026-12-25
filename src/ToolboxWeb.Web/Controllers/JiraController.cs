@@ -80,9 +80,10 @@ public class JiraController : Controller
         });
     }
 
-    [HttpGet("/" + ToolboxRouteSlugs.Pages.JiraWorklist)]
-    [HttpGet("/" + ToolboxRouteSlugs.HtmlPages.JiraWorklist, Name = ToolboxRouteSlugs.RouteNames.JiraWorklistHtml)]
-    public async Task<IActionResult> WorklistPage()
+    /// <summary>Issue search (/search.html): the earlier search and board, until the new page of JiraSearchController is written.</summary>
+    [HttpGet("/" + ToolboxRouteSlugs.Pages.JiraSearch)]
+    [HttpGet("/" + ToolboxRouteSlugs.HtmlPages.JiraSearch, Name = ToolboxRouteSlugs.RouteNames.JiraSearchHtml)]
+    public async Task<IActionResult> SearchPage()
     {
         var session = await GetSessionOrRedirectAsync();
         if (session is null)

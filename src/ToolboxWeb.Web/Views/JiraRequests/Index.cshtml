@@ -72,6 +72,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
@@ -84,9 +85,9 @@
 
 <div class="wf-page rq-page" data-rq-page>
     <div class="tbx-toolbar tbx-list-toolbar wf-toolbar" role="toolbar" aria-label="@T["JiraRequests.Toolbar"]">
-        <div class="wf-search rq-search">
+        <div class="tbx-search tbx-search--sm">
             <label class="visually-hidden" for="rq-search">@T["JiraRequests.Search"]</label>
-            <span class="wf-search-icon" aria-hidden="true"><tbx-icon name="search" /></span>
+            <tbx-icon name="search" />
             <input class="form-control form-control-sm" id="rq-search" type="search" autocomplete="off"
                    placeholder="@T["JiraRequests.SearchPlaceholder"]" data-rq-search />
         </div>
@@ -119,8 +120,8 @@
     </div>
 
     <div class="tbx-panel wf-workspace">
-        <div class="wf-tabs-row">
-            <div class="wf-tabs rq-tabs" role="tablist" aria-label="@T["JiraRequests.TabsLabel"]" data-rq-tabs></div>
+        <div class="tbx-tabs-row">
+            <div class="tbx-tabs rq-tabs" role="tablist" aria-label="@T["JiraRequests.TabsLabel"]" data-rq-tabs></div>
         </div>
         <div class="wf-chips-row" data-rq-chips-row hidden>
             <div class="wf-chips" role="group" aria-label="@T["JiraRequests.ChipsLabel"]" data-rq-chips></div>

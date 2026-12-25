@@ -174,6 +174,35 @@
             <button type="button" class="tbx-chip" aria-pressed="false">@T["Components.Foundations.PillOverdue"]</button>
             <button type="button" class="tbx-chip" aria-pressed="false">@T["Components.Foundations.PillDone"]</button>
         </div>
+
+        <div class="component-card-head foundation-subhead">
+            <h4>@T["Components.Foundations.Segmented"]</h4>
+            <tbx-component-status key="segmented" />
+        </div>
+        <p class="component-note">@T["Components.Foundations.SegmentedNote"]</p>
+        <div class="foundation-row">
+            <div class="tbx-segmented" role="group" aria-label="@T["Components.Foundations.Segmented"]" data-foundation-segmented>
+                <button type="button" aria-pressed="true"><tbx-icon name="list" />@T["JiraWorkflow.View.List"]</button>
+                <button type="button" aria-pressed="false"><tbx-icon name="kanban" />@T["JiraWorkflow.View.Kanban"]</button>
+            </div>
+            <div class="tbx-segmented tbx-segmented--sm" role="group" aria-label="@T["Components.Foundations.SegmentedLock"]" data-foundation-segmented>
+                <button type="button" aria-pressed="true"><tbx-icon name="lock-open" size="12" />@T["JiraSchedule.LockSwitch.Open"]</button>
+                <button type="button" aria-pressed="false"><tbx-icon name="lock" size="12" />@T["JiraSchedule.LockSwitch.Locked"]</button>
+            </div>
+        </div>
+    </article>
+
+    <article class="component-card">
+        <div class="component-card-head">
+            <h4>@T["Components.Foundations.Splitter"]</h4>
+            <tbx-component-status key="splitter" />
+        </div>
+        <p class="component-note">@T["Components.Foundations.SplitterNote"]</p>
+        <div class="tbx-panel foundation-split" data-foundation-split>
+            <div class="foundation-split-side">@T["Components.Foundations.RowSample1"]</div>
+            <div class="tbx-splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="@T["Components.Foundations.Splitter"]"></div>
+            <div class="foundation-split-main">@T["Components.Foundations.SidePanelBody"]</div>
+        </div>
     </article>
 
     <article class="component-card">

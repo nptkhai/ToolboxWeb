@@ -17,7 +17,6 @@
     gap: var(--space-2);
 }
 
-.tc-view .btn[aria-pressed="true"],
 .tc-toolbar [data-tc-collapse-same][aria-pressed="true"] {
     background: var(--accent-tint);
     border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
@@ -330,8 +329,8 @@
     }
 
     .tc-head-copy:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: 1px;
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
 .tc-head.is-left .tc-head-copy,
@@ -450,8 +449,8 @@
     }
 
     .tc-fold-button:focus-visible {
-        outline: 2px solid var(--focus-ring);
-        outline-offset: -2px;
+        box-shadow: inset var(--focus-ring);
+        outline: none;
     }
 
 /* ---------------------------------------------------------------- code colours (highlight.js classes) */
@@ -651,8 +650,8 @@
 .tc-recent-open:focus-visible,
 .tc-recent-remove:focus-visible,
 .tc-file-clear:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+    box-shadow: var(--focus-ring);
+    outline: none;
 }
 
 .tc-privacy {

@@ -110,6 +110,8 @@
             let sidebar = null;
             try { sidebar = localStorage.getItem('toolbox.sidebar'); } catch (e) { }
             if (sidebar === 'collapsed') document.documentElement.dataset.sidebar = 'collapsed';
+            // Folded groups of the menu: their keys, separated by spaces.
+            try { document.documentElement.dataset.navClosed = localStorage.getItem('toolbox.nav.closed') || ''; } catch (e) { }
             // Kept screens are for wide windows: a phone-narrow window gets plain pages
             // (Infrastructure/Web/ScreenFrames.cs reads this cookie).
             if (window.top === window) {
@@ -163,7 +165,7 @@ else
         <script id="tbx-flash-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(flashNotifications))</script>
     }
         var dashboardHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.DashboardHtml) ?? "/dashboard.html";
-        var jiraHomeHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/requests.html";
+        var jiraHomeHref = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraHomeHtml) ?? "/tasks.html";
         // Jira screens apply to a Jira account on the server, and to a desktop with a saved Jira connection.
         var hasJira = CurrentUser.IsJiraUser || (AppMode.IsDesktop && DesktopJira.IsConfigured);
         var brandHref = hasJira ? jiraHomeHref : dashboardHref;
@@ -212,14 +214,27 @@ else
                             continue;
                         }
 
-                        <div class="nav-group">
-                            <p class="nav-group-label" id="nav-group-@group.Key">@group.Label</p>
-                            <ul aria-labelledby="nav-group-@group.Key">
-                                @foreach (var item in sidebarItems)
+                        @* The name folds its group; site.js remembers which are folded (toolbox.nav.closed). *@
+                        <div class="nav-group" data-nav-group="@group.Key">
+                            <button type="button" class="nav-group-label" aria-expanded="true" aria-controls="nav-list-@group.Key" data-nav-fold="@group.Key">
+                                <span id="nav-group-@group.Key">@group.Label</span>
+                                <tbx-icon name="chevron-down" size="14" />
+                            </button>
+                            <div class="nav-group-body" id="nav-list-@group.Key">
+                                @foreach (var part in sidebarItems.GroupBy(i => i.Section ?? string.Empty).Select((items, index) => (items, id: $"nav-section-{group.Key}-{index}")))
                                 {
-                                    await NavItem(item.Href, item.Icon, item.Label, item.IsActive(navController, navAction));
+                                    if (part.items.Key.Length > 0)
+                                    {
+                                        <p class="nav-section" id="@part.id">@part.items.Key</p>
+                                    }
+                                    <ul aria-labelledby="nav-group-@(group.Key)@(part.items.Key.Length > 0 ? " " + part.id : null)">
+                                        @foreach (var item in part.items)
+                                        {
+                                            await NavItem(item.Href, item.Icon, item.Label, item.IsActive(navController, navAction));
+                                        }
+                                    </ul>
                                 }
-                            </ul>
+                            </div>
                         </div>
                     }
                 </nav>
@@ -275,7 +290,7 @@ else
                     <partial name="_EnvironmentSummary" />
                     @if (!isAuthenticated)
                     {
-                        <form asp-area="" asp-controller="Culture" asp-action="Set" method="post" class="guest-language" role="group" aria-label="@T["Account.Language"]">
+                        <form asp-area="" asp-controller="Culture" asp-action="Set" method="post" class="tbx-segmented" role="group" aria-label="@T["Account.Language"]">
                             <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
                             <button type="submit" name="culture" value="vi-VN" lang="vi" title="@T["Language.Vietnamese"]" aria-pressed="@(CultureInfo.CurrentUICulture.Name == "vi-VN" ? "true" : "false")">VI</button>
                             <button type="submit" name="culture" value="en-US" lang="en" title="@T["Language.English"]" aria-pressed="@(CultureInfo.CurrentUICulture.Name == "en-US" ? "true" : "false")">EN</button>
@@ -332,7 +347,7 @@ else
     {
         <li>
             <a href="@href" class="side-nav-link@(active ? " active" : null)" aria-current="@(active ? "page" : null)">
-                <tbx-icon name="@icon" />
+                <span class="nav-icon"><tbx-icon name="@icon" /></span>
                 <span class="nav-text">@label</span>
             </a>
         </li>
