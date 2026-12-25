@@ -4,6 +4,7 @@ using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Infrastructure.Jira;
+using ToolboxWeb.Web.Infrastructure.Time;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.ViewModels.Jira;
 
@@ -20,6 +21,7 @@ public class JiraScheduleController : Controller
 {
     private readonly IJiraAuthService _jiraAuth;
     private readonly IJiraScheduleService _schedule;
+    private readonly IJiraWorklogService _worklogs;
     private readonly ICurrentUserService _currentUser;
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly AppModeInfo _mode;
@@ -28,6 +30,7 @@ public class JiraScheduleController : Controller
     public JiraScheduleController(
         IJiraAuthService jiraAuth,
         IJiraScheduleService schedule,
+        IJiraWorklogService worklogs,
         ICurrentUserService currentUser,
         IStringLocalizer<SharedResource> localizer,
         AppModeInfo mode,
@@ -35,6 +38,7 @@ public class JiraScheduleController : Controller
     {
         _jiraAuth = jiraAuth;
         _schedule = schedule;
+        _worklogs = worklogs;
         _currentUser = currentUser;
         _localizer = localizer;
         _mode = mode;
@@ -57,6 +61,20 @@ public class JiraScheduleController : Controller
     [HttpGet("/JiraSchedule/Data")]
     public Task<IActionResult> Data() =>
         ReadAsync(true, "JiraRequests.LoadFailed", async (session, ct) => await _schedule.GetAsync(session, ct));
+
+    /// <summary>
+    /// What was really logged in the weeks that can be opened, and how far back time can still be
+    /// logged. keys: one issue per project. Read after the board, which does not wait for it.
+    /// </summary>
+    [HttpGet("/JiraSchedule/Past")]
+    public Task<IActionResult> Past([FromQuery] string? keys)
+    {
+        var list = (keys ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return ReadAsync(
+            list.Count <= JiraRequestService.MaxKeys && list.All(JiraWorkService.IsValidKey),
+            "JiraSchedule.Note.PastUnread",
+            async (session, ct) => await _worklogs.GetPastAsync(session, JiraScheduleService.FirstDay(AppClock.Today), list, ct));
+    }
 
     /// <summary>Writes the dates and estimates the person confirmed; answers with one result per issue.</summary>
     [HttpPost("/JiraSchedule/Save")]

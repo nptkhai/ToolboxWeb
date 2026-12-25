@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -10,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using ToolboxWeb.Web.Constants;
+using ToolboxWeb.Web.Controllers;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Extensions;
@@ -20,10 +23,13 @@ using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Infrastructure.Jira;
 using ToolboxWeb.Web.Infrastructure.Logging;
 using ToolboxWeb.Web.Infrastructure.Storage;
+using ToolboxWeb.Web.Infrastructure.Sync;
 using ToolboxWeb.Web.Infrastructure.Time;
 using ToolboxWeb.Web.Infrastructure.Web;
 using ToolboxWeb.Web.Localization;
 using ToolboxWeb.Web.Services;
+using ToolboxWeb.Web.Services.Backup;
+using ToolboxWeb.Web.Services.Sync;
 using ToolboxWeb.Web.ViewModels.Jira;
 
 // Started by Claude Desktop or Codex as their way to the running Toolkit. Before Velopack, which may
@@ -226,7 +232,27 @@ builder.Services.AddSingleton<DesktopDownloadLink>();
 if (appMode.IsDesktop)
 {
     builder.Services.AddHostedService<LicenseHeartbeatService>();
+    builder.Services.AddHostedService<SyncBackgroundService>();
 }
+
+if (appMode.Mode == AppMode.Server)
+{
+    builder.Services.AddHostedService<SystemBackupService>();
+}
+
+// Syncing with the desktop (docs/BACKUP_SYNC.md): a linked desktop signs in by its token, on /api/sync only.
+builder.Services.AddAuthentication()
+    .AddScheme<AuthenticationSchemeOptions, SyncDeviceAuthentication>(SyncDeviceAuthentication.SchemeName, null);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(SyncApiController.RateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 240, Window = TimeSpan.FromMinutes(1) }));
+});
+// No redirects: the token would go along, or a page would come back instead of an answer.
+builder.Services.AddHttpClient(SyncRemoteFactory.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(100))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All });
 if (appMode.IsWeb)
 {
     builder.Services.Replace(ServiceDescriptor.Scoped<IActivityLogService, NoOpActivityLogService>());
@@ -332,6 +358,7 @@ if (!appMode.IsWeb)
 }
 app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = StaticAssetDelivery.SetCacheHeaders });
 app.UseRouting();
+app.UseRateLimiter();
 app.UseSession();
 app.UseAuthentication();
 if (appMode.IsDesktop)

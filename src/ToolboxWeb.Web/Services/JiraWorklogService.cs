@@ -24,6 +24,12 @@ public interface IJiraWorklogService
 
     Task<JiraLogDay> GetDayAsync(JiraSession session, DateTime day, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// What was really logged from a day until today, whatever the due dates say, and how far back
+    /// each project still takes a log. keys: one issue per project.
+    /// </summary>
+    Task<JiraPastLogs> GetPastAsync(JiraSession session, DateTime from, IReadOnlyList<string> keys, CancellationToken cancellationToken = default);
+
     /// <summary>Takes no cancellation: a browser that goes away must not leave a write half done and unrecorded.</summary>
     Task<JiraLogResult> LogAsync(JiraSession session, string userId, JiraLogRequest request);
 
@@ -108,15 +114,15 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         {
             Issues = keys.Select(x => times[x]).ToList(),
             Overtime = OvertimeOf(attributesTask.Result)?.Name,
-            DaysBack = limitTask.Result,
+            DaysBack = limitTask.Result ?? [],
             HoursPerDay = rules.HoursPerDay,
             CommentRequired = attributesTask.Result is not null && commentTask.Result,
             WaitingStatuses = rules.WaitingStatuses.ToList()
         };
     }
 
-    // Without an answer Jira itself decides whether it takes an old day.
-    private async Task<Dictionary<string, int>> DaysBackAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken)
+    // Null without an answer: then Jira itself decides whether it takes an old day.
+    private async Task<Dictionary<string, int>?> DaysBackAsync(JiraSession session, IReadOnlyList<string> keys, CancellationToken cancellationToken)
     {
         try
         {
@@ -125,7 +131,7 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning("Could not read WorklogPRO's limits ({Error}).", ex.GetType().Name);
-            return [];
+            return null;
         }
     }
 
@@ -145,22 +151,48 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
 
     public async Task<JiraLogDay> GetDayAsync(JiraSession session, DateTime day, CancellationToken cancellationToken = default)
     {
-        var rules = await _catalogs.GetRulesAsync(session.BaseUrl);
-        var me = await session.Client.GetMyNameAsync(cancellationToken);
-        var issues = await session.Client.SearchIssuesAsync(
-            string.Create(CultureInfo.InvariantCulture, $"worklogAuthor = currentUser() AND worklogDate = \"{day:yyyy-MM-dd}\""),
-            includeWorklogs: true,
-            cancellationToken);
+        var logs = await OwnLogsAsync(session, string.Create(CultureInfo.InvariantCulture, $"worklogDate = \"{day:yyyy-MM-dd}\""), day, day, cancellationToken);
         return new JiraLogDay
         {
             Date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             WorkingDay = JiraDashboardMetrics.IsWorkingDay(day),
-            Logs = issues
-                .SelectMany(issue => JiraDashboardMetrics.OwnWorklogs(issue.Worklogs, day, day, me)
-                    .Select(x => new JiraLogDayEntry(issue.IssueKey, (int)x.Started.TimeOfDay.TotalMinutes, (long)(rules.Hours(x) * 3600m))))
+            Logs = logs
+                .Select(x => new JiraLogDayEntry(x.Key, (int)x.Log.Started.TimeOfDay.TotalMinutes, x.Seconds))
                 .OrderBy(x => x.Start)
                 .ToList()
         };
+    }
+
+    public async Task<JiraPastLogs> GetPastAsync(JiraSession session, DateTime from, IReadOnlyList<string> keys, CancellationToken cancellationToken = default)
+    {
+        var today = AppClock.Today;
+        var range = string.Create(CultureInfo.InvariantCulture, $"worklogDate >= \"{from:yyyy-MM-dd}\" AND worklogDate <= \"{today:yyyy-MM-dd}\"");
+        var logsTask = OwnLogsAsync(session, range, from, today, cancellationToken);
+        var limitTask = DaysBackAsync(session, keys, cancellationToken);
+        await Task.WhenAll(logsTask, limitTask);
+        return new JiraPastLogs
+        {
+            From = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Logs = logsTask.Result
+                .GroupBy(x => (Day: JiraDashboardMetrics.WorklogDay(x.Log), x.Key))
+                .OrderBy(x => x.Key.Day).ThenBy(x => x.Key.Key, StringComparer.Ordinal)
+                .Select(x => new JiraPastLog(x.Key.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), x.Key.Key, x.Sum(y => y.Seconds)))
+                .ToList(),
+            DaysBack = limitTask.Result?
+                .GroupBy(x => x.Key[..x.Key.LastIndexOf('-')], StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(x => x.Key, x => x.Min(y => y.Value))
+        };
+    }
+
+    /// <summary>The signed-in person's logs of some days, each with the issue it is on.</summary>
+    private async Task<List<(string Key, WorklogEntry Log, long Seconds)>> OwnLogsAsync(JiraSession session, string range, DateTime from, DateTime to, CancellationToken cancellationToken)
+    {
+        var rules = await _catalogs.GetRulesAsync(session.BaseUrl);
+        var me = await session.Client.GetMyNameAsync(cancellationToken);
+        var issues = await session.Client.SearchIssuesAsync("worklogAuthor = currentUser() AND " + range, includeWorklogs: true, cancellationToken);
+        return issues
+            .SelectMany(issue => JiraDashboardMetrics.OwnWorklogs(issue.Worklogs, from, to, me).Select(x => (issue.IssueKey, x, (long)(rules.Hours(x) * 3600m))))
+            .ToList();
     }
 
     public Task<JiraLogResult> LogAsync(JiraSession session, string userId, JiraLogRequest request) =>
@@ -225,7 +257,7 @@ public sealed partial class JiraWorklogService : IJiraWorklogService
         }
 
         if ((AppClock.Today - start.Date).Days is var back and > 0
-            && (await DaysBackAsync(session, [key], CancellationToken.None)).TryGetValue(key, out var allowed) && back > allowed)
+            && await DaysBackAsync(session, [key], CancellationToken.None) is { } limits && limits.TryGetValue(key, out var allowed) && back > allowed)
         {
             return new JiraLogResult
             {

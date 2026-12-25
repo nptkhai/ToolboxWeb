@@ -4,7 +4,7 @@ namespace ToolboxWeb.Web.Infrastructure.Hosting;
 
 /// <summary>
 /// <c>device.json</c> in the data folder: what belongs to this computer rather than to an account
-/// (the desktop owner, the Jira connection, the device id and key, the license).
+/// (the desktop owner, the Jira connection, the device id and key, the license, the link to the IIS site).
 /// </summary>
 public sealed class DeviceFileStore
 {
@@ -70,7 +70,40 @@ public sealed record DeviceFile(
     string? OwnerId = null,
     DeviceJiraSettings? Jira = null,
     DeviceIdentity? Identity = null,
-    DeviceLicenseFile? License = null);
+    DeviceLicenseFile? License = null,
+    DeviceSyncSettings? Sync = null);
+
+/// <summary>
+/// The link to an account of the IIS site and how syncing with it went (SyncClientService). The token is
+/// encrypted (Data Protection).
+/// </summary>
+/// <param name="Counter">Finished syncs, as the site counts them; the site naming a lower number means its database is an older copy.</param>
+/// <param name="FirstDone">False until the person confirmed the first sync.</param>
+/// <param name="NeedsReview">The next sync is shown before it runs.</param>
+/// <param name="AutoMinutes">Minutes between automatic syncs; 0 for none.</param>
+/// <param name="LastError">A code of SyncErrors; null when the last try went well.</param>
+/// <param name="Revision">Goes up when a sync changed data here, so open pages can offer to reload.</param>
+public sealed record DeviceSyncSettings(
+    string ServerUrl,
+    string ProtectedToken,
+    string? AccountName,
+    DateTime LinkedAtUtc,
+    long Counter = 0,
+    bool FirstDone = false,
+    bool NeedsReview = false,
+    int AutoMinutes = 0,
+    DateTime? LastTryAtUtc = null,
+    DateTime? LastSyncAtUtc = null,
+    string? LastError = null,
+    DeviceSyncResult? LastResult = null,
+    int Revision = 0,
+    DeviceSyncOffer? Offer = null);
+
+/// <summary>What the last finished sync did.</summary>
+public sealed record DeviceSyncResult(int Received, int Sent, int DeletedHere, int DeletedThere, int Conflicts, int Skipped);
+
+/// <summary>A backup sent from the site, waiting for the person to look at it.</summary>
+public sealed record DeviceSyncOffer(int RequestId, string BackupId, DateTime SentAtUtc);
 
 /// <summary>
 /// This computer's own id and key pair, made on first need (DeviceIdentityService). The private

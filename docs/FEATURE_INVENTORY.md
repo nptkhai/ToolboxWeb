@@ -100,6 +100,7 @@ Lưu ý:
 | APP-10 | Trạng thái trống / đang tải / lỗi theo một kiểu chung trên mọi danh sách | | |
 | APP-11 | File tĩnh được nén và lưu đệm dài (đổi phiên bản thì tự tải bản mới); Kendo chỉ nạp ở trang cần | | |
 | APP-12 | Nhật ký hoạt động ghi lại các thao tác quan trọng (tạo, sửa, xóa, hoàn thành, dùng, ghi Jira) | | |
+| APP-13 | Sao lưu & đồng bộ (`/backup-sync.html`): bản sao lưu của từng người (tạo, tải, khôi phục, gửi sang máy tính), đồng bộ hai chiều giữa site IIS và bản desktop, bản sao toàn hệ thống trên máy chủ; xem `docs/BACKUP_SYNC.md` | | |
 
 ### Đã biết / chưa kiểm tra
 
@@ -111,7 +112,7 @@ Lưu ý:
 
 | Mã | Đề xuất | Lợi ích | Công sức | Chọn | Ưu tiên | Ghi chú của bạn |
 |---|---|---|---|---|---|---|
-| APP-P01 | **Sao lưu và khôi phục toàn bộ dữ liệu cá nhân** thành một file (ghi chú, việc, liên kết, prompt, phiên tập trung) | Chuyển máy, phòng khi hỏng dữ liệu; hiện chỉ xuất được riêng prompt và liên kết | M | | | |
+| APP-P01 | **Đã làm 25/12/2026 (APP-13).** **Sao lưu và khôi phục toàn bộ dữ liệu cá nhân** thành một file (ghi chú, việc, liên kết, prompt, phiên tập trung) | Chuyển máy, phòng khi hỏng dữ liệu; hiện chỉ xuất được riêng prompt và liên kết | M | | | |
 | APP-P02 | **Lưu tùy chọn theo tài khoản** thay vì theo trình duyệt (ẩn panel, hình nền, cài đặt hẹn giờ, sắp xếp) | Đổi máy hay trình duyệt vẫn giữ cài đặt | M | | | |
 | APP-P03 | **Thùng rác chung**: ghi chú, liên kết, prompt xóa mềm và có "Hoàn tác" như việc cần làm | Tránh mất dữ liệu do bấm nhầm | M | | | |
 | APP-P04 | **Nhắc việc bằng thông báo trình duyệt**: việc cần làm đến hạn, subtask Jira quá hạn, chưa log đủ giờ cuối ngày | Không phải mở app mới biết | M | | | |
@@ -634,9 +635,9 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| JSCH-01 | Bảng tuần: mỗi ngày làm việc một cột, thanh tải kèm chữ "Còn 3h", "Đủ giờ", "Quá 1h"; hôm nay ghi số giờ làm việc còn lại, ngày đã qua ghi "Xong 8h", "Trễ 4h". Việc trễ của tuần đang xem nằm đúng ngày đã xếp. Tổng giờ tuần so với quỹ giờ, dải tải 5 tuần tới | | |
+| JSCH-01 | Bảng tuần: mỗi ngày làm việc một cột, thanh tải kèm chữ "Còn 3h", "Đủ giờ", "Quá 1h"; hôm nay ghi số giờ làm việc còn lại, ngày đã qua ghi giờ **đã log thật** trên Jira ("Đã log 8h"), "Chờ log 5h", "Trễ 4h". Việc trễ của tuần đang xem nằm đúng ngày đã xếp. Tổng giờ tuần so với quỹ giờ, dải tải 5 tuần tới | | |
 | JSCH-02 | Cột "Chưa phân bổ": Quá hạn (của tuần khác), Chưa có hạn, Issue chưa có subtask; tìm theo mã, tiêu đề, issue cha | | |
-| JSCH-03 | Kéo thả giữa các ngày và về cột trái. Ngày đã qua (trừ hạn cũ của chính việc đó), ngày nghỉ, việc đã xong và việc đang khóa không nhận, có nói lý do | | |
+| JSCH-03 | Kéo thả giữa các ngày và về cột trái. Ngày nghỉ, việc đã xong và việc đang khóa không nhận; ngày đã qua chỉ nhận khi còn thiếu giờ và còn log được (hoặc là hạn cũ của chính việc đó). Luôn nói lý do | | |
 | JSCH-04 | Kéo issue chưa có subtask vào ngày: thẻ nét đứt "Sẽ tạo subtask" với ước tính mặc định; subtask chỉ được tạo khi ghi lên Jira | | |
 | JSCH-05 | Menu chuột phải (Shift+F10, nút "…"): chuyển trạng thái, log giờ, khóa ngày, sửa ngày và ước tính, chuyển sang ngày khác kèm giờ của ngày đó, đưa về chưa phân bổ | | |
 | JSCH-06 | Bấm thẻ mở chi tiết bên phải: tab Subtask, Issue cha, Workflow với mô tả, tệp đính kèm và bình luận (JWF-22 đến JWF-25) | | |
@@ -651,6 +652,9 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JSCH-14 | **Chọn nhiều thẻ** ở nhiều ngày (ô chọn, Ctrl+bấm, phím X, nút chọn cả ngày; đang chọn thì bấm thẻ là chọn thêm, Esc bỏ chọn) rồi log hoặc chuyển trạng thái một lần; mỗi log vào đúng ngày của thẻ, ngày chưa tới thì vào hôm nay | | |
 | JSCH-15 | **Nhận ra trạng thái ngay trên thẻ**: việc trễ nền đỏ nhạt và nhãn "Trễ N ngày", việc khóa có nhãn "Đã khóa", việc xong thu còn một dòng dưới "Đã xong N"; trạng thái "To Do" không ghi | | |
 | JSCH-16 | **Khóa nhanh**: nút khóa trên từng thẻ (lún xuống khi đã khóa), "Khóa tất cả" / "Mở khóa tất cả" cho từng ngày, khóa các thẻ đang chọn, "Hủy tất cả khóa" cho mọi tuần (có hỏi lại) | | |
+| JSCH-17 | **Bổ sung giờ cho ngày đã qua**: kéo việc vào, hoặc nút "Bổ sung giờ" liệt kê việc còn log được, đánh dấu việc vừa số giờ thiếu (không tự chọn). Việc xếp vào có nhãn "Chờ log"; nút "Log … việc" mở hộp Log giờ với đúng ngày, log xong thì hạn đổi theo. "Ghi lên Jira" không ghi các việc này | | |
+| JSCH-18 | Xếp tự động và Dồn lịch **giữ nguyên việc chờ log và việc đã log đủ** ở ngày đã qua; bỏ chọn "Giữ ngày của … việc chờ log" để xếp lại như việc quá hạn | | |
+| JSCH-19 | **Nhắc hạn log** phía trên bảng: ngày đã qua còn thiếu giờ ("Hôm nay là ngày cuối còn log được"), và hôm nay khi tới ngày làm việc kế tiếp thì không log lùi được nữa | | |
 
 ### Đã biết / chưa kiểm tra
 
@@ -919,7 +923,7 @@ Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| ACC-01 | Đăng nhập 3 cách trên một thẻ: tài khoản ToolboxWeb, tài khoản Jira, đăng ký mới; "Ghi nhớ đăng nhập". Tài khoản Jira vào thẳng màn **Yêu cầu** (hoặc trang đang mở dở), logo và địa chỉ gốc cũng về đó | | |
+| ACC-01 | Đăng nhập 2 cách trên một thẻ: tài khoản Jira (luôn mở đầu tiên) và tài khoản Toolkit, có nút "Đăng ký" (mở form đăng ký ngay trên thẻ, không tải lại trang) và "Ghi nhớ đăng nhập". Tài khoản Jira vào thẳng màn **Yêu cầu** (hoặc trang đang mở dở), logo và địa chỉ gốc cũng về đó | | |
 | ACC-02 | Trang trước đăng nhập: logo, đồng hồ, thời tiết, đổi ngôn ngữ và giao diện, hình nền động | | |
 | ACC-03 | Xác thực hai lớp bằng ứng dụng (mã QR, mã khôi phục, tắt/đặt lại) | | |
 | ACC-04 | Hồ sơ: tên đăng nhập, email (chỉ xem), ảnh đại diện kéo thả (tối đa 5 MB), tùy chọn hình nền động | | |

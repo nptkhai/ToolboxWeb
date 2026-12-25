@@ -10,9 +10,10 @@
 //   others(keys),         // the page's other subtasks, to add to the dialog
 //   parentsReady(keys),   // parents whose subtasks are all done: a promise of [{ key, to, push() }]
 // });
-// dialog.open({ issues, today, choice, dates })
+// dialog.open({ issues, today, choice, dates, placed })
 //   choice: the status picked before the dialog opened; its notes, if any, are shown as warnings
 //   dates: issue key → the day to log it on (yyyy-MM-dd), instead of its due date
+//   placed: keys whose day the person picked on the page already: their due date follows it
 //
 // A row is logged on its due date by default; on today when that day is still to come, or is further
 // back than WorklogPRO allows. Another day than the due date moves the due date to it (dueChange, a
@@ -75,9 +76,9 @@
 
         // { id, issues, today, choice, dates, split, form, days, resolution, checks, phase: 'loading'|'error'|'edit'|'running'|'done', error, rows, moves, parents }
         //   id: the issues it was opened with, and their days; days: date → { date, status, logs, workingDay }; moves: status changes by issue key; parents: from parentsReady
-        // rows: [{ issue, time, date, dated, sync, spent, auto, start, own, comment, goal, tried, log, due, dueTo, dueError, move, sent, route, message, warning, moveError, id, before, after, ask }]
+        // rows: [{ issue, time, date, dated, placed, sync, spent, auto, start, own, comment, goal, tried, log, due, dueTo, dueError, move, sent, route, message, warning, moveError, id, before, after, ask }]
         //   date: its own day, used while split; spent, start, comment: as typed; auto: spent is still the suggested time; own: the start was typed or picked, not placed; goal: the status to move it to, '' to leave it
-        //   dated: the person picked its day (now.dated: the one for all); sync: whether its due date follows, once ticked or not
+        //   dated: the person picked its day (now.dated: the one for all), placed: did so before the dialog opened; sync: whether its due date follows, once ticked or not
         //   due: none | wait | running | ok | failed; dueTo: the date it is given
         //   id, before, after: the log as written, and the remaining estimate around it; ask: asked whether to delete it
         //   log: none | wait | running | created | failed | missing | unknown | deleting | deleted;  move: none | wait | running | ok | failed
@@ -158,12 +159,12 @@
 
         const draftId = (issues) => issues.map((x) => x.key).sort().join(' ');
 
-        async function open({ issues, today, choice, dates: wanted }) {
+        async function open({ issues, today, choice, dates: wanted, placed }) {
             const own = Object.fromEntries(issues.map((x) => [x.key, wanted?.[x.key] || x.dueDate || '']));
             const id = draftId(issues) + '|' + issues.map((x) => own[x.key]).join(' ');
             const added = drafts.get(id)?.added || [];
             const all = added.length ? issues.concat(others(issues.map((x) => x.key)).filter((x) => added.includes(x.key))) : issues;
-            const current = now = { id, opened: issues.map((x) => x.key), issues: all, today, moves: {}, parents: [], choice: choice || null, dates: own, split: false, dated: false, form: null, days: new Map(), resolution: '', checks: { id: '', found: new Map() }, phase: 'loading', error: '', rows: [] };
+            const current = now = { id, opened: issues.map((x) => x.key), issues: all, today, moves: {}, parents: [], choice: choice || null, dates: own, placed: placed || [], split: false, dated: false, form: null, days: new Map(), resolution: '', checks: { id: '', found: new Map() }, phase: 'loading', error: '', rows: [] };
             parentsBox.reset();
             render();
             window.bootstrap?.Modal.getOrCreateInstance(modal).show();
@@ -199,7 +200,7 @@
         }
 
         const newRow = (issue, form) => ({
-            issue, time: timeOf(issue, form), date: firstDate(issue, form), dated: false, sync: null, due: 'none', dueTo: '', dueError: '', auto: true, start: '',
+            issue, time: timeOf(issue, form), date: firstDate(issue, form), dated: false, placed: now.placed.includes(issue.key), sync: null, due: 'none', dueTo: '', dueError: '', auto: true, start: '',
             // Another issue than a subtask is only here to change its status: its estimate is the subtasks'.
             spent: issue.subtask === false ? '' : rules.suggestedTime(timeOf(issue, form)), own: false,
             comment: String(issue.summary || '').slice(0, config.maxLogComment), goal: now.choice?.name || '', tried: false, log: 'none', move: 'none', sent: null, route: null,
@@ -638,7 +639,7 @@
             const to = loggedOn(row);
             const from = row.issue.dueDate || '';
             if (!to || to === from || row.issue.subtask === false || row.issue.statusCategory === 'done') return null;
-            return { from, to, on: row.sync ?? (from < to || (now.split ? row.dated : now.dated) || finishing(row, steps)) };
+            return { from, to, on: row.sync ?? (from < to || row.placed || (now.split ? row.dated : now.dated) || finishing(row, steps)) };
         }
 
         /** The due date the parent gets with these rows (jira-move.js asks); later: it is the one of a subtask that is still open. */

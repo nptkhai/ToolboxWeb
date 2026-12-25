@@ -1,6 +1,6 @@
 namespace ToolboxWeb.Web.Domain;
 
-public class QuickLink
+public class QuickLink : ISyncItem
 {
     public int Id { get; set; }
     public string UserId { get; set; } = string.Empty;
@@ -19,6 +19,9 @@ public class QuickLink
 
     /// <summary>Pinned links sit above the groups and come first on the overview.</summary>
     public bool IsPinned { get; set; }
+
+    public Guid SyncId { get; set; } = Guid.NewGuid();
+    public DateTime ChangedAtUtc { get; set; } = DateTime.UtcNow;
 
     public ApplicationUser? User { get; set; }
 }

@@ -7,6 +7,9 @@ public class PromptTemplateFormViewModel
 {
     public int? Id { get; set; }
 
+    /// <summary>What the form was filled with (FormVersion); another one now means the prompt changed since.</summary>
+    public string? Version { get; set; }
+
     [Required(ErrorMessage = "Validation.Required"), StringLength(140, ErrorMessage = "Validation.MaxLength")]
     public string Name { get; set; } = string.Empty;
 

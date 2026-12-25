@@ -32,6 +32,7 @@ const LOCAL_PAGES = [
   { name: 'demo-kendo', path: '/demo-kendo.html' },
   { name: 'tabulator-demo', path: '/tabulator-demo.html' },
   { name: 'privacy', path: '/privacy.html' },
+  { name: 'backup-sync', path: '/backup-sync.html' },
   { name: 'account-profile', path: '/Identity/Account/Manage' },
   { name: 'account-email', path: '/Identity/Account/Manage/Email' },
   { name: 'account-password', path: '/Identity/Account/Manage/ChangePassword' },
@@ -54,9 +55,10 @@ const WEB_EXTRA_PAGES = [
   { name: 'code-playground', path: '/code-playground.html' }
 ];
 
-// The desktop (TBX_UI_MODE=desktop): its Settings page, the AI connections tab of Catalogs and an AI preview on two Jira screens.
+// The desktop (TBX_UI_MODE=desktop): its Settings page, Backup and sync (not linked), the AI connections tab of Catalogs and an AI preview on two Jira screens.
 const DESKTOP_EXTRA_PAGES = [
   { name: 'settings', path: '/settings.html' },
+  { name: 'backup-sync', path: '/backup-sync.html' },
   { name: 'jira-catalogs-ai', path: '/catalogs.html', click: '#jc-tab-ai' },
   { name: 'jira-catalogs-ai-dialog', path: '/catalogs.html', click: ['#jc-tab-ai', '[data-ai-add]:not([disabled])'] },
   { name: 'jira-catalogs-ai-mcp-dialog', path: '/catalogs.html', click: ['#jc-tab-ai', '[data-ai-mcp-add]:not([disabled])'] },

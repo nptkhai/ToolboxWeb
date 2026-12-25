@@ -30,6 +30,8 @@ Tên trạng thái lấy từ Jira ("To Do", "In Progress", "Done"…) giữ ngu
 | Estimate | Ước tính |
 | Logged / Log time | Đã log |
 | Late work log | Log giờ trễ (ghi sau ngày làm) |
+| To log / All logged (Schedule) | Chờ log / Đã log đủ |
+| Fill the day (Schedule) | Bổ sung giờ |
 | Summary | Tiêu đề |
 | Assignee | Người thực hiện |
 | Reporter | Người báo cáo |

@@ -2,7 +2,7 @@ using ToolboxWeb.Web.Enums;
 
 namespace ToolboxWeb.Web.Domain;
 
-public class ChecklistItem
+public class ChecklistItem : ISyncItem
 {
     public int Id { get; set; }
     public string UserId { get; set; } = string.Empty;
@@ -19,6 +19,9 @@ public class ChecklistItem
     /// ChecklistService removes it for good. Every query skips rows that have it.
     /// </summary>
     public DateTime? DeletedAt { get; set; }
+
+    public Guid SyncId { get; set; } = Guid.NewGuid();
+    public DateTime ChangedAtUtc { get; set; } = DateTime.UtcNow;
 
     public ApplicationUser? User { get; set; }
 }

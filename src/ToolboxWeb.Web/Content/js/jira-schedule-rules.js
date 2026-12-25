@@ -7,7 +7,8 @@
 //   { id, key, project, date, need, load, estimated, open, doing, waiting, locked, virtual,
 //     priority, parentKey, parentDue, parentCreated, parentStage, todo }
 //   date: yyyy-MM-dd or null; need: hours still to do; load: hours it puts on its day;
-//   todo: still at "to do"; parentStage: "before" Ready To Test, "after", "closed" or "none".
+//   todo: still at "to do"; parentStage: "before" Ready To Test, "after", "closed" or "none";
+//   placed: the draft put it on a past day; held: why it stays on a past day ('log', 'status' or '', heldFor).
 // Dates are plain yyyy-MM-dd texts, so no time zone can move them.
 (function (root, factory) {
     'use strict';
@@ -23,6 +24,9 @@
     const LATE_KINDS = ['subtask', 'issue'];
     // Moving overflow on never gives up for want of weeks before this.
     const COMPACT_WEEKS = 8;
+    // Open work stays on its past day this long at most, also where logs have no limit: what is
+    // older was not done rather than not logged.
+    const HOLD_DAYS = 7;
 
     const DEFAULTS = {
         morning: [480, 720], afternoon: [810, 1050], days: [1, 2, 3, 4, 5], off: [],
@@ -98,6 +102,117 @@
         return { state: diff > 0 ? 'over' : diff === 0 ? 'full' : 'free', diff };
     }
 
+    // ---------------------------------------------------------------- past days
+    // How full a past day was is what Jira's logs say, not the due dates. It takes work again only
+    // while a log still goes there and hours are missing (owner decision 2026-12-25).
+    // past: { from, hours: { date: logged }, items: { date: [{ key, hours }] }, daysBack: { project: days } | null, limit },
+    // or null while it is being read. A project missing in daysBack has no limit; daysBack is null
+    // when the limits could not be read. limit: the account's usual one, null without any.
+
+    /** The answer of GET /JiraSchedule/Past as the rules take it. */
+    function pastOf(data) {
+        const items = {};
+        const hours = {};
+        (data.logs || []).forEach((log) => {
+            (items[log.date] = items[log.date] || []).push({ key: log.key, hours: round(log.seconds / 3600) });
+            hours[log.date] = (hours[log.date] || 0) + log.seconds;
+        });
+        Object.keys(hours).forEach((date) => { hours[date] = round(hours[date] / 3600); });
+        const limits = Object.values(data.daysBack || {});
+        return { from: data.from, hours, items, daysBack: data.daysBack || null, limit: limits.length ? Math.min(...limits) : null };
+    }
+
+    /** The logs of this day are known. */
+    const isRead = (date, { today, past }) => Boolean(past) && date < today && date >= past.from;
+    const loggedOn = (date, past) => past?.hours[date] || 0;
+    /** Jira takes a log of this project on this day. */
+    const canLog = (project, date, { today, past }) => Boolean(past?.daysBack) && date >= past.from && daysBetween(date, today) <= (past.daysBack[project] ?? Infinity);
+    /** Hours of a full day nobody logged; 0 on a day without work. */
+    const unlogged = (date, { settings, past }) => (isWorkday(date, settings) ? Math.max(0, round(hoursPerDay(settings) - loggedOn(date, past))) : 0);
+
+    /**
+     * Why open work of a past day stays there, so that no plan moves it; '' when it is late work.
+     * 'log': it only waits for its log: one still goes there and the day lacks hours.
+     * 'status': all of its hours are logged, only its status was not changed. Nothing is left to plan.
+     */
+    function heldFor(task, context) {
+        const { date, placed } = task;
+        if (!task.open || task.virtual || !date || date >= context.today) return '';
+        if (!placed && daysBetween(date, context.today) > HOLD_DAYS) return '';
+        if (!placed && task.estimated && !(task.need > 0)) return 'status';
+        return isRead(date, context) && canLog(task.project, date, context) && unlogged(date, context) > 0 ? 'log' : '';
+    }
+
+    /** Hours a past day still takes: a full day less what is logged and what waits for its log (−: more than a day). */
+    const pastRoom = (tasks, date, context) => round((isWorkday(date, context.settings) ? hoursPerDay(context.settings) : 0) - loggedOn(date, context.past)
+        - tasks.filter((task) => task.held && task.date === date).reduce((sum, task) => sum + task.need, 0));
+
+    /** Why a past day does not take a task; '' when it does. unread | subtask | old | off | full */
+    function pastRefusal(task, date, tasks, context) {
+        if (!context.past?.daysBack) return 'unread';
+        if (task.virtual) return 'subtask';
+        if (!canLog(task.project, date, context)) return 'old';
+        if (!isWorkday(date, context.settings)) return 'off';
+        return pastRoom(tasks.filter((x) => x.id !== task.id), date, context) > 0 ? '' : 'full';
+    }
+
+    /** A past day to ask about: work was expected, hours are missing, and they can still be logged. */
+    const isOpenDay = (date, context) => isRead(date, context) && Boolean(context.past.daysBack) && unlogged(date, context) > 0
+        && daysBetween(date, context.today) <= Math.min(HOLD_DAYS, context.past.limit ?? HOLD_DAYS);
+
+    /**
+     * What may have been done on a past day, the likeliest first: [{ task, group }].
+     * group: late (its own day takes no log any more) | doing | today | later | nodate. Work that
+     * waits on somebody else is not "doing".
+     */
+    function fillCandidates(tasks, date, context) {
+        const { today } = context;
+        const groups = ['late', 'doing', 'today', 'later', 'nodate'];
+        const groupOf = (task) => (task.date && task.date < today ? 'late' : task.doing && !task.waiting ? 'doing' : !task.date ? 'nodate' : task.date === today ? 'today' : 'later');
+        return tasks.filter((task) => task.open && !task.virtual && !task.locked && !task.held && task.date !== date && canLog(task.project, date, context))
+            .map((task) => ({ task, group: groupOf(task) }))
+            .sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || byUrgency(a.task, b.task));
+    }
+
+    /** Which of them fit into the missing hours, taken in their order: ids. Only a hint, nothing is picked with it. */
+    function suggestFill(candidates, hours) {
+        let left = hours;
+        return candidates.filter(({ task }) => {
+            if (!task.estimated || !(task.need > 0) || !fits(task.need, left)) return false;
+            left = round(left - task.need);
+            return true;
+        }).map(({ task }) => task.id);
+    }
+
+    /**
+     * Days whose missing hours can soon not be logged any more:
+     * { kind: 'past', date, logged, until } for a past day, until being the last day that takes its log;
+     * { kind: 'today', date, logged, until, next } when today is closed for logs by the next working day.
+     */
+    function logReminders(context) {
+        const { settings, today, past } = context;
+        if (!past?.daysBack || past.limit === null) return [];
+        const reminders = [];
+        for (let back = Math.min(past.limit, HOLD_DAYS); back > 0; back--) {
+            const date = addDays(today, -back);
+            if (isOpenDay(date, context)) reminders.push({ kind: 'past', date, logged: loggedOn(date, past), until: addDays(date, past.limit) });
+        }
+        if (unlogged(today, context) > 0) {
+            let next = addDays(today, 1);
+            while (!isWorkday(next, settings) && daysBetween(today, next) < 60) next = addDays(next, 1);
+            if (daysBetween(today, next) > past.limit) reminders.push({ kind: 'today', date: today, logged: loggedOn(today, past), until: addDays(today, past.limit), next });
+        }
+        return reminders;
+    }
+
+    /** Hours of a week: what was logged on its past days, and what is planned on the others. */
+    function weekLoad(tasks, week, context) {
+        const isDay = (date) => monday(date) === week;
+        const planned = tasks.filter((task) => task.date && isDay(task.date) && (task.open || !isRead(task.date, context))).reduce((sum, task) => sum + task.load, 0);
+        const logged = Object.keys(context.past?.hours || {}).filter((date) => isDay(date) && isRead(date, context)).reduce((sum, date) => sum + loggedOn(date, context.past), 0);
+        return round(planned + logged);
+    }
+
     // ---------------------------------------------------------------- order
 
     const rankOf = (priority) => {
@@ -156,8 +271,9 @@
 
     /**
      * What each day can still take. fixed: tasks that stay where they are.
-     * context: { settings, today, minute, limit?, weekHours? }. Today only has the working hours
-     * that are left, whatever was finished earlier in the day.
+     * context: { settings, today, minute, limit?, weekHours?, past? }. Today only has the working
+     * hours that are left, whatever was finished earlier in the day. With past, the week's budget
+     * counts what was logged on its past days instead of the finished work due there.
      */
     function roomFor(fixed, context) {
         const { settings, today, minute } = context;
@@ -172,7 +288,8 @@
             add(weeks, monday(date), hours);
             if (task.open) add(open, date, hours);
         };
-        fixed.filter((task) => task.date).forEach((task) => put(task, task.date, task.load));
+        fixed.filter((task) => task.date && (task.open || !isRead(task.date, context))).forEach((task) => put(task, task.date, task.load));
+        Object.keys(context.past?.hours || {}).filter((date) => isRead(date, context)).forEach((date) => put({ open: false }, date, loggedOn(date, context.past)));
 
         const usable = (date) => date >= today && isWorkday(date, settings);
         const day = (date) => {
@@ -199,7 +316,7 @@
         return null;
     }
 
-    const movable = (task) => task.open && !task.locked && !task.waiting && task.estimated;
+    const movable = (task) => task.open && !task.locked && !task.waiting && !task.held && task.estimated;
 
     // ---------------------------------------------------------------- the two ways of planning
 
@@ -210,6 +327,7 @@
      * Places every open task that may move on the first day with room, by priority.
      * options: { settings, today, minute, order, start, weeks, limit, weekHours, keepDated, skipEarlier }.
      * skipEarlier: work of earlier weeks (ofEarlierWeek) keeps its date and is not asked about.
+     * Work held on its past day (heldFor) stays too: it was done there.
      * Returns { moves: Map id → date, left: [{ id, reason }], big: [id], skipped: [id] }: a task that finds
      * no room is told ("full"), and keeps the date it has. reason: full | noestimate | nosubtask | waiting.
      */
@@ -219,12 +337,12 @@
         const end = horizon(start, options.weeks);
         const stays = (task) => task.date && ((options.keepDated && task.date >= today) || (task.date >= today && task.date < start) || task.date > end);
         const skips = (task) => Boolean(options.skipEarlier) && ofEarlierWeek(task, start);
-        const skipped = tasks.filter((task) => skips(task) && !task.locked).map((task) => task.id);
+        const skipped = tasks.filter((task) => skips(task) && !task.locked && !task.held).map((task) => task.id);
         const going = tasks.filter((task) => movable(task) && !stays(task) && !skips(task));
         const goingIds = new Set(going.map((task) => task.id));
         const room = roomFor(tasks.filter((task) => !goingIds.has(task.id)), options);
         const moves = new Map();
-        const left = tasks.filter((task) => task.open && !task.locked && !movable(task) && !skips(task) && !(task.date && task.date >= today))
+        const left = tasks.filter((task) => task.open && !task.locked && !task.held && !movable(task) && !skips(task) && !(task.date && task.date >= today))
             .map((task) => ({ id: task.id, reason: task.waiting ? 'waiting' : task.virtual ? 'nosubtask' : 'noestimate' }));
         const big = [];
         prioritise(going, order, today, options.settings.lateDays).forEach(({ task }) => {
@@ -334,6 +452,7 @@
     return {
         DEFAULTS, GROUPS, LATE_KINDS, addDays, weekday, monday, daysBetween, weekNumber, isDate, fixedHolidays,
         normalise, hoursPerDay, hoursAfter, isWorkday, columns, dayState, round, inDay, lateKinds, normaliseOrder, prioritise,
+        HOLD_DAYS, pastOf, isRead, loggedOn, canLog, heldFor, pastRoom, pastRefusal, isOpenDay, fillCandidates, suggestFill, logReminders, weekLoad,
         roomFor, horizon, movable, ofEarlierWeek, autoPlan, compactPlan, parentDues, pastParent, writtenHours
     };
 });

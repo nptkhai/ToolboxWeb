@@ -98,7 +98,7 @@ public class NotesController : Controller
             return RedirectToNotes(form.ReturnFormat, form.ReturnSearch, null);
         }
 
-        TempData[TempDataKeys.SuccessMessage] = _localizer["Flash.NoteUpdated"].Value;
+        TempData[TempDataKeys.SuccessMessage] = _localizer[result.KeptOther ? "Flash.SavedOverNewer" : "Flash.NoteUpdated"].Value;
         var focusChild = result.NoteId != result.GroupId ? result.NoteId : null;
         return RedirectToNotes(form.ReturnFormat, form.ReturnSearch, result.GroupId, focusChild);
     }

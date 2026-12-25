@@ -75,6 +75,9 @@
                 <a class="dropdown-item" asp-area="Identity" asp-page="/Account/Manage/Index">
                     <tbx-icon name="user" />@T["Auth.ManageAccount"]
                 </a>
+                <a class="dropdown-item" href="@Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.BackupSyncHtml)">
+                    <tbx-icon name="refresh-cw" />@T["BackupSync.Title"]
+                </a>
             }
             @if (DesktopDownload.For(Context.Request) is { } desktopDownload)
             {
@@ -124,14 +127,15 @@
 }
 else
 {
-    // The button for the page already open is left out (the sign-in card is right below).
-    var currentPage = ViewContext.RouteData.Values["page"] as string;
+    // On the sign-in page the Login button is left out (the card is right below), and Register
+    // switches that card in place (login-page.js).
+    var onLoginPage = string.Equals(ViewContext.RouteData.Values["page"] as string, "/Account/Login", StringComparison.OrdinalIgnoreCase);
     <div class="account-menu account-menu--guest">
-        @if (!AppMode.IsWeb && !string.Equals(currentPage, "/Account/Register", StringComparison.OrdinalIgnoreCase))
+        @if (!AppMode.IsWeb)
         {
-            <a class="btn btn-sm btn-outline-secondary" asp-area="Identity" asp-page="/Account/Register">@T["Auth.Register"]</a>
+            <a class="btn btn-sm btn-outline-secondary" asp-area="Identity" asp-page="/Account/Register" data-login-switch="@(onLoginPage ? "register" : null)">@T["Auth.Register"]</a>
         }
-        @if (!string.Equals(currentPage, "/Account/Login", StringComparison.OrdinalIgnoreCase))
+        @if (!onLoginPage)
         {
             <a class="btn btn-sm btn-primary" asp-area="Identity" asp-page="/Account/Login">@T["Auth.Login"]</a>
         }

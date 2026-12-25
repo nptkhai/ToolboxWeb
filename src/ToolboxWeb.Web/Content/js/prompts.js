@@ -312,6 +312,7 @@
 
     function fillForm(prompt) {
         field('id').value = prompt ? prompt.id : '';
+        field('version').value = prompt ? prompt.version : '';
         field('name').value = prompt ? prompt.name : '';
         window.ToolboxSelect.set(field('category'), prompt ? prompt.category : field('category').options[0].value);
         field('description').value = prompt ? (prompt.description || '') : '';

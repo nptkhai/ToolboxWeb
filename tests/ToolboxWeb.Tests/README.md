@@ -14,6 +14,10 @@ dotnet test tests\ToolboxWeb.Tests\ToolboxWeb.Tests.csproj
 - `AiCliTests`: Codex and Claude Code as real processes played by `tests/FakeCli`: what arrives, tools off, failures, cancelling.
 - `McpTests`: Toolkit's MCP server over the sample Jira: who passes the gate, tokens, what each tool answers, blocked projects, masking, and that no tool calls a method that writes.
 - `AiAccessTests`: AI on the IIS site: nobody by default, listed Jira accounts, API keys only, listed addresses, no key over http, nothing of the server's own computer.
+- `SyncPlannerTests`: what a sync does with one item, for every row of the table in `docs/BACKUP_SYNC.md`.
+- `SyncTests` (with `SyncCopy`): a site and a desktop, each with its own database and encryption keys, linked and synced: conflicts, passwords, a sync that is cut off, a site put back from an old copy, other people's rows.
+- `SyncSignInTests`: who gets into `/api/sync`: https or the same computer, the right version, a token, only on the site.
+- `BackupTests`: backups of one account and of the whole site, restoring, and data files of version 1.
 - `AiAssistantTests`: the Jira assistant from question to answer with a scripted AI: what is shown is what is sent, steps, limits, blocked projects, unknown issue keys.
 - `JiraStatisticsTests`: Statistics: the review's points against its own report, late logs, reasons for late work, every figure against its list; the sync on the real migrations: only what changed, failures, other people's rows.
 - `JiraClientTests`: what the Jira client sends, against a small server on this computer.

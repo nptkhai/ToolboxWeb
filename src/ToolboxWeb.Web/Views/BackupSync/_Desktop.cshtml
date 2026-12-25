@@ -1,0 +1,107 @@
+@using ToolboxWeb.Web.Controllers
+@using ToolboxWeb.Web.Extensions
+@using ToolboxWeb.Web.Services.Sync
+@model BackupSyncPageViewModel
+@* A desktop: linking it with the IIS site, then syncing. The preview is drawn by backup-sync.js. *@
+@{
+    var link = Model.Link;
+    var (tone, status) = link switch
+    {
+        null => ("is-neutral", "BackupSync.Status.None"),
+        { LastError: not null } => ("is-danger", "BackupSync.Status.Error"),
+        { NeedsReview: true } or { FirstDone: false } => ("is-warning", "BackupSync.Status.Review"),
+        _ => ("is-success", "BackupSync.Status.Linked")
+    };
+}
+@if (link?.Offer is { } offer)
+{
+    <section class="tbx-panel backup-sync-offer" aria-labelledby="offer-title">
+        <div class="tbx-panel-body settings-body">
+            <h2 class="tbx-panel-title settings-title" id="offer-title"><tbx-icon name="inbox" />@T["BackupSync.Offer.Title"]</h2>
+            <p class="settings-intro">@T["BackupSync.Offer.Text", offer.SentAtUtc.ToDisplayAppDateTime()]</p>
+            <div class="settings-actions">
+                <button type="button" class="btn btn-primary" disabled="@Model.IsReadOnly" data-restore="@offer.BackupId" data-restore-from="Site" data-restore-name="@T["BackupSync.Offer.Name"]"><tbx-icon name="eye" />@T["BackupSync.Offer.Open"]</button>
+                <form asp-controller="BackupSync" asp-action="DismissOffer" method="post">
+                    <button type="submit" class="btn btn-outline-secondary">@T["BackupSync.Offer.Dismiss"]</button>
+                </form>
+            </div>
+        </div>
+    </section>
+}
+<section class="tbx-panel" id="sync" aria-labelledby="sync-title">
+    <header class="tbx-panel-header">
+        <h2 class="tbx-panel-title settings-title" id="sync-title"><tbx-icon name="refresh-cw" />@T["BackupSync.Sync.Title"]</h2>
+        <span class="tbx-pill @tone">@T[status]</span>
+    </header>
+    <div class="tbx-panel-body settings-body">
+        @if (link is null)
+        {
+            <p class="settings-intro">@T["BackupSync.Link.Intro"]</p>
+            <ol class="backup-sync-steps">
+                <li>@T["BackupSync.Link.Step1"]</li>
+                <li>@T["BackupSync.Link.Step2"]</li>
+                <li>@T["BackupSync.Link.Step3"]</li>
+            </ol>
+            <form asp-controller="BackupSync" asp-action="Link" method="post" class="settings-form" novalidate>
+                <div class="tbx-field">
+                    <label class="tbx-field-label" for="link-code">@T["BackupSync.Link.Code"]</label>
+                    <textarea class="form-control backup-sync-code" id="link-code" name="code" rows="3" autocomplete="off" spellcheck="false" required aria-describedby="link-code-error"></textarea>
+                    <span class="tbx-field-error" id="link-code-error">@(Model.LinkError is null ? null : T["Sync.Error." + Model.LinkError].Value)</span>
+                </div>
+                <div class="settings-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@Model.IsReadOnly"><tbx-icon name="link" />@T["BackupSync.Link.Submit"]</button>
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="settings-status"><tbx-icon name="circle-check" />@T["BackupSync.Sync.LinkedWith", link.ServerUrl, link.AccountName ?? "—"]</p>
+            @if (link.LastError is not null)
+            {
+                <div class="tbx-error-state" role="alert"><tbx-icon name="circle-alert" /><span>@T["Sync.Error." + link.LastError]</span></div>
+            }
+            @if (link.LastSyncAtUtc is { } last)
+            {
+                <p class="settings-meta">@T["BackupSync.Sync.Last", last.ToDisplayAppDateTime()] @(link.LastResult is null ? null : BackupText.Result(link.LastResult, T))</p>
+            }
+            else
+            {
+                <p class="settings-intro">@T["BackupSync.Sync.FirstHint"]</p>
+            }
+            <div class="settings-actions" data-sync data-run-url="@Url.Action("Run", "BackupSync")" data-preview-url="@Url.Action("Preview", "BackupSync")">
+                <button type="button" class="btn btn-primary" disabled="@Model.IsReadOnly" data-sync-run="Both"><tbx-icon name="refresh-cw" />@T["BackupSync.Sync.Run"]</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@Model.IsReadOnly" data-sync-run="Pull"><tbx-icon name="arrow-down" />@T["BackupSync.Sync.Pull"]</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@Model.IsReadOnly" data-sync-run="Push"><tbx-icon name="arrow-up" />@T["BackupSync.Sync.Push"]</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@Model.IsReadOnly" data-sync-preview="Both"><tbx-icon name="eye" />@T["BackupSync.Sync.Preview"]</button>
+            </div>
+            <p class="settings-result" role="status" aria-live="polite" data-sync-result></p>
+            <div class="backup-sync-preview" data-sync-preview-area hidden>
+                <p class="settings-intro" data-preview-note></p>
+                <div data-preview-body></div>
+                <div class="settings-actions">
+                    <button type="button" class="btn btn-primary" data-sync-confirm><tbx-icon name="check" />@T["BackupSync.Preview.Confirm"]</button>
+                    <button type="button" class="btn btn-outline-secondary" data-sync-cancel>@T["Action.Cancel"]</button>
+                </div>
+            </div>
+
+            <form asp-controller="BackupSync" asp-action="SetAuto" method="post" class="backup-sync-auto" data-no-unsaved data-auto-form>
+                <div class="tbx-field">
+                    <label class="tbx-field-label" for="sync-auto">@T["BackupSync.Auto.Label"]</label>
+                    <select class="form-select" id="sync-auto" name="minutes" disabled="@Model.IsReadOnly" aria-describedby="sync-auto-hint">
+                        @foreach (var minutes in SyncClientService.AutoChoices)
+                        {
+                            <option value="@minutes" selected="@(minutes == link.AutoMinutes)">@(minutes == 0 ? T["BackupSync.Auto.Off"] : T["BackupSync.Auto.Every", minutes])</option>
+                        }
+                    </select>
+                    <span class="tbx-field-hint" id="sync-auto-hint">@T["BackupSync.Auto.Hint"]</span>
+                </div>
+            </form>
+
+            <form asp-controller="BackupSync" asp-action="Unlink" method="post" class="settings-remove">
+                <button type="submit" class="btn btn-outline-danger"
+                        data-confirm="@T["BackupSync.Unlink.Confirm", link.ServerUrl]" data-confirm-title="@T["BackupSync.Unlink"]"
+                        data-confirm-ok="@T["BackupSync.Unlink"]"><tbx-icon name="x" />@T["BackupSync.Unlink"]</button>
+            </form>
+        }
+    </div>
+</section>

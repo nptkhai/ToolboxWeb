@@ -174,7 +174,7 @@ Chủ dự án chốt: **bản Desktop chỉ phát hành cho người dùng ở 
 - License phía client có thể bị bẻ khóa (app .NET dịch ngược được).
 - Bỏ đăng nhập trên desktop nghĩa là ai dùng tài khoản Windows đó đều thấy dữ liệu; có tùy chọn khóa bằng PIN.
 - Máy chính là điểm duy nhất cho kích hoạt và cập nhật; máy đã kích hoạt vẫn chạy khi máy chính tắt.
-- Mỗi máy một DB: không đồng bộ giữa desktop và điện thoại (đúng yêu cầu, nhưng cần nói rõ với người dùng).
+- Mỗi máy một DB. Từ 25/12/2026 desktop đồng bộ hai chiều được với tài khoản trên site IIS chế độ Server (`docs/BACKUP_SYNC.md`); bản Web và điện thoại không có dữ liệu riêng nên không đồng bộ.
 - iOS chỉ hỗ trợ PWA hạn chế; app iOS thật cần tài khoản Apple Developer.
 
 ## Trạng thái M1 (14/11/2026)
@@ -364,5 +364,6 @@ Cách phát hành từng bước ở `docs/RELEASE.md`. Dựng toàn bộ trên 
 - **Xuất/nhập dữ liệu** (`DataTransferService`, Tài khoản > Dữ liệu cá nhân):
   - xuất ghi chú, việc cần làm, phiên tập trung, liên kết, prompt, ảnh đại diện (không gồm mật khẩu máy chủ);
   - nhập có xem trước và xác nhận, bỏ qua mục đã có.
+  - Từ 1.3.0, file là `toolkit.export` version 2 (vẫn đọc version 1), và có trang Sao lưu & đồng bộ để ghép desktop với site IIS: `docs/BACKUP_SYNC.md`.
 - **Chưa kiểm tra được:** cài, cập nhật, gỡ trên Windows thật; cửa sổ Edge `--app`; HTTPS thật trên IIS.
 

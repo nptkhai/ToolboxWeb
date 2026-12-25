@@ -57,6 +57,8 @@ dotnet run --project src\ToolkitLicense.Web\ToolkitLicense.Web.csproj
 
 Running everything on one Windows machine for a LAN (license server, web site, desktop installs, phones), step by step: `docs/LAN_SETUP.md`.
 
+Backups, and syncing a desktop with an account of the IIS site: `docs/BACKUP_SYNC.md`. Putting the whole site back from a backup: `tools/backup/restore-server.ps1`.
+
 Desktop installer and updates (Velopack): `tools/release/publish-desktop.ps1` builds `ToolkitApp-win-Setup.exe` and the update packages, which are uploaded to the license server. Steps, signing and free HTTPS are in `docs/RELEASE.md`.
 
 ## Source Layout
@@ -75,7 +77,7 @@ The solution has two web apps: `src/ToolboxWeb.Web` (Toolkit itself, described b
 - `Content/`: CSS, JavaScript, images, and frontend libraries.
 - `docs/`: architecture and prompt guidance for maintainers. `docs/UI_UX_REVIEW.md` holds the UI/UX review and the agreed roadmap.
 - `tests/ui/`: Playwright UI check (console errors, overflow, labels, small text, screenshots). See `tests/ui/README.md`.
-- `tests/ToolboxWeb.Tests/`: C# tests (xUnit) of the AI parts, run with `dotnet test tests/ToolboxWeb.Tests/ToolboxWeb.Tests.csproj`.
+- `tests/ToolboxWeb.Tests/`: C# tests (xUnit) of the AI parts, statistics, backups and syncing, run with `dotnet test tests/ToolboxWeb.Tests/ToolboxWeb.Tests.csproj`.
 - `tests/js/`: tests of the pure JavaScript rules, run with `node --test tests/js/<name>.test.js` (Node only, no packages).
 
 ## Third-party licenses

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
+using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Enums;
 using ToolboxWeb.Web.Infrastructure.Hosting;
@@ -165,14 +166,12 @@ public partial class PersonalDataModel : ManagePageModel
             System.IO.File.Delete(path);
         }
 
-        var summary = _localizer["DataTransfer.Imported", Count(result, "Notes"), Count(result, "Checklist"), Count(result, "FocusSessions"),
-            Count(result, "QuickLinks"), Count(result, "Prompts")].Value;
+        var summary = _localizer["DataTransfer.Imported", result.NewOf(SyncKinds.Note), result.NewOf(SyncKinds.Todo), result.NewOf(SyncKinds.Focus),
+            result.NewOf(SyncKinds.Link), result.NewOf(SyncKinds.Prompt)].Value;
         await _activityLog.LogAsync(user.Id, ActivityActionType.Create, ActivityEntityType.UserProfile, null, summary);
         StatusMessage = summary;
         return RedirectToPage();
     }
-
-    private static int Count(DataTransferPreview preview, string kind) => preview.Counts.FirstOrDefault(x => x.Kind == kind)?.New ?? 0;
 
     // Importing writes app data, so an ended desktop license refuses it like any other write.
     private string? ReadOnlyLicense() =>

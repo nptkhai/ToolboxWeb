@@ -64,6 +64,7 @@
     var promptData = JsonSerializer.Serialize(Model.Templates.Select(x => new
     {
         id = x.Id,
+        version = ToolboxWeb.Web.Services.Sync.FormVersion.Of(x),
         name = x.Name,
         category = x.Category.ToString(),
         categoryText = x.Category.Localize(T),
@@ -262,6 +263,7 @@
             <input type="hidden" name="ReturnCategory" value="@categoryKey" />
             <input type="hidden" name="ReturnSearch" value="@query.Search" />
             <input type="hidden" name="Id" value="@Model.Form.Id" data-field="id" />
+            <input type="hidden" name="Version" value="@Model.Form.Version" data-field="version" />
             <div class="modal-header">
                 <h2 class="modal-title fs-5" id="prompt-form-title" data-prompt-form-title>@(Model.IsEditing ? T["PromptTemplates.EditPrompt"] : T["PromptTemplates.CreatePrompt"])</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>

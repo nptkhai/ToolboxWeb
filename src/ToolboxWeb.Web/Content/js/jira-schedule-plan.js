@@ -37,6 +37,18 @@
             return { get: () => input.value, set: (iso) => { input.value = iso || ''; } };
         }
 
+        const heldFor = (why) => board.tasks().filter((task) => task.held === why);
+        /** The tasks a plan works with. Work that waits for its log stays out, unless the person says it was not done yet. */
+        const tasksFor = (keep) => (keep ? board.tasks() : board.tasks().map((task) => (task.held === 'log' ? Object.assign({}, task, { held: '' }) : task)));
+
+        /** The box that keeps it, on every time a dialog opens: the other way round must be meant. */
+        function drawHeld(box, input) {
+            const list = heldFor('log');
+            box.hidden = !list.length;
+            box.querySelector('label').textContent = fmt(text['Plan.KeepHeld'], number(list.length), hours(list.reduce((sum, task) => sum + task.need, 0)));
+            return !list.length || input.checked;
+        }
+
         /** What a plan did, as the banner above the board tells it. */
         function outcome(plan, patches, draftTasks) {
             const placed = Array.from(patches.values()).filter((x) => x.date).length;
@@ -64,7 +76,7 @@
         const auto = (function () {
             const panel = document.getElementById('sch-auto');
             const find = (name) => panel.querySelector(`[data-sch-auto-${name}]`);
-            const els = { form: find('form'), groups: find('groups'), extra: find('extra'), preview: find('preview'), ok: find('ok'), keep: document.getElementById('sch-auto-keep'), skip: document.getElementById('sch-auto-skip'), weeks: find('weeks'), error: find('error') };
+            const els = { form: find('form'), groups: find('groups'), extra: find('extra'), preview: find('preview'), ok: find('ok'), keep: document.getElementById('sch-auto-keep'), skip: document.getElementById('sch-auto-skip'), held: document.getElementById('sch-auto-held'), heldBox: find('held-box'), weeks: find('weeks'), error: find('error') };
             const inputs = { start: document.getElementById('sch-auto-start'), limit: document.getElementById('sch-auto-limit'), budget: document.getElementById('sch-auto-budget') };
             const start = datePicker(inputs.start, () => { drawAll(); update(); });
             // id → { on, value }: work without an estimate, and parents without a subtask, to plan too
@@ -74,8 +86,8 @@
             let timer = 0;
             const api = () => window.bootstrap?.Offcanvas.getOrCreateInstance(panel);
 
-            /** Work of earlier weeks, while it is left out: it is neither planned nor offered. */
-            const skips = (task) => els.skip.checked && rules.ofEarlierWeek(task, start.get() || board.today());
+            /** Work of earlier weeks, while it is left out, and work that waits for its log: neither planned nor offered. */
+            const skips = (task) => task.held === 'status' || (task.held && els.held.checked) || (els.skip.checked && rules.ofEarlierWeek(task, start.get() || board.today()));
             const candidates = () => board.tasks().filter((task) => task.open && !task.virtual);
             const missing = () => board.tasks().filter((task) => !skips(task) && task.open && !task.waiting && !task.locked && !task.estimated && !(task.virtual && task.date));
 
@@ -88,6 +100,7 @@
                 weeks = settings.weeks;
                 els.keep.checked = prefs.keepDated;
                 els.skip.checked = prefs.skipEarlier;
+                els.held.checked = true;
                 extra = new Map();
                 drawAll();
                 update();
@@ -229,7 +242,7 @@
                 const error = !from ? text['Auto.StartWrong'] : from < today ? text['Auto.StartPast'] : rules.daysBetween(today, from) > 60 ? text['Auto.StartFar']
                     : !(limit >= 0.5 && limit <= 24) ? text['Auto.LimitWrong'] : !(weekHours >= 1 && weekHours <= 100) ? text['Auto.BudgetWrong']
                         : asked().some(([, x]) => !estimateOf(x.value)) ? text['Auto.EstimateWrong'] : '';
-                return { error, settings: prefs.settings, today, minute: board.minute(), order: prefs.order, start: from, weeks, limit, weekHours, keepDated: els.keep.checked, skipEarlier: els.skip.checked };
+                return { error, settings: prefs.settings, today, minute: board.minute(), order: prefs.order, start: from, weeks, limit, weekHours, keepDated: els.keep.checked, skipEarlier: els.skip.checked, past: board.context().past };
             }
 
             function work() {
@@ -240,7 +253,10 @@
                 els.preview.hidden = Boolean(with_.error);
                 if (with_.error) return;
                 const wanted = new Map(asked());
-                const tasks = board.tasks().map((task) => {
+                const keep = drawHeld(els.heldBox, els.held);
+                const waiting = keep ? heldFor('log').length : 0;
+                const logged = heldFor('status').length;
+                const tasks = tasksFor(keep).map((task) => {
                     const own = wanted.get(task.id);
                     const estimate = own ? estimateOf(own.value) : null;
                     return estimate ? Object.assign({}, task, { estimate, estimated: true, need: Math.max(0, estimate - task.logged), load: Math.max(0, estimate - task.logged) }) : task;
@@ -253,7 +269,9 @@
                 els.preview.innerHTML = `<p><strong>${esc(plan.moves.size ? fmt(text['Auto.Preview'], number(plan.moves.size)) : text['Plan.Nothing'])}</strong></p>`
                     + (made ? `<p>${esc(fmt(text['Auto.PreviewMade'], number(made)))}</p>` : '')
                     + (full ? `<p class="wf-move-warn">${icon('triangle-alert')}<span>${esc(fmt(text['Auto.PreviewFull'], number(full), number(weeks)))}</span></p>` : '')
-                    + (plan.skipped.length ? `<p class="wf-muted">${esc(fmt(text['Auto.PreviewSkipped'], number(plan.skipped.length)))}</p>` : '');
+                    + (plan.skipped.length ? `<p class="wf-muted">${esc(fmt(text['Auto.PreviewSkipped'], number(plan.skipped.length)))}</p>` : '')
+                    + (waiting ? `<p class="wf-muted">${esc(fmt(text['Auto.PreviewHeld'], number(waiting)))}</p>` : '')
+                    + (logged ? `<p class="wf-muted">${esc(fmt(text['Auto.PreviewLogged'], number(logged)))}</p>` : '');
                 els.ok.disabled = !plan.moves.size && !wanted.size;
             }
 
@@ -341,6 +359,10 @@
                 board.savePrefs();
                 update();
             });
+            els.held.addEventListener('change', () => {
+                drawAll();
+                update();
+            });
             els.skip.addEventListener('change', () => {
                 prefs.skipEarlier = els.skip.checked;
                 board.savePrefs();
@@ -356,14 +378,20 @@
             const modal = document.getElementById('sch-compact-modal');
             const lateBox = modal.querySelector('[data-sch-compact-late-box]');
             const late = document.getElementById('sch-compact-late');
+            const heldBox = modal.querySelector('[data-sch-compact-held-box]');
+            const keepHeld = document.getElementById('sch-compact-held');
             const ok = modal.querySelector('[data-sch-compact-ok]');
             const plans = {};
 
-            const options = (mode) => ({ settings: prefs.settings, today: board.today(), minute: board.minute(), mode, withLate: !lateBox.hidden && late.checked });
+            const options = (mode) => ({ settings: prefs.settings, today: board.today(), minute: board.minute(), mode, withLate: !lateBox.hidden && late.checked, past: board.context().past });
 
             function update() {
+                const tasks = tasksFor(drawHeld(heldBox, keepHeld));
+                const count = tasks.filter((task) => board.isLate(task) && rules.movable(task)).length;
+                lateBox.hidden = !count;
+                lateBox.querySelector('label').textContent = fmt(text['Compact.WithLate'], number(count));
                 ['all', 'over'].forEach((mode) => {
-                    const plan = plans[mode] = rules.compactPlan(board.tasks(), options(mode));
+                    const plan = plans[mode] = rules.compactPlan(tasks, options(mode));
                     const count = plan.moves.size;
                     modal.querySelector(`[data-sch-compact-count="${mode}"]`).textContent = (count ? fmt(text['Compact.Count'], number(count)) : text['Compact.None'])
                         + (plan.left.length ? ' ' + fmt(text['Compact.Left'], number(plan.left.length)) : '');
@@ -375,7 +403,7 @@
 
             modal.addEventListener('change', (event) => {
                 if (event.target.name === 'sch-compact') prefs.compact = event.target.value;
-                else prefs.withLate = late.checked;
+                else if (event.target === late) prefs.withLate = late.checked;
                 board.savePrefs();
                 update();
             });
@@ -390,10 +418,8 @@
 
             return {
                 open() {
-                    const count = board.tasks().filter((task) => board.isLate(task) && rules.movable(task)).length;
-                    lateBox.hidden = !count;
                     late.checked = prefs.withLate;
-                    lateBox.querySelector('label').textContent = fmt(text['Compact.WithLate'], number(count));
+                    keepHeld.checked = true;
                     update();
                     show('sch-compact-modal');
                 }

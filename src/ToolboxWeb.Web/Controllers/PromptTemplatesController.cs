@@ -9,6 +9,7 @@ using ToolboxWeb.Web.Enums;
 using ToolboxWeb.Web.Extensions;
 using ToolboxWeb.Web.Infrastructure.Time;
 using ToolboxWeb.Web.Services;
+using ToolboxWeb.Web.Services.Sync;
 using ToolboxWeb.Web.ViewModels;
 using ToolboxWeb.Web.Infrastructure.Hosting;
 
@@ -59,6 +60,7 @@ public class PromptTemplatesController : Controller
             page.Form = new PromptTemplateFormViewModel
             {
                 Id = template.Id,
+                Version = FormVersion.Of(template),
                 Name = template.Name,
                 Category = template.Category,
                 Description = template.Description,
@@ -96,9 +98,12 @@ public class PromptTemplatesController : Controller
         }
 
         var updated = await _prompts.UpdateAsync(_currentUser.UserId, form);
-        TempData[updated ? TempDataKeys.SuccessMessage : TempDataKeys.ErrorMessage] = updated
-            ? _localizer["Flash.PromptUpdated"].Value
-            : _localizer["Flash.PromptNotFound"].Value;
+        TempData[updated == PromptUpdate.NotFound ? TempDataKeys.ErrorMessage : TempDataKeys.SuccessMessage] = _localizer[updated switch
+        {
+            PromptUpdate.NotFound => "Flash.PromptNotFound",
+            PromptUpdate.SavedOverNewer => "Flash.SavedOverNewer",
+            _ => "Flash.PromptUpdated"
+        }].Value;
         return RedirectToList(form.ReturnCategory, form.ReturnSearch);
     }
 

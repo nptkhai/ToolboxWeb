@@ -77,6 +77,24 @@ public sealed class JiraLogDay
 /// <summary>Start: minutes after midnight.</summary>
 public sealed record JiraLogDayEntry(string Key, int Start, long Seconds);
 
+/// <summary>
+/// What the Schedule screen needs to know about past days (GET /JiraSchedule/Past). A due date says
+/// when work was planned; only the logs say how full a day really was.
+/// </summary>
+public sealed class JiraPastLogs
+{
+    /// <summary>The first day that was read, yyyy-MM-dd.</summary>
+    public string From { get; init; } = string.Empty;
+
+    /// <summary>One entry per day and issue, today's too.</summary>
+    public List<JiraPastLog> Logs { get; init; } = [];
+
+    /// <summary>Project key → how many days back a log is taken; a project without a limit is missing. Null when the limits could not be read.</summary>
+    public Dictionary<string, int>? DaysBack { get; init; }
+}
+
+public sealed record JiraPastLog(string Date, string Key, long Seconds);
+
 /// <summary>Body of POST /JiraRequests/Worklog: one log on one issue.</summary>
 public sealed class JiraLogRequest
 {

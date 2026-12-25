@@ -2,10 +2,12 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web;
+using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Enums;
 using ToolboxWeb.Web.Infrastructure.Notes;
+using ToolboxWeb.Web.Services.Sync;
 using ToolboxWeb.Web.ViewModels;
 
 namespace ToolboxWeb.Web.Services;
@@ -30,7 +32,8 @@ public static class NoteSorts
 }
 
 /// <summary>Outcome of a create or update. <see cref="GroupId"/> is the top-level note to show next.</summary>
-public sealed record NoteSaveResult(bool Succeeded, int? GroupId = null, int? NoteId = null, string? Error = null)
+/// <param name="KeptOther">The note had changed since the form was opened; that version can be taken back (ISyncConflictService).</param>
+public sealed record NoteSaveResult(bool Succeeded, int? GroupId = null, int? NoteId = null, string? Error = null, bool KeptOther = false)
 {
     public static NoteSaveResult Fail(string error) => new(false, Error: error);
 }
@@ -77,14 +80,17 @@ public class NoteService : INoteService
     private readonly ApplicationDbContext _db;
     private readonly IActivityLogService _activityLog;
     private readonly INoteSecretProtector _secrets;
+    private readonly ISyncConflictService _replaced;
     private readonly IStringLocalizer<SharedResource> _localizer;
 
     public NoteService(
         ApplicationDbContext db,
         IActivityLogService activityLog,
         INoteSecretProtector secrets,
-        IStringLocalizer<SharedResource> localizer)
+        IStringLocalizer<SharedResource> localizer,
+        ISyncConflictService replaced)
     {
+        _replaced = replaced;
         _db = db;
         _activityLog = activityLog;
         _secrets = secrets;
@@ -267,6 +273,13 @@ public class NoteService : INoteService
             ? await _db.Notes.FirstOrDefaultAsync(x => x.UserId == userId && x.Id == parentId)
             : null;
 
+        // A sync changed it after this form was opened. What was typed is saved; the other version can be taken back.
+        var changedSince = model.Version is { Length: > 0 } && model.Version != FormVersion.Of(note);
+        if (changedSince)
+        {
+            await _replaced.KeepCurrentAsync(userId, SyncKinds.Note, note.SyncId);
+        }
+
         note.Title = model.Title.Trim();
         note.Content = ContentOf(EffectiveFormat(model.Format, parent), model);
 
@@ -295,7 +308,7 @@ public class NoteService : INoteService
         await _activityLog.LogAsync(userId, ActivityActionType.Update, ActivityEntityType.Note, note.Id.ToString(),
             _localizer["ActivityLog.NoteUpdatedSummary", note.Title].Value);
 
-        return new NoteSaveResult(true, note.ParentId ?? note.Id, note.Id);
+        return new NoteSaveResult(true, note.ParentId ?? note.Id, note.Id, KeptOther: changedSince);
     }
 
     public async Task<NoteDeleteResult?> DeleteAsync(string userId, int id)
@@ -463,6 +476,7 @@ public class NoteService : INoteService
     private static NoteDetailViewModel ToDetail(Note note, IReadOnlyList<Note> children) => new()
     {
         Id = note.Id,
+        Version = FormVersion.Of(note),
         Title = note.Title,
         Content = note.Content,
         Format = NoteFormatCatalog.Get(note.Format),
@@ -474,6 +488,7 @@ public class NoteService : INoteService
         Children = children.Select(child => new NoteChildViewModel
         {
             Id = child.Id,
+            Version = FormVersion.Of(child),
             Title = child.Title,
             Content = child.Content,
             Format = NoteFormatCatalog.Get(child.Format),

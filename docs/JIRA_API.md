@@ -111,7 +111,7 @@ for issue in found["issues"]:
 | Trạng thái và bước của một workflow | `/rest/projectconfig/1/workflow?workflowName=...&projectKey=...` | Danh mục, Quy trình |
 | WorklogPRO: thuộc tính của log (ô OT "Over Time?" có id 1) | `/rest/com.deniz.jira.worklog/1.0/attr/`, `/attr/applicable/{key}` | Yêu cầu (log giờ) |
 | WorklogPRO: log kèm thuộc tính | `/rest/com.deniz.jira.worklog/1.0/worklog/{worklogId}`, `/worklog/issue/{key}` | Yêu cầu (log giờ; chỉ dùng đường dẫn đầu) |
-| WorklogPRO: giới hạn số ngày được log | `/rest/com.deniz.jira.worklog/1.0/periods/limits` | Yêu cầu (log giờ) |
+| WorklogPRO: giới hạn số ngày được log | `/rest/com.deniz.jira.worklog/1.0/periods/limits` | Yêu cầu, Lập lịch (log giờ, ngày đã qua) |
 | WorklogPRO: vai trò được miễn giới hạn ngày | `/rest/com.deniz.jira.worklog/1.0/periods/exempt`, `/periods/roles/exempt` | Yêu cầu (log giờ; chỉ dùng đường dẫn đầu) |
 | WorklogPRO: các kỳ log và kỳ đã khóa | `/rest/com.deniz.jira.worklog/1.0/periods` | |
 | WorklogPRO: quyền log của mình trên một issue, kèm vai trò trong dự án | `/rest/com.deniz.jira.worklog/1.0/issues/worklog/permission?issueKey={key}` | Yêu cầu (log giờ) |
@@ -139,7 +139,7 @@ for issue in found["issues"]:
 - `resolutiondate` và `resolution` **trống ở phần lớn subtask đã Done** (906/983 việc của một tài khoản): ngày hoàn thành phải đọc từ `changelog`, lần cuối chuyển sang trạng thái hiện tại (25/12/2026).
 - Log (worklog) có cả `started` (lúc làm) và `created` (lúc ghi log), nên tính được log ghi trễ. `fields.project` trong kết quả tìm kiếm có sẵn `projectCategory` (25/12/2026).
 - Hỏi riêng `fields=updated` cho cả năm (khoảng 1.500 issue) mất 2–4 giây: so với lần đọc trước để chỉ đọc lại issue đã đổi. Thêm subtask **không** làm `updated` của issue cha đổi, nên số subtask phải hỏi lại mỗi lần (25/12/2026).
-- JQL dùng được: `issuetype in subTaskIssueTypes()`, `issuetype in standardIssueTypes()`, `status was "..."`, `worklogAuthor = currentUser()`, `worklogDate >= -30d`, `parent = {key}`, `parent in ({key}, {key})`, `updated >= -30d`, `due < startOfDay()`, `due is EMPTY`, `originalEstimate is EMPTY`, `status changed DURING ("yyyy-MM-dd", "yyyy-MM-dd")`.
+- JQL dùng được: `issuetype in subTaskIssueTypes()`, `issuetype in standardIssueTypes()`, `status was "..."`, `worklogAuthor = currentUser()`, `worklogDate >= -30d`, `worklogDate >= "yyyy-MM-dd" AND worklogDate <= "yyyy-MM-dd"` (25/12/2026), `parent = {key}`, `parent in ({key}, {key})`, `updated >= -30d`, `due < startOfDay()`, `due is EMPTY`, `originalEstimate is EMPTY`, `status changed DURING ("yyyy-MM-dd", "yyyy-MM-dd")`.
 - Epic Link là trường tùy chỉnh có `schema.custom` = `com.pyxis.greenhopper.jira:gh-epic-link`. Epic không có Epic Link; Epic con nối với Epic cha bằng liên kết `Parent-Child`. Subtask có thể gắn thẳng vào Epic (24/12/2026).
 - Đọc cả dự án: một lượt trả tối đa 1.000 issue; chỉ xin trường cần dùng, vì thêm `issuelinks` và `subtasks` làm chậm khoảng 3 lần (24/12/2026).
 - **Chỉ dò API ở `/rest/...`.** Liên kết `.jspa` có `atl_token` trong trang Jira là lệnh ghi dù gọi bằng `GET` (ví dụ `UpdateMyJiraHome.jspa` đổi trang chủ của tài khoản): không gọi khi dò script hay trang (24/12/2026).

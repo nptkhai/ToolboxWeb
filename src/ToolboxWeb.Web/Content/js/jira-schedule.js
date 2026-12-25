@@ -9,6 +9,10 @@
 // - The tabs in the side panel (the subtask, its parent, workflow) with files and comments are
 //   Content/js/jira-issue-view.js.
 // - Cards ticked on any day are logged and moved together: each log goes to the day of its card.
+// - A past day shows what was really logged (GET /JiraSchedule/Past, read after the board). While
+//   hours are missing and a log still goes there it takes work again: a task put there ("placed")
+//   waits for its log, is written by the log dialog only, and never by jira-schedule-save.js.
+//   jira-schedule-fill.js offers what may have been done that day.
 // Locks and settings stay in this browser. Nothing reloads on a timer.
 (function (window, document) {
     'use strict';
@@ -28,7 +32,7 @@
     const els = {
         week: find('week'), load: find('week-load'), prev: find('prev'), next: find('next'), today: find('today'), weeks: find('weeks'), refresh: find('refresh'), settings: find('settings'), unlockAll: find('unlock-all'),
         compact: find('compact'), auto: find('auto'), notes: find('notes'), summary: find('summary'), body: find('body'), search: find('search'), pool: find('pool'), poolCount: find('pool-count'),
-        poolToggle: find('pool-toggle'), days: find('days'), board: find('board'), bar: find('bar'), barText: find('bar-text'), undo: find('undo'), discard: find('discard'), save: find('save'),
+        poolToggle: find('pool-toggle'), days: find('days'), board: find('board'), bar: find('bar'), barText: find('bar-text'), undo: find('undo'), discard: find('discard'), save: find('save'), logPlaced: find('log-placed'),
         drawer: document.getElementById('sch-drawer'), drawerTitle: find('drawer-title'), drawerBody: find('drawer-body'), live: find('live'), bulk: find('bulk')
     };
 
@@ -60,8 +64,14 @@
         checked: new Set(),     // ids of the cards ticked to log or move together, on any week
         dragging: null,
         token: 0,
-        loadedAt: null
+        loadedAt: null,
+        past: null,             // rules.pastOf: what was logged, and how far back a log goes; null until it is read
+        pastStatus: 'loading',  // loading | ready | error
+        settled: new Set()      // ids just logged: what the draft said of their past day is done
     };
+
+    /** What the rules need to judge a day. */
+    const dayContext = () => ({ settings: state.prefs.settings, today: state.today, past: state.past });
 
     // ------------------------------------------------------------------ helpers
 
@@ -133,7 +143,7 @@
         const jiraEstimate = virtual ? null : issue.estimateHours || null;
         const estimate = own.estimate ?? jiraEstimate;
         const logged = virtual ? 0 : issue.loggedHours || 0;
-        return {
+        const task = {
             id: row.id, key: issue.key, row, issue, parent, virtual, open, jiraDate, jiraEstimate, estimate, logged,
             project: issue.project, title: issue.summary,
             date: own.date !== undefined ? own.date : jiraDate,
@@ -147,8 +157,12 @@
             priority: issue.priority,
             parentKey: parent?.key || issue.parent, parentDue: parent && parent.statusCategory !== 'done' ? parent.dueDate || null : null,
             parentCreated: parent?.created || null, parentStage: row.stage || 'none',
-            changed: draft.has(row.id)
+            changed: draft.has(row.id),
+            // Put on a past day here: the log dialog writes it, with its log.
+            placed: !virtual && Boolean(own.date) && own.date < state.today && own.date !== jiraDate
         };
+        task.held = rules.heldFor(task, dayContext());
+        return task;
     }
 
     const allTasks = (draft) => state.rows.map((row) => taskOf(row, draft));
@@ -157,11 +171,16 @@
     const taskById = (id) => tasks().find((x) => x.id === id) || null;
     /** Open work of a past day. It shows on that day while its week is on show, else in the "late" list. */
     const isLate = (task) => task.open && Boolean(task.date) && task.date < state.today;
+    /** Late, and not only waiting for its log or its status. */
+    const isOverdue = (task) => isLate(task) && !task.held;
     const onBoard = (task) => Boolean(task.date) && (!isLate(task) || rules.monday(task.date) === state.week);
     const loadOf = (list) => rules.round(list.reduce((sum, task) => sum + task.load, 0));
     const onDay = (iso) => tasks().filter((task) => task.date === iso && onBoard(task)).sort(rules.inDay);
     const limitOf = (iso) => (rules.isWorkday(iso, state.prefs.settings) ? rules.hoursPerDay(state.prefs.settings) : 0);
-    const weekLoad = (monday) => loadOf(tasks().filter((task) => task.date && rules.monday(task.date) === monday));
+    const weekLoad = (monday) => rules.weekLoad(tasks(), monday, dayContext());
+    const waitsForLog = (task) => task.held === 'log';
+    const heldOn = (iso) => tasks().filter((task) => waitsForLog(task) && task.date === iso);
+    const roomOn = (iso) => rules.pastRoom(tasks(), iso, dayContext());
 
     function shownDays() {
         const held = new Set(tasks().filter(onBoard).map((task) => task.date));
@@ -188,9 +207,21 @@
         if (!task.open) return text['Why.done'];
         if (task.locked) return text['Why.locked'];
         // Back to the day Jira has is no new plan, even when that day is over.
-        if (date && date < state.today && date !== task.jiraDate) return text['Why.past'];
+        if (date && date < state.today && date !== task.jiraDate) return pastWhy(task, date);
         if (date && date !== task.jiraDate && state.prefs.settings.off.includes(date)) return text['Why.off'];
         return '';
+    }
+
+    function pastWhy(task, date) {
+        const why = rules.pastRefusal(task, date, tasks(), dayContext());
+        if (!why) return '';
+        if (why === 'unread') return text[state.pastStatus === 'loading' ? 'Why.pastReading' : 'Why.pastUnread'];
+        if (why === 'old') {
+            const limit = state.past.daysBack[task.project];
+            return limit === undefined ? text['Why.pastFar'] : fmt(text['Why.pastOld'], task.project, number(limit), dayName(date));
+        }
+        if (why === 'full') return fmt(text['Why.pastFull'], dayName(date), hours(rules.loggedOn(date, state.past)), hours(loadOf(heldOn(date))));
+        return text[why === 'off' ? 'Why.off' : 'Why.pastSubtask'];
     }
 
     /** Several changes as one step of undo. patches: Map id → { date?, estimate? }. */
@@ -247,7 +278,8 @@
         // A new subtask is always estimated; it can be changed before it is created.
         if (task.virtual && date && !task.estimated) patch.estimate = state.prefs.settings.estimate;
         change(new Map([[id, patch]]));
-        say(date ? fmt(text['Said.moved'], task.key, fullDay(date), hours(loadOf(onDay(date)))) : fmt(text['Said.unplanned'], task.key));
+        say(date && date < state.today ? fmt(text['Said.placed'], task.key, fullDay(date), hours(Math.max(0, roomOn(date))))
+            : date ? fmt(text['Said.moved'], task.key, fullDay(date), hours(loadOf(onDay(date)))) : fmt(text['Said.unplanned'], task.key));
         return true;
     }
 
@@ -313,6 +345,8 @@
         const { off } = state.prefs.settings;
         state.prefs.settings.off = off.includes(iso) ? off.filter((x) => x !== iso) : off.concat(iso).sort();
         savePrefs();
+        // What waits for its log depends on the days off.
+        cached = null;
         render();
     }
 
@@ -335,11 +369,13 @@
             if (!row || (!row.virtual && row.issue.statusCategory === 'done')) return;
             const left = Object.assign({}, own);
             if (!row.virtual && left.date === (row.issue.dueDate || null)) delete left.date;
+            if (state.settled.has(id) && left.date && left.date < state.today) delete left.date;
             if (!row.virtual && row.issue.estimateHours) delete left.estimate;
             if (left.date !== undefined || left.estimate !== undefined) next.set(id, left);
         });
-        if (next.size !== state.draft.size) state.history = [];
+        if (next.size !== state.draft.size || state.settled.size) state.history = [];
         state.draft = next;
+        state.settled.clear();
         if (state.data) {
             const open = new Set(state.rows.filter((row) => row.virtual || row.issue.statusCategory !== 'done').map((row) => row.id));
             const locks = state.prefs.locks.filter((id) => open.has(id));
@@ -356,7 +392,10 @@
     /** quiet: after a write or a log, the board stays on screen while Jira is read again. */
     async function load(quiet) {
         const token = ++state.token;
-        if (quiet !== true) state.status = 'loading';
+        if (quiet !== true) {
+            state.status = state.pastStatus = 'loading';
+            state.past = null;
+        }
         view.clear();
         mover.live.clear();
         render();
@@ -379,6 +418,25 @@
             state.error = error?.message || text.LoadFailed;
         }
         rebuild();
+        render();
+        if (state.status === 'ready') loadPast();
+    }
+
+    /** What was logged on past days and how far back a log goes. The board is there already: without an answer past days count by due date, as before, and take no work. */
+    async function loadPast() {
+        const { token } = state;
+        // Limits are given per project: one issue answers for all of its project.
+        const keys = new Map(state.rows.filter((row) => !row.virtual && row.issue.statusCategory !== 'done').map((row) => [row.issue.project, row.issue.key]));
+        let past = null;
+        try {
+            past = rules.pastOf(await request(config.pastUrl + '?keys=' + encodeURIComponent(Array.from(keys.values()).join(','))));
+        } catch (error) {
+            // Told above the board, with a way to try again.
+        }
+        if (token !== state.token) return;
+        state.past = past;
+        state.pastStatus = past?.daysBack ? 'ready' : 'error';
+        cached = null;
         render();
     }
 
@@ -424,6 +482,8 @@
         }).join('');
     }
 
+    let drawnNotes = '';
+
     function renderNotes() {
         const notes = [];
         if (state.status === 'ready') {
@@ -431,7 +491,31 @@
             const guessed = new Set(state.rows.filter((x) => x.guessed && x.virtual).map((x) => x.parent.key)).size;
             if (guessed) notes.push(`${esc(fmt(text['Note.Guessed'], number(guessed)))} <a href="${esc(config.catalogUrl)}">${esc(text.OpenCatalogs)}</a>`);
         }
-        els.notes.innerHTML = notes.map((note) => `<p class="rq-note">${note}</p>`).join('');
+        const html = notes.map((note) => `<p class="rq-note">${note}</p>`).join('') + (state.status === 'ready' ? pastNotes() : '');
+        // Read aloud when it changes, not whenever a card moves.
+        if (drawnNotes === html) return;
+        els.notes.innerHTML = drawnNotes = html;
+    }
+
+    /** Days whose missing hours can soon not be logged any more. */
+    function pastNotes() {
+        if (state.pastStatus === 'error') {
+            return `<p class="rq-note">${icon('triangle-alert', 14)}<span>${esc(text['Note.PastUnread'])}</span><button type="button" class="btn btn-link btn-sm" data-sch-past-retry>${esc(text.Retry)}</button></p>`;
+        }
+        const full = hours(rules.hoursPerDay(state.prefs.settings));
+        return rules.logReminders(dayContext()).map(({ kind, date, logged, until, next }) => {
+            const last = until === state.today;
+            const message = kind === 'today' ? fmt(text['Note.LogToday'], hours(logged), full, dayName(until), dayName(next))
+                : last ? fmt(text['Note.LogLast'], dayName(date), hours(logged), full) : fmt(text['Note.LogUntil'], dayName(date), hours(logged), full, dayName(until));
+            return `<p class="rq-note${last ? ' sch-note-last' : ''}">${icon('clock', 14)}<span>${esc(message)}</span>${kind === 'past' ? fillButtons(date) : ''}</p>`;
+        }).join('');
+    }
+
+    /** What can be done about the missing hours of a past day. */
+    function fillButtons(iso) {
+        const waiting = heldOn(iso).length;
+        return (roomOn(iso) > 0 ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-fill="${iso}">${icon('plus', 14)}${esc(text['Fill.Button'])}</button>` : '')
+            + (waiting ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-log-day="${iso}">${icon('clock', 14)}${esc(fmt(text['Fill.Log'], number(waiting)))}</button>` : '');
     }
 
     function renderSummary() {
@@ -462,7 +546,9 @@
         const add = (kind, label, title) => tags.push(`<span class="sch-tag ${kind}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>`);
         // What must be seen at a glance is a pill with its icon; the rest stays plain text.
         const flag = (kind, glyph, label, title) => tags.push(`<span class="tbx-pill sch-flag ${kind}" title="${esc(title)}">${icon(glyph, 12)}${esc(label)}</span>`);
-        if (isLate(task)) flag('is-danger', 'triangle-alert', fmt(text['Tag.late'], number(rules.daysBetween(task.date, state.today))), J.displayDate(task.date));
+        if (waitsForLog(task)) flag('is-warning', 'clock', text['Tag.held'], heldHint(task));
+        if (task.held === 'status') flag('is-success', 'circle-check', text['Tag.logged'], text['Tag.loggedHint']);
+        if (isOverdue(task)) flag('is-danger', 'triangle-alert', fmt(text['Tag.late'], number(rules.daysBetween(task.date, state.today))), J.displayDate(task.date));
         if (task.locked) flag('is-accent', 'lock', text['Tag.locked'], text['Card.locked']);
         if (task.changed && task.virtual) add('is-accent', text['Tag.create'], text['Tag.createHint']);
         else if (task.changed && task.date !== task.jiraDate) {
@@ -476,6 +562,11 @@
         return tags.join('');
     }
 
+    function heldHint(task) {
+        const limit = state.past.daysBack[task.project];
+        return fmt(text['Tag.heldHint'], dayName(task.date)) + (limit === undefined ? '' : ' ' + fmt(text['Tag.heldUntil'], dayName(rules.addDays(task.date, limit))));
+    }
+
     // Nearly every open card is "To Do": only another status is worth a pill.
     const isPlainStatus = (name) => /^to ?do$/i.test(name || '');
 
@@ -486,7 +577,7 @@
     }
 
     function cardHtml(task) {
-        const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', isLate(task) ? 'is-late' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : '', state.checked.has(task.id) ? 'is-checked' : ''].filter(Boolean).join(' ');
+        const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', task.held ? 'is-held' : isLate(task) ? 'is-late' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : '', state.checked.has(task.id) ? 'is-checked' : ''].filter(Boolean).join(' ');
         const time = !task.open ? hours(task.logged)
             : task.estimated ? hours(task.need) : null;
         const timeHint = !task.open ? text['Card.logged'] : fmt(text['Card.need'], hours(task.need), hours(task.estimate || 0));
@@ -556,17 +647,38 @@
 
     const hasTodayNote = (iso) => iso === state.today && limitOf(iso) > 0 && rules.hoursAfter(minuteNow(), state.prefs.settings) < limitOf(iso);
 
-    /** A past day: what was finished, then what is late. */
-    function pastMeter(list, limit) {
-        const [done, late] = [loadOf(list.filter((task) => !task.open)), loadOf(list.filter(isLate))];
-        const scale = Math.max(limit, done + late) || 1;
-        return `<span class="sch-meter is-past" aria-hidden="true"><span style="width:${((done / scale) * 100).toFixed(1)}%"></span><span class="is-late" style="width:${((late / scale) * 100).toFixed(1)}%"></span></span>`;
+    /** Hours of a past day: from the logs, or by due date while those are not known. */
+    const doneOn = (iso, list) => (rules.isRead(iso, dayContext()) ? rules.loggedOn(iso, state.past) : loadOf(list.filter((task) => !task.open)));
+
+    /** A past day: what was logged, what waits for its log, then what is late. */
+    function pastMeter(iso, list) {
+        const parts = [['', doneOn(iso, list)], ['is-held', loadOf(list.filter(waitsForLog))], ['is-late', loadOf(list.filter(isOverdue))]];
+        const scale = Math.max(limitOf(iso), parts.reduce((sum, [, load]) => sum + load, 0)) || 1;
+        return `<span class="sch-meter is-past" aria-hidden="true">${parts.map(([kind, load]) => `<span class="${kind}" style="width:${((load / scale) * 100).toFixed(1)}%"></span>`).join('')}</span>`;
     }
 
-    function pastText(list) {
-        const late = list.filter(isLate);
-        // Late work without an estimate has no hours to show.
-        return { done: fmt(text['Day.done'], hours(loadOf(list.filter((task) => !task.open)))), late: !late.length ? '' : fmt(text['Day.late'], loadOf(late) > 0 ? hours(loadOf(late)) : fmt(text['Day.lateCount'], number(late.length))), count: fmt(text['Day.lateCount'], number(late.length)) };
+    function pastText(iso, list) {
+        const read = rules.isRead(iso, dayContext());
+        // Work without an estimate has no hours to show.
+        const told = (own, key) => (!own.length ? '' : fmt(text[key], loadOf(own) > 0 ? hours(loadOf(own)) : fmt(text['Day.lateCount'], number(own.length))));
+        const [held, late] = [list.filter(waitsForLog), list.filter(isOverdue)];
+        const count = (own) => fmt(text['Day.lateCount'], number(own.length));
+        // Hours of work that is due on no day, or on another one: they explain a sum the cards do not add up to.
+        const here = new Set(list.map((task) => task.key));
+        const elsewhere = read ? (state.past.items[iso] || []).filter((x) => !here.has(x.key)) : [];
+        return {
+            done: fmt(text[read ? 'Day.logged' : 'Day.done'], hours(doneOn(iso, list))),
+            hint: elsewhere.length ? fmt(text['Day.loggedElse'], hours(elsewhere.reduce((sum, x) => sum + x.hours, 0)), elsewhere.map((x) => x.key).join(', ')) : read ? text['Day.loggedHint'] : '',
+            held: told(held, 'Day.held'), heldCount: count(held), late: told(late, 'Day.late'), count: count(late)
+        };
+    }
+
+    /** Above the cards of a past day that can still be filled. */
+    function fillHtml(iso) {
+        if (!rules.isOpenDay(iso, dayContext()) && !heldOn(iso).length) return '';
+        const room = roomOn(iso);
+        const label = room > 0 ? fmt(text['Day.missing'], hours(room)) : room < 0 ? fmt(text['Day.over'], hours(-room)) : text['Day.fullOnceLogged'];
+        return `<div class="sch-fill${room < 0 ? ' is-over' : ''}"><strong>${esc(label)}</strong>${fillButtons(iso)}</div>`;
     }
 
     const tickable = (list) => list.filter((task) => !task.virtual);
@@ -602,20 +714,22 @@
         const off = state.prefs.settings.off.includes(iso);
         const left = today ? rules.hoursAfter(minuteNow(), state.prefs.settings) : null;
         const need = today ? loadOf(list.filter((task) => task.open)) : 0;
-        const was = past ? pastText(list) : null;
+        const was = past ? pastText(iso, list) : null;
+        // A day somebody was away on is none to fill, so a past day can still be marked while it is asked about.
+        const markable = !past || off || rules.isOpenDay(iso, dayContext());
         const todayNote = hasTodayNote(iso);
         const classes = ['sch-col', today ? 'is-today' : '', past ? 'is-past' : '', limit <= 0 ? 'is-off' : '', past ? '' : tone(load, limit), iso === state.day ? 'is-shown' : ''].filter(Boolean).join(' ');
-        return `<section class="${classes}" data-sch-day="${iso}" aria-label="${esc(`${fullDay(iso)}. ${past ? `${was.done}. ${was.late}` : `${fmt(text['Day.load'], hours(load), hours(limit))}. ${dayText(iso, load)}`}`)}">`
+        return `<section class="${classes}" data-sch-day="${iso}" aria-label="${esc(`${fullDay(iso)}. ${past ? [was.done, was.held, was.late].filter(Boolean).join('. ') : `${fmt(text['Day.load'], hours(load), hours(limit))}. ${dayText(iso, load)}`}`)}">`
             + `<header class="sch-col-head"><div class="sch-col-name"><strong>${esc(shortDay(iso))}</strong><span>${esc(J.shortDate(dayDate(iso)))}</span>`
             + (today ? `<span class="sch-today">${esc(text.Today)}</span>` : '')
-            + (past ? '' : `<button type="button" class="wf-icon-link sch-off" data-sch-off="${iso}" aria-pressed="${off}" aria-label="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}" title="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}">${icon('ban', 14)}</button>`)
+            + (!markable ? '' : `<button type="button" class="wf-icon-link sch-off" data-sch-off="${iso}" aria-pressed="${off}" aria-label="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}" title="${esc(fmt(text[off ? 'Day.unmarkOff' : 'Day.markOff'], dayName(iso)))}">${icon('ban', 14)}</button>`)
             + (list.some((task) => !task.virtual) ? `<button type="button" class="wf-icon-link sch-tick-day" data-sch-tick-day="${iso}" aria-pressed="${dayTicked(list)}" aria-label="${esc(fmt(text['Bulk.Day'], dayName(iso)))}" title="${esc(fmt(text['Bulk.Day'], dayName(iso)))}">${icon('list-checks', 14)}</button>` : '')
             + dayLock(iso, list)
-            + `</div>${past ? pastMeter(list, limit) : meter(load, limit)}<div class="sch-col-load">`
-            + (past ? `<span>${esc(was.done)}</span>${was.late ? `<span class="sch-col-late" title="${esc(was.count)}">${esc(was.late)}</span>` : ''}`
+            + `</div>${past ? pastMeter(iso, list) : meter(load, limit)}<div class="sch-col-load">`
+            + (past ? `<span title="${esc(was.hint)}">${esc(was.done)}</span>${was.held ? `<span class="sch-col-held" title="${esc(was.heldCount)}">${esc(was.held)}</span>` : ''}${was.late ? `<span class="sch-col-late" title="${esc(was.count)}">${esc(was.late)}</span>` : ''}`
                 : `<span>${limit > 0 ? esc(fmt(text['Day.load'], hours(load), hours(limit))) : ''}</span><span class="sch-col-state">${esc(dayText(iso, load))}</span>`) + '</div>'
             + (todayNote ? `<p class="sch-col-note${need > left + 0.005 ? ' is-warning' : ''}">${esc(fmt(text['Day.leftToday'], rules.writtenHours(left) || hours(0)))}</p>` : noted ? '<p class="sch-col-note" aria-hidden="true">&nbsp;</p>' : '')
-            + `</header><div class="sch-col-body">${cardsHtml(list)}<p class="sch-drop">${esc(past ? text['Why.past'] : off ? text['Why.off'] : text['Day.drop'])}</p></div></section>`;
+            + `</header><div class="sch-col-body">${past ? fillHtml(iso) : ''}${cardsHtml(list)}<p class="sch-drop">${esc(off ? text['Why.off'] : text['Day.drop'])}</p></div></section>`;
     }
 
     function renderBoard() {
@@ -629,7 +743,7 @@
         if (!days.includes(state.day)) state.day = days.includes(state.today) ? state.today : days[0];
         els.days.innerHTML = days.map((iso) => {
             const list = onDay(iso);
-            return `<button type="button" class="sch-day-pick" data-sch-pick="${iso}" aria-pressed="${iso === state.day}"><span>${esc(shortDay(iso))}</span><strong>${dayDate(iso).getDate()}</strong>${iso < state.today ? pastMeter(list, limitOf(iso)) : meter(loadOf(list), limitOf(iso))}</button>`;
+            return `<button type="button" class="sch-day-pick" data-sch-pick="${iso}" aria-pressed="${iso === state.day}"><span>${esc(shortDay(iso))}</span><strong>${dayDate(iso).getDate()}</strong>${iso < state.today ? pastMeter(iso, list) : meter(loadOf(list), limitOf(iso))}</button>`;
         }).join('');
         const noted = days.some(hasTodayNote);
         els.board.innerHTML = `<div class="sch-cols" style="--sch-cols:${days.length}">${days.map((iso) => columnHtml(iso, noted)).join('')}</div>`;
@@ -639,8 +753,15 @@
 
     function renderBar() {
         const count = state.draft.size;
+        // Work placed on a past day is written with its log, not with the plan.
+        const placed = placedTasks().length;
+        const writable = count - placed;
         els.bar.hidden = !count;
-        els.barText.textContent = fmt(text['Bar.Text'], number(count));
+        els.barText.textContent = [writable && fmt(text['Bar.Text'], number(writable)), placed && fmt(text['Bar.Placed'], number(placed))].filter(Boolean).join(' · ');
+        els.save.hidden = !writable;
+        els.logPlaced.hidden = !placed;
+        els.logPlaced.classList.toggle('btn-primary', !writable);
+        els.logPlaced.classList.toggle('btn-outline-secondary', writable > 0);
         els.undo.disabled = !state.history.length;
         els.unlockAll.hidden = state.status !== 'ready' || !state.prefs.locks.length;
         root.classList.toggle('has-draft', count > 0);
@@ -739,7 +860,10 @@
     const logTime = window.ToolboxJiraWorklog.create({
         config, mover, choicesFor: choicesOf, onMoveOnly: moveOnly,
         onLogged(keys) {
-            keys.forEach((key) => state.checked.delete(key));
+            keys.forEach((key) => {
+                state.checked.delete(key);
+                state.settled.add(key);
+            });
             load(true);
         },
         others: (keys) => tasks().filter((x) => !x.virtual && x.open && !keys.includes(x.key)).map((x) => x.issue),
@@ -749,7 +873,7 @@
     /** Finishing a subtask asks for its hours first, as on the Requests screen. */
     function startChoice(choice) {
         const list = choice.rows.map((x) => taskById(x.issue.key)).filter(Boolean);
-        if (requestRules.asksForLog(choice) && choice.rows.length <= config.maxLogIssues) logTime.open({ issues: choice.rows.map((x) => x.issue), today: state.today, choice, dates: datesOf(list) });
+        if (requestRules.asksForLog(choice) && choice.rows.length <= config.maxLogIssues) logTime.open({ issues: choice.rows.map((x) => x.issue), today: state.today, choice, dates: datesOf(list), placed: placedKeys(list) });
         else moveOnly(choice);
     }
 
@@ -761,11 +885,16 @@
 
     /** Each on the day of its card; one without a day, or still to come, on today. */
     const datesOf = (list) => Object.fromEntries(list.map((task) => [task.key, task.date || state.today]));
+    const placedTasks = () => tasks().filter((task) => task.placed);
+    const placedKeys = (list) => list.filter((task) => task.placed).map((task) => task.key);
 
     function startLogOf(list) {
         if (list.length > config.maxLogIssues) notify(fmt(text['Log.TooMany'], number(config.maxLogIssues)), 'info');
-        else if (list.length) logTime.open({ issues: list.map((task) => task.issue), today: state.today, dates: datesOf(list) });
+        else if (list.length) logTime.open({ issues: list.map((task) => task.issue), today: state.today, dates: datesOf(list), placed: placedKeys(list) });
     }
+
+    /** Everything that waits for its log on one day. */
+    const logDay = (iso) => startLogOf(heldOn(iso));
 
     function renderBulk() {
         const list = checkedTasks();
@@ -847,14 +976,14 @@
             extra.push({ label: text[task.estimated && !task.virtual ? 'Menu.date' : 'Menu.dateEstimate'], icon: 'calendar', run: () => edit.open(task) });
             if (onBoard(task)) extra.push({ label: text['Menu.unplan'], icon: 'undo-2', run: () => unplan(task.id) });
         }
-        const days = task.open && !task.locked ? shownDays().filter((iso) => iso !== task.date && (iso >= state.today || iso === task.jiraDate)) : [];
+        const days = task.open && !task.locked ? shownDays().filter((iso) => iso !== task.date && (iso >= state.today || iso === task.jiraDate || !refusal(task, iso))) : [];
         mover.openMenu({
             key: task.key, x, y, origin, extra, onPick: startChoice,
             choices: task.virtual ? undefined : choicesOf([task.issue]),
             groups: days.length ? [{
                 title: text['Menu.days'],
                 items: days.map((iso) => ({
-                    label: `${shortDay(iso)} (${J.shortDate(dayDate(iso))})`, hint: refusal(task, iso) ? text['Day.off'] : iso < state.today ? text['Menu.jiraDay'] : fmt(text['Day.load'], hours(loadOf(onDay(iso))), hours(limitOf(iso))),
+                    label: `${shortDay(iso)} (${J.shortDate(dayDate(iso))})`, hint: refusal(task, iso) ? text['Day.off'] : iso === task.jiraDate && iso < state.today ? text['Menu.jiraDay'] : iso < state.today ? fmt(text['Day.missing'], hours(roomOn(iso))) : fmt(text['Day.load'], hours(loadOf(onDay(iso))), hours(limitOf(iso))),
                     disabled: Boolean(refusal(task, iso)), run: () => moveTo(task.id, iso)
                 }))
             }] : []
@@ -1022,7 +1151,7 @@
         today: () => state.today,
         minute: minuteNow,
         week: () => state.week,
-        isLate,
+        isLate, context: dayContext, heldOn, roomOn, say, logDay, taskById,
         projectName: (key) => catalog.items(catalog.state, 'projects').find((p) => p.key === key)?.name || '',
         tasksWith: (draft) => allTasks(draft),
         draft: () => state.draft,
@@ -1030,6 +1159,7 @@
     };
 
     const planner = window.ToolboxJiraSchedulePlan.create(board);
+    const filler = window.ToolboxJiraScheduleFill.create(board);
     const saver = window.ToolboxJiraScheduleSave.create(board, {
         /** ids whose change is in Jira now; anything else stays in the draft. */
         onSaved(ids) {
@@ -1127,6 +1257,7 @@
     els.undo.addEventListener('click', undo);
     els.discard.addEventListener('click', discard);
     els.save.addEventListener('click', () => saver.open());
+    els.logPlaced.addEventListener('click', () => startLogOf(placedTasks()));
     els.search.addEventListener('input', () => {
         state.query = els.search.value;
         renderPool();
@@ -1185,6 +1316,13 @@
             return;
         }
         if (at('reload')) return void load();
+        if (at('past-retry')) {
+            state.pastStatus = 'loading';
+            render();
+            return void loadPast();
+        }
+        if (at('fill')) return void filler.open(at('fill').dataset.schFill);
+        if (at('log-day')) return void logDay(at('log-day').dataset.schLogDay);
         if (at('edit')) return void edit.open(taskById(at('edit').dataset.schEdit));
         const more = at('menu');
         if (more) {
@@ -1254,13 +1392,13 @@
         select(next.dataset.schCard, false);
     }
 
-    /** One working day earlier or later; from the list, onto the first day on show that takes work. */
+    /** One working day earlier or later, a past one only while it takes work; from the list, onto the first day from today on. */
     function shift(delta) {
         const task = current();
         if (!task) return;
-        const days = shownDays().filter((iso) => iso >= state.today && !state.prefs.settings.off.includes(iso));
+        const days = shownDays().filter((iso) => iso === task.date || (iso >= state.today ? !state.prefs.settings.off.includes(iso) : !refusal(task, iso)));
         const at = onBoard(task) ? days.indexOf(task.date) : -1;
-        const next = at < 0 ? (delta > 0 ? days[0] : null) : days[at + delta];
+        const next = at < 0 ? (delta > 0 ? days.find((iso) => iso >= state.today) : null) : days[at + delta];
         if (refusal(task, null)) notify(refusal(task, null), 'info');
         else if (!next) notify(text['Why.weekEdge'], 'info');
         else if (moveTo(task.id, next)) {
@@ -1307,7 +1445,12 @@
         const command = (id, glyph, keywords, run) => palette.add({ id: 'sch-' + id, label: text['Cmd.' + id], icon: glyph, keywords, run });
         command('auto', 'wand-sparkles', 'xep lich tu dong auto schedule uu tien', () => els.auto.click());
         command('compact', 'arrow-left-right', 'don lich qua tai task chen overload', () => els.compact.click());
-        command('save', 'upload', 'ghi luu lich jira due date save', () => (state.draft.size ? saver.open() : notify(text['Said.nothing'], 'info')));
+        command('save', 'upload', 'ghi luu lich jira due date save', () => (state.draft.size > placedTasks().length ? saver.open() : notify(text['Said.nothing'], 'info')));
+        command('fill', 'clock', 'bo sung gio ngay da qua thieu gio log fill past day', () => {
+            const day = Array.from({ length: rules.HOLD_DAYS }, (_, i) => rules.addDays(state.today, -1 - i)).find((iso) => rules.isOpenDay(iso, dayContext()));
+            if (day) filler.open(day);
+            else notify(text['Said.noFill'], 'info');
+        });
         command('today', 'calendar', 'tuan nay hom nay today week', () => els.today.click());
         command('settings', 'settings', 'cai dat gio lam ngay nghi settings', () => planner.openSettings());
         command('refresh', 'refresh-cw', 'refresh lam moi lich', () => els.refresh.click());

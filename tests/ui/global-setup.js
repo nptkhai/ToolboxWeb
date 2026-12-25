@@ -7,6 +7,8 @@ const { OUT, LOCAL_STATE, JIRA_STATE, EMAIL, PASSWORD, INCLUDE_JIRA, WEB_MODE, D
 
 async function signInLocal(page, baseURL) {
   await page.goto(`${baseURL}/Identity/Account/Login`);
+  // The page opens on the Jira panel.
+  await page.click('[data-login-switch="local"]');
   await page.fill('#local-email', EMAIL);
   await page.fill('#local-password', PASSWORD);
   await Promise.all([page.waitForLoadState('networkidle'), page.click('[data-login-panel="local"] button[type="submit"]')]);
@@ -15,10 +17,10 @@ async function signInLocal(page, baseURL) {
 
 async function register(page, baseURL) {
   await page.goto(`${baseURL}/Identity/Account/Register`);
-  await page.fill('#Input_Email', EMAIL);
-  await page.fill('#Input_Password', PASSWORD);
-  await page.fill('#Input_ConfirmPassword', PASSWORD);
-  await Promise.all([page.waitForLoadState('networkidle'), page.click('form button[type="submit"].auth-login-submit')]);
+  await page.fill('#RegisterInput_Email', EMAIL);
+  await page.fill('#RegisterInput_Password', PASSWORD);
+  await page.fill('#RegisterInput_ConfirmPassword', PASSWORD);
+  await Promise.all([page.waitForLoadState('networkidle'), page.click('[data-login-panel="register"] button[type="submit"]')]);
   // Registration signs the new user in and leaves the Identity pages.
   return !page.url().includes('/Identity/Account/');
 }

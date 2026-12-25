@@ -32,8 +32,9 @@ Controllers stay thin. Services own business rules, user isolation, and activity
 - SQLite stores user accounts, notes, checklist items, focus sessions, quick links, prompt templates, and activity history.
 - `localStorage` stores UI-only preferences: `toolbox.theme` and `toolbox.sidebar`.
 - Every user-owned entity has `UserId`. Services must always filter by `UserId`.
+- A desktop can be kept in step with an account of the IIS site. Rows people make carry `SyncId` and `ChangedAtUtc` (`Domain/ISyncItem.cs`) for that; `Services/Sync/` does the work.
 - Where the files live depends on `App:Mode` (`Infrastructure/Hosting/AppMode.cs`). Server: the `Storage:*` paths of the site (outside the published folder in Production). Desktop: `%LOCALAPPDATA%\Toolkit` (`app.db`, `uploads/`, `keys/`, `logs/`, `backups/`, `device.json`), so updating the app folder never touches the data.
-- Before new migrations run, `Infrastructure/Storage/DatabaseBackup.cs` copies the database to `backups/` (the five newest are kept); a failed copy stops the start-up.
+- Before new migrations run, `Infrastructure/Storage/DatabaseBackup.cs` copies the database to `backups/` (the five newest are kept); a failed copy stops the start-up. The same folder holds each person's own backups (`users/<user id>/`) and, on the IIS site, daily zips of everything (`system/`): `docs/BACKUP_SYNC.md`.
 
 ## Adding A New Tool
 

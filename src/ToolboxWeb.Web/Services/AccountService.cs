@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Infrastructure.Storage;
+using ToolboxWeb.Web.Services.Backup;
 
 namespace ToolboxWeb.Web.Services;
 
@@ -22,13 +23,16 @@ public class AccountService : IAccountService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RuntimeStoragePaths _storagePaths;
     private readonly ILogger<AccountService> _logger;
+    private readonly IUserBackupService _backups;
 
     public AccountService(
         ApplicationDbContext db,
         UserManager<ApplicationUser> userManager,
         RuntimeStoragePaths storagePaths,
-        ILogger<AccountService> logger)
+        ILogger<AccountService> logger,
+        IUserBackupService backups)
     {
+        _backups = backups;
         _db = db;
         _userManager = userManager;
         _storagePaths = storagePaths;
@@ -56,6 +60,10 @@ public class AccountService : IAccountService
         await _db.AiSettings.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AiRuns.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AiMcpClients.Where(x => x.UserId == userId).ExecuteDeleteAsync();
+        await _db.SyncRequests.Where(x => x.UserId == userId).ExecuteDeleteAsync();
+        await _db.SyncDevices.Where(x => x.UserId == userId).ExecuteDeleteAsync();
+        await _db.SyncBaseItems.Where(x => x.UserId == userId).ExecuteDeleteAsync();
+        await _db.SyncConflicts.Where(x => x.UserId == userId).ExecuteDeleteAsync();
 
         var result = await _userManager.DeleteAsync(user);
         if (!result.Succeeded)
@@ -66,6 +74,7 @@ public class AccountService : IAccountService
 
         await transaction.CommitAsync();
         DeleteProfileImages(userId);
+        _backups.DeleteAll(userId);
         return result;
     }
 

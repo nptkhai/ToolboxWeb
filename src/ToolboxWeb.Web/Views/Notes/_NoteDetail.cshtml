@@ -64,6 +64,7 @@
 
 <form method="post" asp-action="Update" class="nv-edit @format.CssClass" data-dirty-track>
     <input type="hidden" name="Id" value="@note.Id" />
+    <input type="hidden" name="Version" value="@note.Version" />
     <partial name="_NoteReturnState" model="Model" />
 
     <label class="visually-hidden" for="nv-title-@note.Id">@T["Notes.NoteTitlePlaceholder"]</label>
@@ -150,6 +151,7 @@
 
                 <form method="post" asp-action="Update" class="nv-child-form" data-dirty-track>
                     <input type="hidden" name="Id" value="@child.Id" />
+                    <input type="hidden" name="Version" value="@child.Version" />
                     <input type="hidden" name="ParentId" value="@note.Id" />
                     <partial name="_NoteReturnState" model="Model" />
 

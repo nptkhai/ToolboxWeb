@@ -113,6 +113,11 @@ public static class AppNavigation
         {
             new("account", url.Page("/Account/Manage/Index", new { area = "Identity" }) ?? "/Identity/Account/Manage", "user", L("Auth.ManageAccount"), null, false, (_, _) => false)
         };
+        if (mode != AppMode.Web)
+        {
+            account.Add(new("backup-sync", Href(ToolboxRouteSlugs.RouteNames.BackupSyncHtml, "/backup-sync.html"), "refresh-cw", L("BackupSync.Title"), null, false, On("BackupSync")));
+        }
+
         if (mode == AppMode.Desktop)
         {
             account.Add(new("settings", Href(ToolboxRouteSlugs.RouteNames.SettingsHtml, "/settings.html"), "settings", L("Settings.Title"), null, false, On("Settings")));

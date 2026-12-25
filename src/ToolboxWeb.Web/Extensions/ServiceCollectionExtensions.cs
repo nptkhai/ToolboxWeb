@@ -8,9 +8,12 @@ using ToolboxWeb.Web.Infrastructure.Jira;
 using ToolboxWeb.Web.Infrastructure.Notes;
 using ToolboxWeb.Web.Infrastructure.SqlProfiler;
 using ToolboxWeb.Web.Infrastructure.SqlSchema;
+using ToolboxWeb.Web.Infrastructure.Sync;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.Services.Ai;
 using ToolboxWeb.Web.Services.Ai.Mcp;
+using ToolboxWeb.Web.Services.Backup;
+using ToolboxWeb.Web.Services.Sync;
 using ToolboxWeb.Web.ViewModels.Jira;
 
 namespace ToolboxWeb.Web.Extensions;
@@ -35,6 +38,18 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserProfileService, UserProfileService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IDataTransferService, DataTransferService>();
+        // Backups and syncing with the desktop (docs/BACKUP_SYNC.md).
+        services.AddScoped<ISyncRecordStore, SyncRecordStore>();
+        services.AddScoped<IDataRestoreService, DataRestoreService>();
+        services.AddScoped<ISyncConflictService, SyncConflictService>();
+        services.AddScoped<IUserBackupService, UserBackupService>();
+        services.AddOptions<BackupOptions>().BindConfiguration("Backup");
+        services.AddOptions<SyncOptions>().BindConfiguration("Sync");
+        services.AddScoped<ISyncDeviceService, SyncDeviceService>();
+        services.AddScoped<ISyncServerService, SyncServerService>();
+        services.AddSingleton<SyncGate>();
+        services.AddSingleton<ISyncRemoteFactory, SyncRemoteFactory>();
+        services.AddScoped<ISyncClientService, SyncClientService>();
         services.AddScoped<IExcelReportService, AsposeExcelReportService>();
         services.AddSingleton<IJiraClientFactory, JiraClientFactory>();
         services.AddSingleton<IJiraSessionStore, JiraSessionStore>();

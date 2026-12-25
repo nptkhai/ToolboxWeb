@@ -6,6 +6,7 @@
 @inject IDesktopJiraService DesktopJira
 @inject IDeviceLicenseService DeviceLicense
 @inject IDesktopUpdateService DesktopUpdates
+@inject ToolboxWeb.Web.Infrastructure.Hosting.DeviceFileStore DeviceFile
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
 @{
     var flashSuccessMessage = TempData["SuccessMessage"] as string;
@@ -35,6 +36,7 @@
     var updateBlocked = license?.UpdateRequired == true && DesktopUpdates.IsInstalled;
     var showShell = isAuthenticated && license?.IsBlocked != true && !updateBlocked;
     var storesFocus = !AppMode.IsWeb && license?.IsReadOnly != true;
+    var syncLink = AppMode.IsDesktop && showShell ? DeviceFile.Read().Sync : null;
     // Kept screens (Infrastructure/Web/ScreenFrames.cs): the shell draws the sidebar, the header and
     // the strip of open screens; a screen inside one of its frames draws only its own content.
     var isScreenShell = showShell && ToolboxWeb.Web.Infrastructure.Web.ScreenFrames.IsShell(Context);
@@ -64,6 +66,13 @@
     @* The running build; site.js compares it with /app/version to offer a reload after a deployment. *@
     <meta name="toolkit-build" content="@ToolboxWeb.Web.Infrastructure.Hosting.AppVersion.Build"
           data-text-new="@T["App.NewVersion"]" data-text-reload="@T["App.Reload"]" data-text-close="@T["Action.Close"]" />
+    @if (syncLink is not null)
+    {
+        @* Linked with the IIS site: sync-notice.js asks whether a sync in the background changed something. *@
+        <meta name="toolkit-sync" content="@syncLink.Revision" data-state="@Url.Action("State", "BackupSync", new { area = "" })" data-page="@Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.BackupSyncHtml)"
+              data-text-changed="@T["BackupSync.Notice.Changed"]" data-text-review="@T["BackupSync.Notice.Review"]" data-text-offer="@T["BackupSync.Notice.Offer"]"
+              data-text-reload="@T["App.Reload"]" data-text-open="@T["BackupSync.Notice.Open"]" data-text-close="@T["Action.Close"]" />
+    }
     <script type="importmap"></script>
     <link rel="preload" href="~/vendor/fonts/inter/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="~/vendor/fonts/inter/inter.css" asp-append-version="true" />
@@ -307,6 +316,10 @@ else
         <script src="~/js/shortcuts.js" asp-append-version="true"></script>
         <script src="~/js/command-palette.js" asp-append-version="true"></script>
         <script src="~/js/focus-clock.js" asp-append-version="true"></script>
+    }
+    @if (syncLink is not null)
+    {
+        <script src="~/js/sync-notice.js" asp-append-version="true"></script>
     }
     @await RenderSectionAsync("Scripts", required: false)
 }

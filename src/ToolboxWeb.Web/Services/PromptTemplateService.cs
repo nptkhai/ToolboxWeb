@@ -1,12 +1,23 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web;
+using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Enums;
+using ToolboxWeb.Web.Services.Sync;
 using ToolboxWeb.Web.ViewModels;
 
 namespace ToolboxWeb.Web.Services;
+
+public enum PromptUpdate
+{
+    NotFound,
+    Saved,
+
+    /// <summary>The prompt had changed since the form was opened; that version can be taken back (ISyncConflictService).</summary>
+    SavedOverNewer
+}
 
 public interface IPromptTemplateService
 {
@@ -16,7 +27,7 @@ public interface IPromptTemplateService
     Task<IReadOnlyList<PromptTemplate>> GetTopAsync(string userId, int take);
     Task<PromptTemplate?> GetByIdAsync(string userId, int id);
     Task<int> CreateAsync(string userId, PromptTemplateFormViewModel model);
-    Task<bool> UpdateAsync(string userId, PromptTemplateFormViewModel model);
+    Task<PromptUpdate> UpdateAsync(string userId, PromptTemplateFormViewModel model);
 
     /// <summary>Counts one use; returns the prompt afterwards, or null when it is not the user's.</summary>
     Task<PromptTemplate?> MarkUsedAsync(string userId, int id);
@@ -45,10 +56,12 @@ public class PromptTemplateService : IPromptTemplateService
 
     private readonly ApplicationDbContext _db;
     private readonly IActivityLogService _activityLog;
+    private readonly ISyncConflictService _replaced;
     private readonly IStringLocalizer<SharedResource> _localizer;
 
-    public PromptTemplateService(ApplicationDbContext db, IActivityLogService activityLog, IStringLocalizer<SharedResource> localizer)
+    public PromptTemplateService(ApplicationDbContext db, IActivityLogService activityLog, IStringLocalizer<SharedResource> localizer, ISyncConflictService replaced)
     {
+        _replaced = replaced;
         _db = db;
         _activityLog = activityLog;
         _localizer = localizer;
@@ -120,17 +133,24 @@ public class PromptTemplateService : IPromptTemplateService
         return template.Id;
     }
 
-    public async Task<bool> UpdateAsync(string userId, PromptTemplateFormViewModel model)
+    public async Task<PromptUpdate> UpdateAsync(string userId, PromptTemplateFormViewModel model)
     {
         if (!model.Id.HasValue)
         {
-            return false;
+            return PromptUpdate.NotFound;
         }
 
         var template = await _db.PromptTemplates.FirstOrDefaultAsync(x => x.UserId == userId && x.Id == model.Id.Value);
         if (template is null)
         {
-            return false;
+            return PromptUpdate.NotFound;
+        }
+
+        // A sync changed it after this form was opened. What was typed is saved; the other version can be taken back.
+        var changedSince = model.Version is { Length: > 0 } && model.Version != FormVersion.Of(template);
+        if (changedSince)
+        {
+            await _replaced.KeepCurrentAsync(userId, SyncKinds.Prompt, template.SyncId);
         }
 
         template.Name = model.Name.Trim();
@@ -143,7 +163,7 @@ public class PromptTemplateService : IPromptTemplateService
 
         await _db.SaveChangesAsync();
         await _activityLog.LogAsync(userId, ActivityActionType.Update, ActivityEntityType.PromptTemplate, template.Id.ToString(), _localizer["ActivityLog.PromptUpdatedSummary", template.Name].Value);
-        return true;
+        return changedSince ? PromptUpdate.SavedOverNewer : PromptUpdate.Saved;
     }
 
     public async Task<PromptTemplate?> MarkUsedAsync(string userId, int id)

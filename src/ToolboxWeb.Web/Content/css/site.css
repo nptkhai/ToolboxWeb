@@ -1278,8 +1278,15 @@ a {
     width: 200%;
 }
 
-.auth-login-page[data-login-mode="jira"] .auth-login-track {
+.auth-login-page[data-login-mode="local"] .auth-login-track,
+.auth-login-page[data-login-mode="register"] .auth-login-track {
     transform: translateX(-50%);
+}
+
+/* The Toolkit sign-in and register forms share one place on the track. */
+.auth-login-page[data-login-mode="register"] .auth-login-form-panel[data-login-panel="local"],
+.auth-login-page:not([data-login-mode="register"]) .auth-login-form-panel[data-login-panel="register"] {
+    display: none;
 }
 
 /* The web copy signs in with Jira only: one panel, nothing to slide. */
@@ -1298,6 +1305,7 @@ a {
 
 .auth-login-page[data-login-mode="local"] .auth-login-form-panel[data-login-panel="local"],
 .auth-login-page[data-login-mode="jira"] .auth-login-form-panel[data-login-panel="jira"],
+.auth-login-page[data-login-mode="register"] .auth-login-form-panel[data-login-panel="register"],
 .auth-login-page[data-login-mode="single"] .auth-login-form-panel {
     opacity: 1;
 }

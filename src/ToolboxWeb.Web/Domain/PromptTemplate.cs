@@ -2,7 +2,7 @@ using ToolboxWeb.Web.Enums;
 
 namespace ToolboxWeb.Web.Domain;
 
-public class PromptTemplate
+public class PromptTemplate : ISyncItem
 {
     public int Id { get; set; }
     public string UserId { get; set; } = string.Empty;
@@ -19,6 +19,9 @@ public class PromptTemplate
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
     public DateTime? LastUsedAt { get; set; }
+
+    public Guid SyncId { get; set; } = Guid.NewGuid();
+    public DateTime ChangedAtUtc { get; set; } = DateTime.UtcNow;
 
     public ApplicationUser? User { get; set; }
 }

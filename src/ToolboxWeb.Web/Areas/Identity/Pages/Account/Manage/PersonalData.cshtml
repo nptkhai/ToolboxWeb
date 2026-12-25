@@ -36,9 +36,9 @@
                     <tr><th scope="col">@T["DataTransfer.Kind"]</th><th scope="col">@T["DataTransfer.New"]</th><th scope="col">@T["DataTransfer.Existing"]</th></tr>
                 </thead>
                 <tbody>
-                    @foreach (var count in preview.Counts)
+                    @foreach (var count in preview.Counts.Where(x => x.New + x.Existing > 0))
                     {
-                        <tr><td>@T["DataTransfer.Kind." + count.Kind]</td><td class="is-number">@count.New</td><td class="is-number">@count.Existing</td></tr>
+                        <tr><td>@T["Sync.Kind." + count.Kind]</td><td class="is-number">@count.New</td><td class="is-number">@count.Existing</td></tr>
                     }
                 </tbody>
             </table>

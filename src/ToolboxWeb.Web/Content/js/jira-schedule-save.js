@@ -9,6 +9,9 @@
 // what did get written. One that fails does not stop the others and stays in the draft. A creation
 // without an answer is "unknown": the only way on is to look in Jira first, so no second subtask is
 // made (jira-subtask.js, Services/JiraSubtaskService.cs).
+//
+// Work placed on a past day is not written here: a due date in the past without its log would only
+// make it late. The log dialog writes both; until then its parent counts with the date Jira has.
 (function (window, document) {
     'use strict';
 
@@ -31,7 +34,7 @@
         const find = (name) => modal.querySelector(`[data-sch-save-${name}]`);
         const els = { form: find('form'), body: find('body'), ok: find('ok'), cancel: find('cancel'), close: modal.querySelector('.btn-close') };
 
-        // { phase: 'edit'|'running'|'done', tasks, creates, changes, parents, skip }
+        // { phase: 'edit'|'running'|'done', tasks, creates, changes, parents, skip, placed }
         // creates: [{ task, parent, form, status: loading|error|blocked|ready, error, sent, route, state, key, message, startError, move }]
         // changes: [{ task, state: wait|running|saved|failed|conflict, message }]
         // parents: [{ parent, from, to, foreign, state, message }];  skip: keys of parents not to change
@@ -45,11 +48,11 @@
 
         async function open() {
             const tasks = board.tasks();
-            const changed = tasks.filter((task) => task.changed);
+            const changed = tasks.filter((task) => task.changed && !task.placed);
             if (!changed.length || now) return;
             const byDate = (a, b) => (a.task.date || '9999').localeCompare(b.task.date || '9999') || a.task.key.localeCompare(b.task.key, 'en', { numeric: true });
             const current = now = {
-                phase: 'edit', tasks, skip: new Set(),
+                phase: 'edit', tasks, skip: new Set(), placed: tasks.filter((task) => task.placed).length,
                 creates: changed.filter((x) => x.virtual).map((task) => Object.assign({ task, parent: task.parent, status: 'loading', state: 'wait', message: '', error: '' }, unknown.get(task.id))).sort(byDate),
                 changes: changed.filter((x) => !x.virtual).map((task) => ({ task, state: 'wait', message: '' })).sort(byDate),
                 parents: []
@@ -251,7 +254,7 @@
             const section = (title, hint, list) => (list.length ? `<section class="sch-save-part"><h3>${esc(title)}</h3>${hint ? `<p class="wf-muted">${esc(hint)}</p>` : ''}<ul class="sch-save-list">${list.join('')}</ul></section>` : '');
             const { scrollTop } = els.body;
             const focus = els.body.contains(document.activeElement) ? document.activeElement.id : null;
-            els.body.innerHTML = (phase === 'edit' ? `<p>${esc(text['Save.Intro'])}</p>` : `<div class="sch-save-progress" role="status"><progress max="${total()}" value="${finished()}"></progress><span>${esc(fmt(text[running ? 'Save.Progress' : again() || changes.concat(parents).some((x) => x.state === 'conflict') ? 'Save.Partial' : 'Save.Done'], number(finished()), number(total())))}</span></div>`)
+            els.body.innerHTML = (phase === 'edit' ? `<p>${esc(text['Save.Intro'])}</p>${now.placed ? `<p class="wf-muted">${esc(fmt(text['Save.Placed'], number(now.placed)))}</p>` : ''}` : `<div class="sch-save-progress" role="status"><progress max="${total()}" value="${finished()}"></progress><span>${esc(fmt(text[running ? 'Save.Progress' : again() || changes.concat(parents).some((x) => x.state === 'conflict') ? 'Save.Partial' : 'Save.Done'], number(finished()), number(total())))}</span></div>`)
                 + (phase === 'done' && stopped() ? `<p class="wf-move-warn">${icon('triangle-alert')}${esc(text['Save.Unknown'])}</p>` : '')
                 + section(fmt(text['Save.Part.creates'], number(creates.length)), text['Save.PartHint.creates'], creates.map(createHtml))
                 + section(fmt(text['Save.Part.changes'], number(changes.length)), '', changes.map(changeHtml))

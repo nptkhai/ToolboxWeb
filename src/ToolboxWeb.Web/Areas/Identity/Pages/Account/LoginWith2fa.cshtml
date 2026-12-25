@@ -29,7 +29,7 @@
 
             <div class="auth-login-links">
                 <a asp-page="./LoginWithRecoveryCode" asp-route-returnUrl="@Model.ReturnUrl">@T["Login.TwoFactor.UseRecoveryCode"]</a>
-                <a asp-page="./Login">@T["Login.BackToSignIn"]</a>
+                <a asp-page="./Login" asp-route-mode="local">@T["Login.BackToSignIn"]</a>
             </div>
         </div>
     </div>

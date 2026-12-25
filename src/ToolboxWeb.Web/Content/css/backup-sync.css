@@ -1,0 +1,130 @@
+/* Backup and sync (Views/BackupSync). Built on settings.css; colors come from tokens.css. */
+.backup-sync {
+    max-width: 860px;
+}
+
+.backup-sync-steps {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: var(--space-5);
+}
+
+.backup-sync-code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+    resize: vertical;
+}
+
+/* Text on the left, its buttons on the right; below each other on a phone. */
+.backup-sync-row {
+    flex-wrap: wrap;
+}
+
+    .backup-sync-row .tbx-row-main {
+        flex-basis: 260px;
+    }
+
+    .backup-sync-row .tbx-row-sub {
+        white-space: normal;
+    }
+
+.backup-sync-actions {
+    align-items: center;
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.backup-sync-preview {
+    display: grid;
+    gap: var(--space-3);
+}
+
+    .backup-sync-preview[hidden] {
+        display: none;
+    }
+
+    .backup-sync-preview:not(.modal-body *) {
+        background: var(--surface-2);
+        border-radius: var(--radius-panel);
+        padding: var(--space-4);
+    }
+
+.backup-sync-kinds {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .backup-sync-kinds > li {
+        align-items: baseline;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-2);
+    }
+
+.backup-sync-kind {
+    font-weight: var(--weight-medium);
+    min-width: 150px;
+}
+
+.backup-sync-lines {
+    display: grid;
+    gap: var(--space-1);
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    max-height: 260px;
+    overflow: auto;
+    padding: 0;
+}
+
+    .backup-sync-lines > li {
+        align-items: baseline;
+        display: flex;
+        font-size: var(--text-sm);
+        gap: var(--space-2);
+    }
+
+    .backup-sync-lines .tbx-pill {
+        flex: none;
+    }
+
+.backup-sync-line-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.backup-sync-auto .tbx-field {
+    max-width: 320px;
+}
+
+.backup-sync-site {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+}
+
+    .backup-sync-site .tbx-list {
+        width: 100%;
+    }
+
+    .backup-sync-site .settings-result:empty {
+        display: none;
+    }
+
+.backup-sync .settings-result:empty {
+    min-height: 0;
+}
+
+.backup-sync-offer {
+    border-color: var(--accent-brand);
+}
+
+.settings-kind .tbx-field-hint {
+    display: block;
+}

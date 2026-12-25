@@ -149,6 +149,14 @@
             border-radius: 0;
         }
 
+        .sch-meter.is-past > .is-held {
+            background: var(--warning);
+        }
+
+        .sch-meter.is-past > .is-picked {
+            background: var(--accent-brand);
+        }
+
         .sch-meter.is-past > .is-late {
             background: var(--danger);
         }
@@ -491,6 +499,86 @@
     font-weight: var(--weight-semibold);
 }
 
+.sch-col-held {
+    color: var(--warning);
+    font-weight: var(--weight-semibold);
+}
+
+/* ------------------------------------------------------------------ a past day that lacks hours */
+
+.sch-note-last {
+    color: var(--warning);
+    font-weight: var(--weight-medium);
+}
+
+.rq-note > .btn-outline-secondary {
+    padding: 1px var(--space-2);
+}
+
+.sch-fill {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-xs);
+    gap: var(--space-1) var(--space-2);
+}
+
+    .sch-fill > strong {
+        color: var(--warning);
+        flex: 1 1 auto;
+        font-weight: var(--weight-semibold);
+    }
+
+    .sch-fill.is-over > strong {
+        color: var(--danger);
+    }
+
+    .sch-fill > .btn {
+        font-size: var(--text-xs);
+        padding: 2px var(--space-2);
+        white-space: nowrap;
+    }
+
+.sch-fill-total {
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    gap: 0 var(--space-3);
+    justify-content: space-between;
+    margin-bottom: var(--space-1);
+}
+
+.sch-fill-state {
+    color: var(--warning);
+    font-weight: var(--weight-semibold);
+}
+
+    .sch-fill-state.is-full {
+        color: var(--success);
+    }
+
+    .sch-fill-state.is-over {
+        color: var(--danger);
+    }
+
+.sch-fill-list {
+    margin-top: var(--space-3);
+}
+
+/* Room for the pill, so that a row does not grow when it comes and goes. */
+.sch-save-notes.sch-fill-notes {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--space-2);
+    min-height: 22px;
+}
+
+.sch-fill-closed {
+    margin: var(--space-2) 0 0;
+}
+
 .sch-col-body {
     display: flex;
     flex: 1 1 auto;
@@ -578,6 +666,14 @@
         border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
     }
 
+    .sch-card.is-held {
+        background: color-mix(in srgb, var(--warning) 5%, var(--surface));
+    }
+
+    .sch-card.is-held:not(.is-changed) {
+        border-color: color-mix(in srgb, var(--warning) 40%, var(--line));
+    }
+
     .sch-card.is-virtual {
         border-style: dashed;
         border-color: var(--line-strong);
@@ -588,7 +684,7 @@
     }
 
     /* Late says more than locked: such a card keeps the late tint and shows both pills. */
-    .sch-card.is-locked:not(.is-late) {
+    .sch-card.is-locked:not(.is-late, .is-held) {
         background: color-mix(in srgb, var(--accent) 5%, var(--surface));
     }
 

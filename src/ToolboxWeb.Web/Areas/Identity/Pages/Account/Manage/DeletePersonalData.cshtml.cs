@@ -6,6 +6,7 @@ using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Services;
+using ToolboxWeb.Web.Services.Sync;
 
 namespace ToolboxWeb.Web.Areas.Identity.Pages.Account.Manage;
 
@@ -22,6 +23,7 @@ public class DeletePersonalDataModel : ManagePageModel
     private readonly ILogger<DeletePersonalDataModel> _logger;
     private readonly AppModeInfo _mode;
     private readonly IDesktopJiraService _desktopJira;
+    private readonly ISyncClientService _sync;
 
     public DeletePersonalDataModel(
         UserManager<ApplicationUser> userManager,
@@ -31,7 +33,8 @@ public class DeletePersonalDataModel : ManagePageModel
         IStringLocalizer<SharedResource> localizer,
         ILogger<DeletePersonalDataModel> logger,
         AppModeInfo mode,
-        IDesktopJiraService desktopJira)
+        IDesktopJiraService desktopJira,
+        ISyncClientService sync)
         : base(userManager, currentUser)
     {
         _signInManager = signInManager;
@@ -40,6 +43,7 @@ public class DeletePersonalDataModel : ManagePageModel
         _logger = logger;
         _mode = mode;
         _desktopJira = desktopJira;
+        _sync = sync;
     }
 
     [BindProperty]
@@ -91,8 +95,10 @@ public class DeletePersonalDataModel : ManagePageModel
 
         if (_mode.IsDesktop)
         {
-            // "Delete the data on this computer" also forgets the saved Jira connection.
+            // "Delete the data on this computer" also forgets the saved Jira connection and the link
+            // to the IIS site; what is on the site stays there.
             await _desktopJira.RemoveAsync();
+            await _sync.UnlinkAsync(user.Id);
         }
 
         await _signInManager.SignOutAsync();

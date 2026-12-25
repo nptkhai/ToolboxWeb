@@ -16,5 +16,8 @@ public enum ActivityEntityType
     JiraCatalog = 12,
     FileRoot = 13,
     File = 14,
-    AiConnection = 15
+    AiConnection = 15,
+
+    /// <summary>Backups and syncing; these lines stay on the copy that wrote them.</summary>
+    DataSync = 16
 }

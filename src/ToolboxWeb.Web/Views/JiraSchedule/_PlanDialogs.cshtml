@@ -69,6 +69,11 @@
                     </div>
                 </div>
                 <div class="sch-auto-checks">
+                    <div class="form-check sch-keep" data-sch-auto-held-box hidden>
+                        <input class="form-check-input" type="checkbox" id="sch-auto-held" aria-describedby="sch-auto-held-hint" checked />
+                        <label class="form-check-label" for="sch-auto-held"></label>
+                        <p class="wf-muted" id="sch-auto-held-hint">@T["JiraSchedule.Plan.KeepHeldHint"]</p>
+                    </div>
                     <div class="form-check sch-keep">
                         <input class="form-check-input" type="checkbox" id="sch-auto-keep" />
                         <label class="form-check-label" for="sch-auto-keep">@T["JiraSchedule.Auto.Keep"]</label>
@@ -117,6 +122,11 @@
                         </span>
                     </label>
                 }
+                <div class="form-check sch-keep" data-sch-compact-held-box hidden>
+                    <input class="form-check-input" type="checkbox" id="sch-compact-held" aria-describedby="sch-compact-held-hint" checked />
+                    <label class="form-check-label" for="sch-compact-held"></label>
+                    <p class="wf-muted" id="sch-compact-held-hint">@T["JiraSchedule.Plan.KeepHeldHint"]</p>
+                </div>
                 <div class="form-check sch-keep" data-sch-compact-late-box>
                     <input class="form-check-input" type="checkbox" id="sch-compact-late" />
                     <label class="form-check-label" for="sch-compact-late"></label>

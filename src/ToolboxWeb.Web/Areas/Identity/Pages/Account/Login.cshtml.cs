@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -17,25 +18,32 @@ public class LoginModel : PageModel
 {
     private const string LocalMode = "local";
     private const string JiraMode = "jira";
+    private const string RegisterMode = "register";
 
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly UserManager<ApplicationUser> _userManager;
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly IJiraAuthService _jiraAuth;
     private readonly IOptions<JiraOptions> _jiraOptions;
     private readonly AppModeInfo _mode;
+    private readonly ILogger<LoginModel> _logger;
 
     public LoginModel(
         SignInManager<ApplicationUser> signInManager,
+        UserManager<ApplicationUser> userManager,
         IStringLocalizer<SharedResource> localizer,
         IJiraAuthService jiraAuth,
         IOptions<JiraOptions> jiraOptions,
-        AppModeInfo mode)
+        AppModeInfo mode,
+        ILogger<LoginModel> logger)
     {
         _signInManager = signInManager;
+        _userManager = userManager;
         _localizer = localizer;
         _jiraAuth = jiraAuth;
         _jiraOptions = jiraOptions;
         _mode = mode;
+        _logger = logger;
     }
 
     [BindProperty]
@@ -44,12 +52,32 @@ public class LoginModel : PageModel
     [BindProperty]
     public JiraLoginInputModel JiraInput { get; set; } = new();
 
+    // Bound by OnPostRegisterAsync only, so a failed sign-in does not mark the register fields as missing.
+    public RegisterInputModel RegisterInput { get; private set; } = new();
+
     public string ReturnUrl { get; private set; } = string.Empty;
     public string? LocalErrorMessage { get; private set; }
     public string? JiraErrorMessage { get; private set; }
-    public string ActiveMode { get; private set; } = LocalMode;
+    public string ActiveMode { get; private set; } = JiraMode;
 
-    // mode=jira opens the Jira tab first (used by the Access denied page).
+    public class RegisterInputModel
+    {
+        [Required(ErrorMessage = "Account.Validation.Required")]
+        [EmailAddress(ErrorMessage = "Account.Validation.Email")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Account.Validation.Required")]
+        [StringLength(100, MinimumLength = 6, ErrorMessage = "Account.Validation.PasswordLength")]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = string.Empty;
+
+        [DataType(DataType.Password)]
+        [Compare(nameof(Password), ErrorMessage = "Account.Validation.PasswordMismatch")]
+        public string? ConfirmPassword { get; set; }
+    }
+
+    // Opens on the Jira panel; mode=local opens the Toolkit one (the way back from pages only Toolkit accounts use),
+    // mode=register the register form (the old Register address and the header button).
     public IActionResult OnGet(string? returnUrl = null, string? mode = null)
     {
         if (User.Identity?.IsAuthenticated == true)
@@ -60,7 +88,12 @@ public class LoginModel : PageModel
 
         ReturnUrl = NormalizeReturnUrl(returnUrl);
         JiraInput.BaseUrl = _jiraOptions.Value.DefaultBaseUrl;
-        ActiveMode = _mode.IsWeb || string.Equals(mode, JiraMode, StringComparison.OrdinalIgnoreCase) ? JiraMode : LocalMode;
+        ActiveMode = _mode.IsWeb ? JiraMode : mode?.ToLowerInvariant() switch
+        {
+            LocalMode => LocalMode,
+            RegisterMode => RegisterMode,
+            _ => JiraMode
+        };
         return Page();
     }
 
@@ -125,6 +158,45 @@ public class LoginModel : PageModel
 
         JiraErrorMessage = string.IsNullOrWhiteSpace(result.Message) ? _localizer["Jira.LoginFailed"].Value : result.Message;
         return Page();
+    }
+
+    /// <summary>
+    /// New Toolkit account with email and password. Accounts are usable at once
+    /// (RequireConfirmedAccount is off and no email sender is configured).
+    /// </summary>
+    public async Task<IActionResult> OnPostRegisterAsync([Bind(Prefix = nameof(RegisterInput))] RegisterInputModel registerInput, string? returnUrl = null)
+    {
+        if (_mode.IsWeb)
+        {
+            return NotFound();
+        }
+
+        ReturnUrl = NormalizeReturnUrl(returnUrl);
+        JiraInput.BaseUrl = _jiraOptions.Value.DefaultBaseUrl;
+        ActiveMode = RegisterMode;
+        RegisterInput = registerInput;
+
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        var email = registerInput.Email.Trim();
+        var user = new ApplicationUser { UserName = email, Email = email };
+        var result = await _userManager.CreateAsync(user, registerInput.Password);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors)
+            {
+                ModelState.AddModelError(string.Empty, error.Description);
+            }
+
+            return Page();
+        }
+
+        _logger.LogInformation("A user created a new account with a password.");
+        await _signInManager.SignInAsync(user, isPersistent: false);
+        return LocalRedirect(ResolveReturnUrl(returnUrl, isJiraUser: false));
     }
 
     private string ResolveReturnUrl(string? returnUrl, bool isJiraUser = false)

@@ -6,6 +6,10 @@ public class ActivityLog
 {
     public int Id { get; set; }
     public string UserId { get; set; } = string.Empty;
+
+    /// <summary>Names the same line in every copy of Toolkit it was synced to.</summary>
+    public Guid SyncId { get; set; } = Guid.NewGuid();
+
     public ActivityActionType ActionType { get; set; }
     public ActivityEntityType EntityType { get; set; }
     public string? EntityId { get; set; }

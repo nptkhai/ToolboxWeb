@@ -28,6 +28,9 @@ public sealed class JiraScheduleService : IJiraScheduleService
     /// <summary>How far back finished subtasks are read, and so how far back weeks can be opened.</summary>
     public const int DaysBack = 30;
 
+    /// <summary>The weeks before this one that can be opened (WEEKS_BACK in Content/js/jira-schedule.js).</summary>
+    public const int WeeksBack = 4;
+
     private const int MaxEstimateMinutes = 60 * 200;
 
     private readonly IJiraRequestService _requests;
@@ -57,6 +60,9 @@ public sealed class JiraScheduleService : IJiraScheduleService
             && (x.SetDueDate || x.EstimateMinutes is not null)
             && IsDateOrEmpty(x.DueDate) && IsDateOrEmpty(x.PreviousDueDate)
             && x.EstimateMinutes is null or (> 0 and <= MaxEstimateMinutes));
+
+    /// <summary>Monday of the first week that can be opened: logs are read from there on.</summary>
+    public static DateTime FirstDay(DateTime today) => today.Date.AddDays(-(((int)today.DayOfWeek + 6) % 7) - WeeksBack * 7);
 
     public async Task<JiraScheduleData> GetAsync(JiraSession session, CancellationToken cancellationToken = default)
     {
