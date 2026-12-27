@@ -216,7 +216,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) - 3px);
+    padding: calc(var(--row-pad) + var(--space-1)) var(--space-4) calc(var(--row-pad) + var(--space-1)) calc(var(--space-4) - 3px);
     text-decoration: none;
     transition: background var(--duration) var(--ease);
 }
@@ -679,7 +679,7 @@
 }
 
 /* On a phone the row has little width to give away. */
-@media (max-width: 600px) {
+@media (max-width: 599.98px) {
     .nv-page .nv-rows {
         padding: var(--space-3);
     }
@@ -988,13 +988,18 @@
 }
 
 /* ============================================================================
-   From 768px: list beside detail. The list stays in view while a long note scrolls.
+   From 900px: list beside detail. The list stays in view while a long note scrolls.
    ============================================================================ */
 
-@media (min-width: 768px) {
+@media (min-width: 900px) {
     .nv-page .nv-body {
-        grid-template-columns: 280px minmax(0, 1fr);
+        gap: 0;
+        grid-template-columns: var(--nv-side, 340px) var(--space-4) minmax(0, 1fr);
     }
+
+        .nv-page .nv-body > .tbx-splitter {
+            align-self: stretch;
+        }
 
     .nv-page .nv-list {
         max-height: calc(100dvh - 24px);
@@ -1005,18 +1010,12 @@
     }
 }
 
-@media (min-width: 1200px) {
-    .nv-page .nv-body {
-        grid-template-columns: 340px minmax(0, 1fr);
-    }
-}
-
 /* ============================================================================
-   Below 768px: the list and the detail are two steps. Without a picked note the list
+   Below 900px: the list and the detail are two steps. Without a picked note the list
    shows; with one, the detail shows with a way back.
    ============================================================================ */
 
-@media (max-width: 767.98px) {
+@media (max-width: 899.98px) {
     .nv-page .nv-search {
         flex-basis: 100%;
         max-width: none;

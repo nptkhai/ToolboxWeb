@@ -1,0 +1,226 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@using ToolboxWeb.Web.ViewModels.Jira
+@model string
+@inject ToolboxWeb.Web.Infrastructure.Ai.AiAccess AiAccess
+@inject ICurrentUserService CurrentUser
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    Issue search (Jira group): anybody's issues by key, words, filters or JQL. Everything below the
+    box is drawn by Content/js/jira-search.js; what a search is and what is kept in this browser is in
+    Content/js/jira-search-rules.js, the JQL in Services/JiraSearchQuery.cs. Work logs and status
+    changes are the Requests screen's dialogs, for the person's own issues only.
+*@
+@{
+    ViewData["Title"] = T["Nav.JiraSearch"];
+    string[] keys =
+    [
+        "Run", "Running", "Failed", "NothingAsked", "Clear", "Any", "Me", "Nobody",
+        "Filter.projects", "Filter.statuses", "Filter.assignees", "Filter.reporters", "Filter.types", "Filter.subTaskTypes", "Filter.due", "Filter.updated", "Filter.Find", "Filter.None", "Filter.NoMatch", "Filter.NoCatalog", "Filter.TooMany",
+        "State.open", "State.done", "Due.overdue", "Due.today", "Due.week", "Due.nextweek", "Due.none", "Due.range", "Due.From", "Due.To", "Due.Between", "Due.Since", "Due.Until", "Due.Order",
+        "Updated.1", "Updated.7", "Updated.30", "Updated.90",
+        "Preset.mine", "Preset.overdue", "Preset.week", "Preset.reported", "Preset.changed",
+        "Saved.Empty", "Saved.Pin", "Saved.Unpin", "Saved.Delete", "Saved.DeleteTitle", "Saved.DeleteAsk", "Saved.Done", "Saved.Replaces", "Saved.NameNeeded", "Saved.Full", "Recent.Empty", "Storage",
+        "Count", "CountOf", "Truncated", "ByKey", "LooksLikeJql", "UseJql", "Empty", "EmptyRefined", "Refine.late", "Refine.noestimate", "Refine.mine",
+        "Group.none", "Group.parent", "Group.assignee", "Group.status", "Group.project", "Group.NoParent", "Group.Meta",
+        "Col.key", "Col.summary", "Col.status", "Col.type", "Col.subTaskType", "Col.priority", "Col.assignee", "Col.reporter", "Col.project", "Col.parent", "Col.dueDate", "Col.estimate", "Col.logged", "Col.updated", "Col.created",
+        "PickFilter", "NoFilters", "OpenCatalogs", "Row.Menu", "Export.Sheet", "Export.Failed", "Page.Counter", "Cmd.save", "Cmd.export"
+    ];
+    string[] requests =
+    [
+        "Retry", "NoDue", "NoEstimate", "Unassigned", "OpenInJira", "Keys.NextPrev", "Keys.Log", "Skip.there", "Skip.noroute", "Bulk.Some", "Field.Parent",
+        .. JiraDialogTexts.Create, .. JiraDialogTexts.Log
+    ];
+    string[] schedule = ["Tag.late", "Keys.Menu", "Menu.log"];
+    string[] workflow = ["Waiting", "Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.ResolutionNeeded", "Move.ResolutionOptional"];
+    string[] pages = ["PageFirst", "PagePrev", "PageNext", "PageLast"];
+    var config = new
+    {
+        browseBase = Model.TrimEnd('/'),
+        storageKey = BrowserStorageKey.ForUser("toolbox.jiraSearch.v1", CurrentUser.UserId),
+        runUrl = Url.Action("Run", "JiraSearch"),
+        historyUrl = Url.Action("History", "JiraRequests"),
+        subtaskFormUrl = Url.Action("SubtaskForm", "JiraRequests"),
+        subtaskUrl = Url.Action("Subtask", "JiraRequests"),
+        logFormUrl = Url.Action("LogForm", "JiraRequests"),
+        logDayUrl = Url.Action("LogDay", "JiraRequests"),
+        logUrl = Url.Action("Worklog", "JiraRequests"),
+        logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
+        treeUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraTreeHtml),
+        catalogUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml),
+        loginUrl = AppMode.IsDesktop ? Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml) : Url.Page("/Account/Login", new { area = "Identity" }),
+        sheetUrl = Url.Content("~/vendor/sheetjs/js/xlsx.full.min.js"),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        maxIssues = JiraWorkService.MaxIssuesPerTab,
+        maxMoves = JiraTransitionService.MaxIssues,
+        maxLogIssues = JiraWorklogService.MaxIssues,
+        maxLogComment = JiraWorklogService.MaxCommentLength,
+        maxTitleLength = JiraSubtaskService.MaxTitleLength,
+        text = keys.Select(k => (Key: k, Name: "JiraSearch." + k))
+            .Concat(requests.Select(k => (Key: k, Name: "JiraRequests." + k)))
+            .Concat(schedule.Select(k => (Key: k, Name: "JiraSchedule." + k)))
+            .Concat(workflow.Select(k => (Key: k, Name: "JiraWorkflow." + k)))
+            .Concat(pages.Select(k => (Key: k, Name: "JiraSearch." + k)))
+            .ToDictionary(x => x.Key, x => T[x.Name].Value)
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/vendor/tabulator/css/tabulator.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-shared.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/jira-search.css" asp-append-version="true" />
+    @if (AiAccess.IsAllowed)
+    {
+        <link rel="stylesheet" href="~/css/ai.css" asp-append-version="true" />
+    }
+}
+
+<div class="se-page" data-se-page>
+    <form class="tbx-panel se-box" role="search" data-se-form data-no-unsaved novalidate>
+        <div class="se-line">
+            <div class="tbx-segmented tbx-segmented--field" role="group" aria-label="@T["JiraSearch.Mode"]">
+                <button type="button" data-se-mode="simple" aria-pressed="true">@T["JiraSearch.Mode.simple"]</button>
+                <button type="button" data-se-mode="jql" aria-pressed="false">JQL</button>
+            </div>
+            <div class="tbx-search se-text" data-se-simple>
+                <label class="visually-hidden" for="se-text">@T["JiraSearch.Text"]</label>
+                <tbx-icon name="search" />
+                <input class="form-control" id="se-text" type="search" autocomplete="off" maxlength="500" placeholder="@T["JiraSearch.TextPlaceholder"]" data-se-text />
+            </div>
+            <div class="se-jql" data-se-jql-box hidden>
+                <label class="visually-hidden" for="se-jql">JQL</label>
+                <textarea class="form-control jira-jql-input" id="se-jql" rows="4" spellcheck="false" placeholder="project = HUFI AND statusCategory != Done" aria-describedby="se-jql-hint" data-se-jql></textarea>
+            </div>
+            <button type="button" class="btn btn-outline-secondary se-btn se-filters-toggle" aria-expanded="false" aria-controls="se-filters" data-se-filters-toggle><tbx-icon name="list" /><span data-se-filters-text>@T["JiraSearch.Filters"]</span></button>
+            <button type="submit" class="btn btn-primary se-btn se-run" data-se-run><tbx-icon name="search" /><span>@T["JiraSearch.Run"]</span></button>
+        </div>
+        <div class="se-line se-jql-tools" data-se-jql-tools hidden>
+            <label class="wf-status-label" for="se-jira-filter">@T["JiraSearch.JiraFilter"]</label>
+            <span class="se-jira-filter" data-se-jira-filter></span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-se-jql-format>@T["JiraSearch.JqlFormat"]</button>
+            <span class="wf-muted" id="se-jql-hint">@T["JiraSearch.JqlHint"]</span>
+        </div>
+        <div class="se-line se-filters" id="se-filters" data-se-filters>
+            <div class="tbx-segmented se-states" role="group" aria-label="@T["JiraSearch.State"]">
+                <button type="button" data-se-state-value="" aria-pressed="true">@T["JiraSearch.Any"]</button>
+                <button type="button" data-se-state-value="open" aria-pressed="false">@T["JiraSearch.State.open"]</button>
+                <button type="button" data-se-state-value="done" aria-pressed="false">@T["JiraSearch.State.done"]</button>
+            </div>
+            <div class="se-chips se-chips--inline" role="group" aria-label="@T["JiraSearch.Filters"]" data-se-filter-chips></div>
+            <button type="button" class="btn btn-link btn-sm" data-se-clear hidden>@T["JiraSearch.Clear"]</button>
+        </div>
+        <div class="se-line se-quick">
+            <span class="se-quick-label" id="se-quick-label">@T["JiraSearch.Quick"]</span>
+            <div class="se-chips" role="group" aria-labelledby="se-quick-label" data-se-quick></div>
+            <div class="se-kept-tools">
+                <button type="button" class="btn btn-outline-secondary btn-sm se-btn" data-se-save disabled><tbx-icon name="bookmark" />@T["JiraSearch.Save"]</button>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-secondary btn-sm se-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" data-se-mine-button>
+                        <tbx-icon name="history" />@T["JiraSearch.Mine"]<tbx-icon name="chevron-down" size="14" />
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end se-mine" data-se-mine></div>
+                </div>
+            </div>
+        </div>
+        <p class="se-problem" role="alert" data-se-problem></p>
+    </form>
+
+    <div class="se-notes" role="status" data-se-notes></div>
+
+    <section class="tbx-panel" data-se-start>
+        <div class="se-start">
+            <div>
+                <h2 class="se-start-title">@T["JiraSearch.Saved.Title"]</h2>
+                <div data-se-saved-list></div>
+            </div>
+            <div>
+                <h2 class="se-start-title">@T["JiraSearch.Recent.Title"]</h2>
+                <div data-se-recent-list></div>
+            </div>
+            <div>
+                <h2 class="se-start-title">@T["JiraSearch.Tips.Title"]</h2>
+                <ul class="se-tips">
+                    <li><kbd class="tbx-kbd">HUFI-271</kbd> @T["JiraSearch.Tips.Key"]</li>
+                    <li><kbd class="tbx-kbd">271</kbd> @T["JiraSearch.Tips.Number"]</li>
+                    <li><kbd class="tbx-kbd">"@T["JiraSearch.Tips.PhraseSample"]"</kbd> @T["JiraSearch.Tips.Phrase"]</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="tbx-panel jira-table-panel se-results" aria-labelledby="se-results-title" data-se-results hidden>
+        <header class="se-results-head">
+            <h2 class="tbx-panel-title" id="se-results-title" data-se-count aria-live="polite"></h2>
+            <div class="se-chips" role="group" aria-label="@T["JiraSearch.Refine"]" data-se-refine></div>
+            <span class="tbx-toolbar-spacer"></span>
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-secondary btn-sm se-btn" data-bs-toggle="dropdown" aria-expanded="false"><tbx-icon name="rows-2" /><span data-se-group-text></span><tbx-icon name="chevron-down" size="14" /></button>
+                <div class="dropdown-menu dropdown-menu-end" data-se-groups></div>
+            </div>
+            <div class="dropdown se-columns-box">
+                <button type="button" class="btn btn-outline-secondary btn-sm se-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><tbx-icon name="columns-2" />@T["JiraSearch.Columns"]<tbx-icon name="chevron-down" size="14" /></button>
+                <div class="dropdown-menu dropdown-menu-end se-columns" data-se-columns></div>
+            </div>
+            <button type="button" class="btn btn-outline-secondary btn-sm se-btn" data-se-export disabled><tbx-icon name="file-spreadsheet" />@T["JiraSearch.Export"]</button>
+        </header>
+        <div data-se-status></div>
+        <div class="jira-grid-host" data-se-grid></div>
+        <partial name="~/Views/Jira/_JiraJqlBlock.cshtml" model="@(new JiraJqlBlockViewModel { Id = "se-jql-used", BrowseBaseUrl = Model })" />
+    </section>
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+</div>
+
+<div class="modal fade" id="se-save-modal" tabindex="-1" aria-labelledby="se-save-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" data-se-save-form data-no-unsaved novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="se-save-title">@T["JiraSearch.Save"]</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p class="se-save-what" data-se-save-what></p>
+                <div class="tbx-field">
+                    <label class="tbx-field-label" for="se-save-name">@T["JiraSearch.Saved.Name"]</label>
+                    <input class="form-control" id="se-save-name" maxlength="80" autocomplete="off" placeholder="@T["JiraSearch.Saved.NameSample"]" aria-describedby="se-save-hint" data-se-save-name />
+                    <span class="tbx-field-hint" id="se-save-hint" aria-live="polite" data-se-save-hint></span>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="se-save-pin" data-se-save-pin />
+                    <label class="form-check-label" for="se-save-pin">@T["JiraSearch.Saved.PinNow"]</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["Action.Cancel"]</button>
+                <button type="submit" class="btn btn-primary">@T["JiraSearch.Save"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<partial name="_JiraMoveDialog" model="Model" />
+<partial name="~/Views/JiraRequests/_LogDialog.cshtml" />
+
+<script id="jira-search-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <partial name="_KendoScripts" />
+    <script src="~/vendor/tabulator/js/tabulator.min.js" asp-append-version="true"></script>
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <partial name="_JiraCatalogScript" model="Model" />
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <partial name="_JiraIssueView" />
+    <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
+    <script src="~/js/jira-search-rules.js" asp-append-version="true"></script>
+    <partial name="_AiAssist" />
+    <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
+    <partial name="_JiraDrawer" />
+    <script src="~/js/jira-search.js" asp-append-version="true"></script>
+}

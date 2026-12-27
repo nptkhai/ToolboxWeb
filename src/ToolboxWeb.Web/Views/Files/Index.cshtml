@@ -197,8 +197,7 @@
             <p class="fx-side-foot" data-fx-stats aria-live="polite"></p>
         </aside>
 
-        <div class="fx-resizer" role="separator" aria-orientation="vertical" tabindex="0"
-             aria-label="@T["Files.Tree.Resize"]" aria-valuemin="200" aria-valuemax="600" data-fx-resizer></div>
+        <partial name="_Splitter" model="@("gap")" />
 
         <section class="tbx-panel fx-main" data-fx-main aria-label="@T["Files.Doc.Label"]">
             <div class="tbx-tabs-row fx-tabs-row">
@@ -478,6 +477,7 @@
     <script src="~/vendor/codemirror/addon/edit/closebrackets.js" asp-append-version="true"></script>
     <script src="~/vendor/codemirror/addon/selection/active-line.js" asp-append-version="true"></script>
     <script src="~/vendor/codemirror/addon/display/placeholder.js" asp-append-version="true"></script>
+    <script src="~/js/split-pane.js" asp-append-version="true"></script>
     <script src="~/js/files/files-markdown.js" asp-append-version="true"></script>
     <script src="~/js/files/files-viewers.js" asp-append-version="true"></script>
     <script src="~/js/files/files.js" asp-append-version="true"></script>

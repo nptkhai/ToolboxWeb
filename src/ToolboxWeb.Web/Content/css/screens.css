@@ -98,6 +98,8 @@ html[data-screen-shell] .app-main {
 .tbx-screen-tab-icon {
     display: inline-flex;
     flex: 0 0 auto;
+    /* The first click redraws the icon; the second one must land on the same element to count as a double click. */
+    pointer-events: none;
 }
 
 .tbx-screen-tab-title {

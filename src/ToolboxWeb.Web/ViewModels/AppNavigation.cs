@@ -58,11 +58,11 @@ public static class AppNavigation
                 new("jira-schedule", Href(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml, "/schedule.html"), "calendar", L("Nav.JiraSchedule"), "k", true, On("JiraSchedule"), daily),
                 new("jira-workflow", Href(ToolboxRouteSlugs.RouteNames.JiraWorkflowHtml, "/workflow.html"), "workflow", L("Nav.JiraWorkflow"), "r", true, On("JiraWorkflow"), follow),
                 new("jira-tree", Href(ToolboxRouteSlugs.RouteNames.JiraTreeHtml, "/project-tree.html"), "list-tree", L("Nav.JiraTree"), "b", true, On("JiraTree"), follow),
-                new("jira-dashboard", Href(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml, "/statistics.html"), "gauge", L("Nav.JiraDashboard"), "j", true, (controller, action) => controller == "Jira" && action != "SearchPage", follow),
+                new("jira-dashboard", Href(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml, "/statistics.html"), "gauge", L("Nav.JiraDashboard"), "j", true, On("Jira"), follow),
                 .. showAssistant ? new[] { assistant } : [],
                 new("jira-catalog", Href(ToolboxRouteSlugs.RouteNames.JiraCatalogHtml, "/catalogs.html"), "library", L("Nav.JiraCatalog"), "m", true, On("JiraCatalog"), support),
                 // Opened from Task management and Ctrl+K, so the menu stays short.
-                new("jira-search", Href(ToolboxRouteSlugs.RouteNames.JiraSearchHtml, "/search.html"), "search", L("Nav.JiraSearch"), "o", false, (controller, action) => controller == "Jira" && action == "SearchPage")
+                new("jira-search", Href(ToolboxRouteSlugs.RouteNames.JiraSearchHtml, "/search.html"), "search", L("Nav.JiraSearch"), "o", false, On("JiraSearch"))
             ]));
         }
 

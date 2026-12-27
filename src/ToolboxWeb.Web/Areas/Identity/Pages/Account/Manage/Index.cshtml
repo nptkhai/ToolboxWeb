@@ -44,6 +44,16 @@
         <label class="form-check-label" for="display-background">@T["Profile.Display.Background"]</label>
         <div class="tbx-field-hint" id="display-background-hint">@T["Profile.Display.BackgroundHint"]</div>
     </div>
+    <div class="tbx-field mt-3">
+        <span class="tbx-field-label" id="display-density-label">@T["Profile.Display.Density"]</span>
+        <div>
+            <div class="tbx-segmented" role="group" aria-labelledby="display-density-label" aria-describedby="display-density-hint">
+                <button type="button" data-density-set="compact" aria-pressed="true">@T["Profile.Display.Density.Compact"]</button>
+                <button type="button" data-density-set="comfortable" aria-pressed="false">@T["Profile.Display.Density.Roomy"]</button>
+            </div>
+        </div>
+        <div class="tbx-field-hint" id="display-density-hint">@T["Profile.Display.DensityHint"]</div>
+    </div>
     @* Kept screens (Infrastructure/Web/ScreenFrames.cs, Content/js/screens.js), per browser: site.js wires both. *@
     @if (ToolboxWeb.Web.Infrastructure.Web.ScreenFrames.IsOffered(HttpContext))
     {

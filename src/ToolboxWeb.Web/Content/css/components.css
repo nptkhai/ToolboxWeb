@@ -134,10 +134,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.tbx-list.is-comfortable .tbx-row {
-    min-height: var(--row-height-comfortable);
-}
-
 /* ---------------------------------------------------------------- status pill */
 /* Color is never the only clue: the pill always carries a word. */
 .tbx-pill {
@@ -395,7 +391,8 @@
     }
 
 /* ---------------------------------------------------------------- splitter */
-/* The bar between two columns; Content/js/split-pane.js moves it (drag, arrow keys, double click). */
+/* The bar between two columns (Views/Shared/_Splitter.cshtml); Content/js/split-pane.js moves it (drag,
+   arrow keys, double click). --gap: between two panels that stand apart, where only its grip shows. */
 .tbx-splitter {
     background: var(--surface-2);
     border: solid var(--line);
@@ -427,6 +424,20 @@
         .tbx-splitter:focus-visible::after,
         .tbx-splitter.is-dragging::after {
             background: var(--accent);
+        }
+
+    .tbx-splitter.tbx-splitter--gap {
+        background: transparent;
+        border: 0;
+    }
+
+        /* Stays in sight beside a column that is longer than the window. */
+        .tbx-splitter--gap::after {
+            display: block;
+            left: auto;
+            margin: 0 auto;
+            position: sticky;
+            top: 45dvh;
         }
 
 @media (max-width: 899.98px) {
@@ -771,8 +782,8 @@ kbd.tbx-kbd {
 
 /* A row with a second line (description) under the title. */
 .tbx-row--two-line {
-    padding-bottom: var(--space-2);
-    padding-top: var(--space-2);
+    padding-bottom: var(--row-pad);
+    padding-top: var(--row-pad);
 }
 
 .tbx-row-main {
@@ -874,7 +885,7 @@ kbd.tbx-kbd {
     text-decoration: line-through;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599.98px) {
     .tbx-list-toolbar .tbx-search {
         flex-basis: 100%;
         max-width: none;
@@ -908,11 +919,6 @@ kbd.tbx-kbd {
     position: absolute;
     white-space: nowrap;
     width: 1px;
-}
-
-.tbx-num {
-    font-variant-numeric: tabular-nums;
-    text-align: right;
 }
 
 /* ---------------------------------------------------------------- focus timer chip */

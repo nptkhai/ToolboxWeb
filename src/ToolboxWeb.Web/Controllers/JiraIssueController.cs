@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using Microsoft.Net.Http.Headers;
+using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Infrastructure.Jira;
 using ToolboxWeb.Web.Services;
 using ToolboxWeb.Web.ViewModels.Jira;
@@ -30,6 +31,25 @@ public class JiraIssueController : Controller
         _issues = issues;
         _currentUser = currentUser;
         _localizer = localizer;
+    }
+
+    /// <summary>
+    /// Opens an issue on Jira by its key, for Ctrl+K, which does not know where Jira is. The address
+    /// comes from the person's own session, never from the request. Reads nothing from Jira.
+    /// </summary>
+    [HttpGet("/JiraIssue/Open")]
+    public async Task<IActionResult> Open([FromQuery] string? key)
+    {
+        if (!JiraWorkService.IsValidKey(key))
+        {
+            return NotFound();
+        }
+
+        var session = await _jiraAuth.GetCurrentSessionAsync(HttpContext);
+        return session is null
+            // That page says what to do without a session: sign in again, or connect Jira.
+            ? RedirectToRoute(ToolboxRouteSlugs.RouteNames.JiraTreeHtml, new { key })
+            : Redirect($"{session.BaseUrl.TrimEnd('/')}/browse/{Uri.EscapeDataString(key!)}");
     }
 
     [HttpGet("/JiraIssue/File")]

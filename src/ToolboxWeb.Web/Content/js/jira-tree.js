@@ -28,15 +28,14 @@
     const find = (name) => root.querySelector(`[data-jt-${name}]`);
     const els = {
         project: find('project'), reload: find('reload'), expand: find('expand'), collapse: find('collapse'), hideDone: find('hide-done'), loaded: find('loaded'),
-        workspace: find('workspace'), side: find('side'), resizer: find('resizer'), title: find('title'), reading: find('reading'), filter: find('filter'),
+        workspace: find('workspace'), side: find('side'), title: find('title'), reading: find('reading'), filter: find('filter'),
         notes: find('notes'), state: find('state'), tree: find('tree'), canvas: find('canvas'), main: find('main'), bar: find('bar'), body: find('body')
     };
 
     const ROOT = rules.ROOT;
-    const ROW = 32;             // px, as .jt-row in jira-tree.css
     const SPARE = 10;           // rows drawn above and below what is in sight
+    let rowPx = 32;             // height of a row, --row-height-tree (measureRows)
     const EPIC_ROWS = 200;      // an epic with more children than this does not add their hours up
-    const SIDE = { min: 280, share: 0.65, start: 0.4 };
     const TYPES = {
         epic: ['zap', 'is-epic'], story: ['bookmark', 'is-story'], task: ['square-check', ''], bug: ['bug', 'is-bug'], 'bug after release': ['bug', 'is-bug'],
         support: ['life-buoy', ''], 'build release': ['package', ''], wbs: ['folder-tree', '']
@@ -473,7 +472,7 @@
         els.state.innerHTML = state.status === 'loading' ? skeleton(8) : state.status === 'error' ? failed(state.error, 'retry')
             : none ? empty(state.subtaskStatus === 'loading' ? text.FilterReading : text.FilterNone, 'search') : '';
         els.tree.hidden = !ready || none;
-        els.canvas.style.height = state.rows.length * ROW + 'px';
+        els.canvas.style.height = state.rows.length * rowPx + 'px';
         if (!state.rows.some((x) => x.node.key === state.cursor)) state.cursor = state.rows[0]?.node.key ?? ROOT;
         renderRows();
     }
@@ -489,7 +488,7 @@
         const pin = text[pinned ? 'Unpin' : 'Pin'];
         return `<div role="treeitem" id="${esc(rowId(node.key))}" class="jt-row${node.key === state.selected ? ' is-selected' : ''}${node.key === state.cursor ? ' is-cursor' : ''}"`
             + ` aria-level="${row.level}" aria-posinset="${row.position}" aria-setsize="${row.size}" aria-selected="${node.key === state.selected}"${row.hasChildren ? ` aria-expanded="${row.open}"` : ''}`
-            + ` data-jt-row="${esc(node.key)}" style="top:${index * ROW}px;--jt-level:${row.level - 1}">`
+            + ` data-jt-row="${esc(node.key)}" style="top:${index * rowPx}px;--jt-level:${row.level - 1}">`
             + (row.hasChildren ? `<span class="jt-toggle" data-jt-toggle>${icon(row.open ? 'chevron-down' : 'chevron-right', 14)}</span>` : '<span class="jt-toggle"></span>')
             + typeIcon(issue)
             + `<span class="jt-row-key">${marked(node.key || state.project)}</span><span class="jt-row-title" title="${esc(title)}">${issue ? marked(title) : esc(title)}</span>`
@@ -498,8 +497,8 @@
 
     /** The rows in sight, with a few more on both sides. */
     function renderRows() {
-        const first = Math.max(0, Math.floor(els.tree.scrollTop / ROW) - SPARE);
-        const last = Math.min(state.rows.length, Math.ceil((els.tree.scrollTop + els.tree.clientHeight) / ROW) + SPARE);
+        const first = Math.max(0, Math.floor(els.tree.scrollTop / rowPx) - SPARE);
+        const last = Math.min(state.rows.length, Math.ceil((els.tree.scrollTop + els.tree.clientHeight) / rowPx) + SPARE);
         els.canvas.innerHTML = state.rows.slice(first, last).map((row, i) => rowHtml(row, first + i)).join('');
         els.tree.setAttribute('aria-activedescendant', rowId(state.cursor));
     }
@@ -507,10 +506,10 @@
     function scrollTo(key) {
         const at = state.rows.findIndex((x) => x.node.key === key);
         if (at < 0) return;
-        const top = at * ROW;
+        const top = at * rowPx;
         const { scrollTop, clientHeight } = els.tree;
         if (top < scrollTop) els.tree.scrollTop = top;
-        else if (top + ROW > scrollTop + clientHeight) els.tree.scrollTop = Math.max(0, top - Math.max(0, clientHeight - ROW) / 2);
+        else if (top + rowPx > scrollTop + clientHeight) els.tree.scrollTop = Math.max(0, top - Math.max(0, clientHeight - rowPx) / 2);
         renderRows();
     }
 
@@ -851,56 +850,24 @@
             const over = document.documentElement.scrollHeight - window.innerHeight;
             if (over > 0) els.workspace.style.height = Math.max(420, height - over) + 'px';
         }
-        applyWidth(state.prefs.width);
         renderRows();
     }
 
-    function applyWidth(width) {
-        const whole = els.workspace.clientWidth;
-        const most = Math.max(SIDE.min, Math.round(whole * SIDE.share));
-        const value = Math.min(most, Math.max(SIDE.min, Math.round(width || whole * SIDE.start)));
-        els.workspace.style.setProperty('--jt-side', value + 'px');
-        els.resizer.setAttribute('aria-valuemin', String(SIDE.min));
-        els.resizer.setAttribute('aria-valuemax', String(most));
-        els.resizer.setAttribute('aria-valuenow', String(value));
-        return value;
+    window.Toolbox.splitPane({
+        container: els.workspace, variable: '--jt-side', min: 280, share: 0.65, start: 0.4, width: state.prefs.width,
+        onSave(width) {
+            state.prefs.width = width;
+            savePrefs();
+        }
+    });
+
+    /** Compact or roomy rows (site.js): the rows are placed by their height. */
+    function measureRows() {
+        rowPx = parseInt(getComputedStyle(els.canvas).getPropertyValue('--row-height-tree'), 10) || 32;
+        renderTree();
     }
 
-    const setWidth = (width) => {
-        state.prefs.width = width ? applyWidth(width) : 0;
-        if (!width) applyWidth(0);
-        savePrefs();
-    };
-
-    els.resizer.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        els.resizer.focus();
-        const startX = event.clientX;
-        const startWidth = els.side.getBoundingClientRect().width;
-        let width = 0;
-        els.resizer.setPointerCapture(event.pointerId);
-        els.resizer.classList.add('is-dragging');
-        const move = (e) => {
-            if (e.clientX !== startX || width) width = applyWidth(startWidth + e.clientX - startX);
-        };
-        const up = () => {
-            els.resizer.removeEventListener('pointermove', move);
-            els.resizer.removeEventListener('pointerup', up);
-            els.resizer.removeEventListener('pointercancel', up);
-            els.resizer.classList.remove('is-dragging');
-            if (width) setWidth(width);
-        };
-        els.resizer.addEventListener('pointermove', move);
-        els.resizer.addEventListener('pointerup', up);
-        els.resizer.addEventListener('pointercancel', up);
-    });
-    els.resizer.addEventListener('dblclick', () => setWidth(0));
-    els.resizer.addEventListener('keydown', (event) => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        event.preventDefault();
-        setWidth(els.side.getBoundingClientRect().width + (event.key === 'ArrowRight' ? 24 : -24));
-    });
+    document.addEventListener('toolbox:density-changed', measureRows);
     window.addEventListener('resize', fitHeight);
     // The toolbar can take another line once the project is read.
     if (window.ResizeObserver) new ResizeObserver(fitHeight).observe(root.querySelector('.wf-toolbar'));
@@ -947,7 +914,7 @@
         const at = state.rows.findIndex((x) => x.node.key === state.cursor);
         const row = state.rows[at];
         if (!row) return;
-        const page = Math.max(1, Math.floor(els.tree.clientHeight / ROW) - 1);
+        const page = Math.max(1, Math.floor(els.tree.clientHeight / rowPx) - 1);
         const to = (index) => {
             state.cursor = state.rows[Math.min(state.rows.length - 1, Math.max(0, index))].node.key;
             renderRows();
@@ -1099,6 +1066,7 @@
     const askedKey = (query.get('key') || '').toUpperCase();
     const first = asked || (askedKey ? rules.projectOf(askedKey) : '') || state.prefs.last;
     drawProjects();
+    measureRows();
     render();
     catalog.ensure().catch(() => null);
     if (first) openProject(first, { key: askedKey, push: false });

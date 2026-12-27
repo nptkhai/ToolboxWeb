@@ -39,8 +39,8 @@ Lưu ý:
 7. [Liên kết nhanh](#7-liên-kết-nhanh-link)
 8. [Không gian prompt](#8-không-gian-prompt-prompt)
 9. [Jira Dashboard](#9-jira-dashboard-jdash)
-10. [Công việc Jira – Tìm kiếm](#10-công-việc-jira--tìm-kiếm-jsearch)
-11. [Công việc Jira – Quản lý công việc](#11-công-việc-jira--quản-lý-công-việc-jboard)
+10. [Tìm kiếm issue](#10-tìm-kiếm-issue-jsearch)
+11. [Quản lý công việc](#11-quản-lý-công-việc-jtoday)
 12. [Công việc Jira – Sắp xếp tự động](#12-công-việc-jira--sắp-xếp-tự-động-jauto)
 12a. [Danh mục Jira](#12a-danh-mục-jira-jcat)
 13. [So sánh nội dung](#13-so-sánh-nội-dung-diff)
@@ -59,7 +59,8 @@ Lưu ý:
 | Màn hình | Đường dẫn | Nhóm menu | Ai thấy | Phím đi tới |
 |---|---|---|---|---|
 | Thống kê | `/statistics.html` (link cũ `/jira-dashboard.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G J |
-| Quản lý công việc (2 tab) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira | G W |
+| Quản lý công việc (hôm nay làm gì) | `/tasks.html` (link cũ `/jira-worklist.html` tự chuyển) | JIRA | Đăng nhập bằng Jira, cả bản Web | G W |
+| Tìm kiếm issue | `/search.html` | Không nằm ở menu; mở từ Ctrl+K hoặc Quản lý công việc | Đăng nhập bằng Jira, cả bản Web | G O |
 | Yêu cầu (subtask Jira) | `/requests.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G Y |
 | Cây dự án (Epic, issue, subtask) | `/project-tree.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G B |
 | Lập lịch (subtask theo tuần) | `/schedule.html` | JIRA | Đăng nhập bằng Jira, cả bản Web | G K |
@@ -88,7 +89,7 @@ Lưu ý:
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| APP-01 | Sidebar 4 nhóm (JIRA / CÁ NHÂN / CÔNG CỤ / DEV); đánh dấu trang đang mở; thu gọn còn icon (nhớ lựa chọn, có tooltip); dưới 900px thành ngăn trượt | | |
+| APP-01 | Sidebar 4 nhóm (JIRA / CÁ NHÂN / CÔNG CỤ / DEV), icon mang màu của nhóm, bấm tên nhóm để thu gọn; nhóm Jira chia Hằng ngày / Theo dõi / Hỗ trợ; đánh dấu trang đang mở; thu gọn còn icon (nhớ lựa chọn, có tooltip); dưới 900px thành ngăn trượt | | |
 | APP-02 | Thanh trên cùng 48px: breadcrumb, ô "Tìm hoặc chạy lệnh…" (Ctrl/⌘+K), đồng hồ và ngày theo `App:TimeZone`, thời tiết theo vị trí, ô đếm giờ khi đang tập trung, menu avatar | | |
 | APP-03 | Menu avatar: ảnh hoặc chữ viết tắt, đổi giao diện sáng/tối/theo máy, đổi ngôn ngữ Việt/Anh, tài khoản, đăng xuất | | |
 | APP-04 | Bảng lệnh Ctrl/⌘+K: nhảy trang, lệnh nhanh (tạo ghi chú/việc/liên kết/prompt, bật/dừng hẹn giờ, giao diện, ngôn ngữ, phím tắt, đăng xuất), tìm trong dữ liệu của mình (ghi chú, việc, liên kết, prompt; không dấu), mục mở gần đây | | |
@@ -101,10 +102,13 @@ Lưu ý:
 | APP-11 | File tĩnh được nén và lưu đệm dài (đổi phiên bản thì tự tải bản mới); Kendo chỉ nạp ở trang cần | | |
 | APP-12 | Nhật ký hoạt động ghi lại các thao tác quan trọng (tạo, sửa, xóa, hoàn thành, dùng, ghi Jira) | | |
 | APP-13 | Sao lưu & đồng bộ (`/backup-sync.html`): bản sao lưu của từng người (tạo, tải, khôi phục, gửi sang máy tính), đồng bộ hai chiều giữa site IIS và bản desktop, bản sao toàn hệ thống trên máy chủ; xem `docs/BACKUP_SYNC.md` | | |
+| APP-14 | **Khoảng cách dòng** Gọn (36px) hoặc Thoáng (44px) cho bảng, danh sách và cây; chọn ở Hồ sơ > Hiển thị hoặc bằng Ctrl+K, nhớ theo trình duyệt, áp dụng ngay cho mọi màn hình đang mở | | |
+| APP-15 | Ctrl/⌘+K gõ **mã issue** (`ABC-123`): mở trên Cây dự án, mở trên Jira, hoặc tìm ở trang Tìm kiếm | | |
+| APP-16 | **Kéo đổi độ rộng danh sách** ở Yêu cầu, Quy trình, Ghi chú, Cây dự án, Tệp & Thư mục: chuột, phím ← →, bấm đúp về mặc định; nhớ theo từng màn hình | | |
 
 ### Đã biết / chưa kiểm tra
 
-- Các tùy chọn hiển thị (ẩn panel Tổng quan, hình nền, cài đặt hẹn giờ, bộ lọc đã nhớ) chỉ lưu trên từng trình duyệt; đổi máy là mất.
+- Các tùy chọn hiển thị (ẩn panel Tổng quan, hình nền, khoảng cách dòng, độ rộng danh sách, cài đặt hẹn giờ, bộ lọc đã nhớ) chỉ lưu trên từng trình duyệt; đổi máy là mất.
 - Phiên Jira nằm trong bộ nhớ của app: khởi động lại app hoặc IIS tái chạy là phải đăng nhập Jira lại.
 - Chưa thử trên Safari, Windows/IIS Express, máy Mac thật (phím ⌘).
 
@@ -120,10 +124,10 @@ Lưu ý:
 | APP-P06 | **Ngày lễ và ngày nghỉ**: một danh sách dùng chung cho "giờ cần log" (Jira Dashboard, Tổng quan) và Sắp xếp tự động | Số giờ thiếu và lịch đề xuất đúng hơn vào tuần có lễ | M | | | |
 | APP-P07 | **Giữ phiên Jira khi app khởi động lại** (lưu mã hóa, có hạn) | Không phải đăng nhập Jira lại sau mỗi lần cập nhật app | M | | | |
 | APP-P08 | **Số phiên bản và trang "Có gì mới"** trong menu avatar | Biết bản đang chạy và thay đổi của mỗi lần cập nhật | S | | | |
-| APP-P09 | **Mật độ hiển thị** gọn (36px) / thoáng (44px) cho mọi danh sách | Token đã có sẵn cả hai cỡ | S | | | |
-| APP-P10 | **Thêm lệnh cho Ctrl+K**: mở issue Jira theo mã (gõ `ABC-123`), tìm trong issue Jira, mở kết nối gần đây ở So sánh DB / Bắt SQL | Một ô để đi tới mọi thứ | M | | | |
+| APP-P09 | **Đã làm 27/12/2026 (APP-14).** **Mật độ hiển thị** gọn (36px) / thoáng (44px) cho mọi danh sách | Token đã có sẵn cả hai cỡ | S | | | |
+| APP-P10 | **Mở issue theo mã đã làm 27/12/2026 (APP-15).** **Thêm lệnh cho Ctrl+K**: mở issue Jira theo mã (gõ `ABC-123`), tìm trong issue Jira, mở kết nối gần đây ở So sánh DB / Bắt SQL | Một ô để đi tới mọi thứ | M | | | |
 | APP-P11 | **Kiểm tra tự động trên mỗi PR** (build + `tests/ui`), siết ngưỡng so ảnh (hiện 2% là quá rộng) — mục 6 của GĐ6, đang hoãn | Phát hiện lỗi trước khi merge | M | | | |
-| APP-P12 | **Dọn mã** — mục 5 của GĐ6: tách `site.css` (~2.900 dòng) theo màn hình, tách `Components/Index.cshtml` (~1.700 dòng), thêm stylelint | Sửa nhanh và ít đụng nhau hơn | M | | | |
+| APP-P12 | **Đã làm một phần 27/12/2026:** phần Jira tách khỏi `site.css` (còn ~1.770 dòng), test `css-rules` thay stylelint. **Dọn mã** — mục 5 của GĐ6: tách `site.css` (~2.900 dòng) theo màn hình, tách `Components/Index.cshtml` (~1.700 dòng), thêm stylelint | Sửa nhanh và ít đụng nhau hơn | M | | | |
 
 ### Đề xuất thêm của bạn
 
@@ -431,33 +435,38 @@ Lưu ý:
 
 ---
 
-## 10. Công việc Jira – Tìm kiếm (JSEARCH)
+## 10. Tìm kiếm issue (JSEARCH)
+
+> Trang riêng `/search.html` từ ngày 26/12/2026, thay tab Tìm kiếm cũ. Không nằm ở menu; mở từ Ctrl+K, phím G rồi O, hoặc nút ở Quản lý công việc.
 
 ### Chức năng đang có
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| JSEARCH-01 | Hai chế độ: **Bộ lọc** (người thực hiện, hạn từ/đến, trạng thái, dự án, mã issue, người báo cáo) và **JQL** (bộ lọc Jira đã lưu, xuống dòng theo điều kiện, Ctrl+Enter) | | |
-| JSEARCH-02 | Tìm không tải lại trang; form thu thành một dòng tóm tắt kèm "Sửa bộ lọc" | | |
-| JSEARCH-03 | Bộ lọc nằm trên URL và được nhớ; mở lại tab là tự tìm lại | | |
-| JSEARCH-04 | Bảng nhóm theo issue cha, sắp xếp, "Đã log" (rê chuột xem từng ngày), "Chưa ước tính", "Trễ N ngày"; 50 dòng mỗi trang; báo khi Jira cắt ở 200 kết quả | | |
-| JSEARCH-05 | Chip Tất cả / Chưa xong / Quá hạn / Đã xong | | |
-| JSEARCH-06 | Xuất Excel đúng những dòng đang lọc và sắp xếp | | |
-| JSEARCH-07 | Trạng thái đang tìm, lỗi (Thử lại), không có kết quả, lỗi nhập | | |
+| JSEARCH-01 | Một ô tìm nhận mã issue (một hoặc nhiều) hoặc chữ trong tiêu đề và nội dung; công tắc **Thường \| JQL**. Không ô nào bắt buộc | | |
+| JSEARCH-02 | Bộ lọc chọn nhiều giá trị: Dự án, Trạng thái, Người xử lý, Người báo cáo, Loại, Sub-task Type, Hạn, Cập nhật; kèm Tất cả / Chưa xong / Đã xong. Danh sách lấy từ Danh mục | | |
+| JSEARCH-03 | Mở trang **không tự gọi Jira**, trừ khi địa chỉ có sẵn từ khóa; điều kiện tìm nằm trên địa chỉ nên gửi link cho người khác được | | |
+| JSEARCH-04 | **Tìm nhanh** một chạm: Của tôi chưa xong, quá hạn, hạn tuần này, Tôi báo cáo, cập nhật 7 ngày qua | | |
+| JSEARCH-05 | **Lưu bộ lọc** (đặt tên, ghim, tối đa 50) và 10 lần tìm gần đây, giữ trong trình duyệt | | |
+| JSEARCH-06 | **Chọn cột** (15 cột) và **cách nhóm**: issue cha, người xử lý, trạng thái, dự án, hoặc không nhóm | | |
+| JSEARCH-07 | **Log giờ và đổi trạng thái** ngay trên dòng, chỉ với issue của bạn, luôn hỏi lại trước khi ghi | | |
+| JSEARCH-08 | Bấm dòng mở chi tiết ở ngăn phải (mô tả, tệp, bình luận như JWF-22) | | |
+| JSEARCH-09 | Xuất Excel đúng những cột và dòng đang hiện | | |
+| JSEARCH-10 | Điện thoại: mỗi kết quả là một thẻ, bộ lọc thu sau một nút | | |
 
 ### Đã biết / chưa kiểm tra
 
-- File Excel mới kiểm tra nội dung bằng script, chưa mở bằng Excel.
-- Tối đa 200 kết quả một lần tìm.
+- Mới kiểm bằng dữ liệu Jira giả; chưa thử với Jira thật.
+- Tối đa 500 kết quả một lần tìm.
 
 ### Đề xuất
 
 | Mã | Đề xuất | Lợi ích | Công sức | Chọn | Ưu tiên | Ghi chú của bạn |
 |---|---|---|---|---|---|---|
-| JSEARCH-P01 | **Lưu bộ lọc trong ToolboxWeb** (đặt tên, gọi lại một chạm) | Bộ lọc hay dùng không phải nhập lại | S | | | |
-| JSEARCH-P02 | **Chọn cột** hiện/ẩn, nhớ lựa chọn | Mỗi người xem cột mình cần | S | | | |
+| JSEARCH-P01 | **Đã làm 26/12/2026 (JSEARCH-05).** Lưu bộ lọc trong Toolkit | Bộ lọc hay dùng không phải nhập lại | S | | | |
+| JSEARCH-P02 | **Đã làm 26/12/2026 (JSEARCH-06).** Chọn cột hiện/ẩn, nhớ lựa chọn | Mỗi người xem cột mình cần | S | | | |
 | JSEARCH-P03 | Lọc thêm theo **sprint, epic, nhãn (label), ưu tiên** | Tìm sát hơn mà không cần viết JQL | S | | | |
-| JSEARCH-P04 | **Lấy hết kết quả** bằng phân trang qua API (bỏ giới hạn 200) | Tìm theo dự án lớn | M | | | |
+| JSEARCH-P04 | **Lấy hết kết quả** bằng phân trang qua API (bỏ giới hạn 500) | Tìm theo dự án lớn | M | | | |
 | JSEARCH-P05 | **Sửa nhanh hạn** trong bảng, ghi lên Jira bằng luồng xác nhận chung | Đổi hạn ngay sau khi tìm | M | | | |
 
 ### Đề xuất thêm của bạn
@@ -466,33 +475,31 @@ Lưu ý:
 
 ---
 
-## 11. Công việc Jira – Quản lý công việc (JBOARD)
+## 11. Quản lý công việc (JTODAY)
+
+> Dashboard "Hôm nay làm gì" từ ngày 25/12/2026, là trang mở đầu tiên của tài khoản Jira. Bảng Kanban theo ngày trước đây (JBOARD-01 đến JBOARD-08) đã gỡ: kéo đổi hạn, tải mỗi ngày và ghi hạn lên Jira nay ở màn Lập lịch (mục 12d); xem theo tháng không còn, theo quyết định của chủ dự án.
 
 ### Chức năng đang có
 
 | Mã | Chức năng | Đánh giá | Ghi chú của bạn |
 |---|---|---|---|
-| JBOARD-01 | Bảng Kanban theo ngày (Tuần / Tháng), cột "Hôm nay", Thứ 7/CN hẹp lại khi trống | | |
-| JBOARD-02 | Thanh tải mỗi ngày "6h / 8h" (đã log + ước tính còn lại), vượt 8h thì báo đỏ | | |
-| JBOARD-03 | Thẻ: quá hạn có vạch đỏ và "Trễ N ngày"; đã đổi hạn có viền nét đứt "19/10 → 21/10"; việc xong lùi xuống nền xám | | |
-| JBOARD-04 | Đổi hạn bằng kéo thả, nút lịch trên thẻ, hoặc bàn phím (Space nhấc, ← → đổi ngày, Enter thả, Esc hủy) | | |
-| JBOARD-05 | Chip Tất cả / Chưa xong / Quá hạn; "Ẩn việc đã xong", "Ẩn cuối tuần" (nhớ lựa chọn); tổng tuần/tháng: đã log, còn ước tính, công suất | | |
-| JBOARD-06 | Chế độ Tháng: ô lịch gọn, bấm mở bảng bên với đủ thẻ của ngày | | |
-| JBOARD-07 | Thanh "N thay đổi hạn chưa ghi lên Jira": Bỏ các thay đổi / **Ghi lên Jira** (xác nhận liệt kê từng issue hạn cũ → hạn mới, báo kết quả từng dòng, ghi nhật ký) | | |
-| JBOARD-08 | Điện thoại: dải 7 ngày, xem từng ngày | | |
+| JTODAY-01 | **Chỉ đọc Jira khi bấm Đồng bộ**; dữ liệu giữ trong trình duyệt, có ghi giờ đồng bộ. Quá hạn và hôm nay luôn tính theo ngày đang xem | | |
+| JTODAY-02 | Bốn ô số: Đã log hôm nay so với giờ một ngày, Quá hạn, Hạn hôm nay, Chờ tiếp nhận | | |
+| JTODAY-03 | **Việc hôm nay**: Đang làm, Quá hạn chưa bắt đầu, Hạn hôm nay, Chờ người khác; mỗi việc hiện một lần, có nút Log giờ và đổi trạng thái, bấm dòng mở chi tiết | | |
+| JTODAY-04 | **Cần xử lý**: ngày thiếu giờ, việc xong chưa log, bị mở lại, chưa ước tính, chưa có hạn, bình luận mới…; mục bằng 0 thì ẩn, bấm vào mở đúng chỗ xử lý | | |
+| JTODAY-05 | **Tuần này**: giờ đã log và còn phải làm từng ngày; bấm sang Lập lịch | | |
+| JTODAY-06 | **Issue cha đang mở** còn việc của bạn, kèm giờ còn lại và hạn | | |
+| JTODAY-07 | Log giờ hoặc đổi trạng thái ở đây thì dòng đó cập nhật ngay; màn khác vừa ghi thì nhắc bấm Đồng bộ | | |
 
 ### Đã biết / chưa kiểm tra
 
-- Mới kiểm tra với dữ liệu giả (gồm cả trường hợp Jira từ chối một issue).
+- Mới kiểm bằng dữ liệu Jira giả; chưa thử với Jira thật.
 
 ### Đề xuất
 
 | Mã | Đề xuất | Lợi ích | Công sức | Chọn | Ưu tiên | Ghi chú của bạn |
 |---|---|---|---|---|---|---|
-| JBOARD-P01 | **Ghi giờ (worklog)** ngay từ thẻ (có xác nhận) | Log giờ khi đang xem lịch tuần | L | | | |
-| JBOARD-P02 | **Đổi trạng thái** subtask từ thẻ (To Do → In Progress → Done) | Không phải mở Jira cho thao tác nhỏ | M | | | |
-| JBOARD-P03 | **Gợi ý cân tải**: chỉ ra ngày quá tải và ngày còn trống, đề xuất dời | Chia việc đều trong tuần | M | | | |
-| JBOARD-P04 | Hiện **ngày lễ / nghỉ phép** trên lịch (xem APP-P06) | Không xếp việc vào ngày nghỉ | S | | | |
+| JBOARD-P04 | Hiện **ngày lễ / nghỉ phép** chung cho mọi màn hình (xem APP-P06); Lập lịch đã có ngày nghỉ riêng | Không xếp việc vào ngày nghỉ | S | | | |
 | JBOARD-P05 | **Xem việc của người khác** trong nhóm (nếu tài khoản Jira có quyền) | Trưởng nhóm theo dõi tải từng người | L | | | |
 
 ### Đề xuất thêm của bạn
@@ -642,7 +649,7 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JSCH-05 | Menu chuột phải (Shift+F10, nút "…"): chuyển trạng thái, log giờ, khóa ngày, sửa ngày và ước tính, chuyển sang ngày khác kèm giờ của ngày đó, đưa về chưa phân bổ | | |
 | JSCH-06 | Bấm thẻ mở chi tiết bên phải: tab Subtask, Issue cha, Workflow với mô tả, tệp đính kèm và bình luận (JWF-22 đến JWF-25) | | |
 | JSCH-07 | **Xếp tự động** theo 4 nhóm ưu tiên (bật tắt, đổi thứ tự), từ ngày, số tuần, giờ mỗi ngày, quỹ tuần; nhập nhanh ước tính còn thiếu và chọn issue muốn tiếp nhận. Cho biết trước sẽ xếp được bao nhiêu việc; việc không có chỗ được liệt kê kèm lý do | | |
-| JSCH-07A | Xếp tự động: tùy chọn **Không lấy việc của các tuần trước** (được nhớ): việc chưa xong có ngày trước tuần bắt đầu xếp giữ nguyên ngày, không được hỏi ước tính và được đếm ở phần xem trước. Ngăn rộng hai cột từ 992px, tiêu đề dài xuống dòng, mã subtask và issue mở Jira | | |
+| JSCH-07A | Xếp tự động: tùy chọn **Không lấy việc của các tuần trước** (được nhớ): việc chưa xong có ngày trước tuần bắt đầu xếp giữ nguyên ngày, không được hỏi ước tính và được đếm ở phần xem trước. Ngăn rộng hai cột từ 900px, tiêu đề dài xuống dòng, mã subtask và issue mở Jira | | |
 | JSCH-08 | **Dồn lịch**: đẩy lịch về sau, hoặc chỉ dời phần dư; có thể kèm việc quá hạn. Hết chỗ thì sang tuần sau | | |
 | JSCH-09 | Bản nháp: số thay đổi, hoàn tác từng bước, bỏ hết, hỏi lại khi rời trang | | |
 | JSCH-10 | **Ghi lên Jira**: liệt kê subtask sẽ tạo, hạn cũ → mới, ước tính, hạn issue cha (chọn từng issue); báo kết quả từng dòng, không ghi đè hạn vừa bị người khác đổi, dòng lỗi giữ trong nháp | | |
@@ -651,7 +658,7 @@ Quyết định, quy tắc và cách thử trên Jira thật: `docs/SCHEDULE_SCR
 | JSCH-13 | Điện thoại: xem từng ngày, chuyển ngày bằng menu | | |
 | JSCH-14 | **Chọn nhiều thẻ** ở nhiều ngày (ô chọn, Ctrl+bấm, phím X, nút chọn cả ngày; đang chọn thì bấm thẻ là chọn thêm, Esc bỏ chọn) rồi log hoặc chuyển trạng thái một lần; mỗi log vào đúng ngày của thẻ, ngày chưa tới thì vào hôm nay | | |
 | JSCH-15 | **Nhận ra trạng thái ngay trên thẻ**: việc trễ nền đỏ nhạt và nhãn "Trễ N ngày", việc khóa có nhãn "Đã khóa", việc xong thu còn một dòng dưới "Đã xong N"; trạng thái "To Do" không ghi | | |
-| JSCH-16 | **Khóa nhanh**: nút khóa trên từng thẻ (lún xuống khi đã khóa), "Khóa tất cả" / "Mở khóa tất cả" cho từng ngày, khóa các thẻ đang chọn, "Hủy tất cả khóa" cho mọi tuần (có hỏi lại) | | |
+| JSCH-16 | **Khóa nhanh**: nút hai ô **Mở \| Khóa** trên từng thẻ, từng ngày, các thẻ đang chọn và trong chi tiết; khóa một phần thì ghi "Đã khóa 2/5 việc"; "Hủy tất cả khóa" cho mọi tuần (có hỏi lại) | | |
 | JSCH-17 | **Bổ sung giờ cho ngày đã qua**: kéo việc vào, hoặc nút "Bổ sung giờ" liệt kê việc còn log được, đánh dấu việc vừa số giờ thiếu (không tự chọn). Việc xếp vào có nhãn "Chờ log"; nút "Log … việc" mở hộp Log giờ với đúng ngày, log xong thì hạn đổi theo. "Ghi lên Jira" không ghi các việc này | | |
 | JSCH-18 | Xếp tự động và Dồn lịch **giữ nguyên việc chờ log và việc đã log đủ** ở ngày đã qua; bỏ chọn "Giữ ngày của … việc chờ log" để xếp lại như việc quá hạn | | |
 | JSCH-19 | **Nhắc hạn log** phía trên bảng: ngày đã qua còn thiếu giờ ("Hôm nay là ngày cuối còn log được"), và hôm nay khi tới ngày làm việc kế tiếp thì không log lùi được nữa | | |
@@ -926,7 +933,7 @@ Quyết định, quy tắc dựng cây và cách thử trên Jira thật: `docs/
 | ACC-01 | Đăng nhập 2 cách trên một thẻ: tài khoản Jira (luôn mở đầu tiên) và tài khoản Toolkit, có nút "Đăng ký" (mở form đăng ký ngay trên thẻ, không tải lại trang) và "Ghi nhớ đăng nhập". Tài khoản Jira vào thẳng màn **Yêu cầu** (hoặc trang đang mở dở), logo và địa chỉ gốc cũng về đó | | |
 | ACC-02 | Trang trước đăng nhập: logo, đồng hồ, thời tiết, đổi ngôn ngữ và giao diện, hình nền động | | |
 | ACC-03 | Xác thực hai lớp bằng ứng dụng (mã QR, mã khôi phục, tắt/đặt lại) | | |
-| ACC-04 | Hồ sơ: tên đăng nhập, email (chỉ xem), ảnh đại diện kéo thả (tối đa 5 MB), tùy chọn hình nền động | | |
+| ACC-04 | Hồ sơ: tên đăng nhập, email (chỉ xem), ảnh đại diện kéo thả (tối đa 5 MB), tùy chọn hình nền động và khoảng cách dòng | | |
 | ACC-05 | Đổi mật khẩu (tài khoản Jira không có các tab mật khẩu và hai lớp) | | |
 | ACC-06 | Dữ liệu cá nhân: tải về, xóa tài khoản (xóa mọi dữ liệu của mình và ảnh) | | |
 | ACC-07 | Trang Khóa tài khoản, trang Không có quyền (có nút "Đăng nhập bằng Jira") | | |

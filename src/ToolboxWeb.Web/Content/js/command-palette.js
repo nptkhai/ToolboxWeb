@@ -1,7 +1,7 @@
 // Command palette (Ctrl/⌘+K or the search button in the header), for signed-in pages.
 // It lists recent picks, the app's pages and quick commands, filtered as you type (ignoring
 // case and Vietnamese accents), and from two letters on also searches your notes, to-dos,
-// quick links and prompts (GET Search/Mine). ↑ ↓ move, Enter runs, Esc closes. Pages and
+// quick links and prompts (GET Search/Mine). An issue key (ABC-123) offers to open that issue. ↑ ↓ move, Enter runs, Esc closes. Pages and
 // commands come from #tbx-command-data (Views/Shared/_CommandPalette.cshtml).
 (function (window, document) {
     'use strict';
@@ -97,6 +97,8 @@
         });
     }
 
+    const isRoomy = function () { return document.documentElement.dataset.density === 'comfortable'; };
+
     // Commands a page adds while it is open (Toolbox.palette.add), e.g. "Files: new file".
     const pageCommands = [];
 
@@ -111,9 +113,28 @@
             if (command.action === 'focus' && focus) {
                 const status = focus.state().status;
                 label = status === 'running' ? text.focusPause : status === 'paused' ? text.focusResume : text.focusStart;
+            } else if (command.action === 'density' && isRoomy()) {
+                label = text.densityCompact;
             }
             return { type: 'command', id: command.id, label: label, icon: command.icon, href: command.href || null, action: command.action || null, keywords: command.keywords || '' };
         }));
+    }
+
+    /** What an issue key can open; nothing for people without Jira (no config.issue). */
+    function issueOptions(query) {
+        const issue = config.issue;
+        if (!issue || !/^[a-z][a-z0-9_]*-\d{1,10}$/i.test(query)) return [];
+        const key = query.toUpperCase();
+        const at = encodeURIComponent(key);
+        const option = function (id, name, href, external) {
+            return { type: 'issue', id: id + ':' + key, label: text[id].replace('{0}', key), icon: name, href: href, external: external };
+        };
+        return [
+            option('issueTree', 'list-tree', issue.tree + '?project=' + encodeURIComponent(key.slice(0, key.lastIndexOf('-'))) + '&key=' + at),
+            // The server knows the address of Jira and sends the new tab there (GET JiraIssue/Open).
+            option('issueJira', 'external-link', issue.open + '?key=' + at, true),
+            option('issueSearch', 'search', issue.search + '?q=' + at)
+        ];
     }
 
     function dataOptions() {
@@ -137,6 +158,8 @@
         } else {
             const pages = ranked(query, pageOptions().filter(function (o) { return matches(query, [o.label, o.detail]); }));
             const commands = ranked(query, commandOptions().filter(function (o) { return matches(query, [o.label, o.keywords]); }));
+            const issue = issueOptions(query);
+            if (issue.length) groups.push([text.issue, issue]);
             if (pages.length) groups.push([text.pages, pages]);
             if (commands.length) groups.push([text.commands, commands]);
             // The web copy stores no data, so it has nothing to search (no searchUrl).
@@ -275,6 +298,8 @@
             focus.toggle();
         } else if (action.indexOf('theme:') === 0) {
             document.querySelector('[data-theme-set="' + action.slice(6) + '"]')?.click();
+        } else if (action === 'density') {
+            window.Toolbox.setDensity(isRoomy() ? 'compact' : 'comfortable');
         } else if (action.indexOf('culture:') === 0) {
             document.querySelector('form [name="culture"][value="' + action.slice(8) + '"]')?.click();
         } else if (action === 'shortcuts') {

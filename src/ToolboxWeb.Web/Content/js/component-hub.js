@@ -62,8 +62,7 @@
     const split = document.querySelector('[data-foundation-split]');
     if (split && window.Toolbox?.splitPane) {
         window.Toolbox.splitPane({
-            handle: split.querySelector('.tbx-splitter'), container: split, side: split.firstElementChild,
-            variable: '--foundation-side', min: 100, share: 0.7, start: 0.4
+            container: split, variable: '--foundation-side', min: 100, share: 0.7, start: 0.4
         });
     }
 

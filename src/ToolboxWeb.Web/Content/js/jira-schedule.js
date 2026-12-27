@@ -296,37 +296,42 @@
         say(fmt(text['Said.unplanned'], task.key));
     }
 
-    function toggleLock(id) {
-        const task = taskById(id);
-        if (!task || !task.open || task.virtual) return;
-        if (!task.locked && !task.date) {
-            notify(text['Why.nothingToLock'], 'info');
+    /** Work that can be locked: open, on Jira, and with a day to hold on to. A lock whose day went away can still be opened. */
+    const lockable = (list) => list.filter((task) => task.open && !task.virtual && (task.date || task.locked));
+
+    /** Locks the days of the whole list, or opens them; what stands that way already is left alone. */
+    function setLocks(list, locked) {
+        const own = lockable(list);
+        if (!own.length) {
+            if (locked) notify(text['Why.nothingToLock'], 'info');
             return;
         }
-        state.prefs.locks = task.locked ? state.prefs.locks.filter((x) => x !== id) : state.prefs.locks.concat(id);
+        const rows = own.filter((task) => task.locked !== locked);
+        if (!rows.length) return;
+        const ids = rows.map((task) => task.id);
+        const others = state.prefs.locks.filter((x) => !ids.includes(x));
+        state.prefs.locks = locked ? others.concat(ids) : others;
         savePrefs();
         cached = null;
         render();
-        say(fmt(text[task.locked ? 'Said.unlocked' : 'Said.locked'], task.key));
+        say(rows.length === 1 ? fmt(text[locked ? 'Said.locked' : 'Said.unlocked'], rows[0].key)
+            : fmt(text[locked ? 'Said.lockedMany' : 'Said.unlockedMany'], number(rows.length)));
     }
 
-    /** Work that can be locked: open, on Jira, and with a day to hold on to. */
-    const lockable = (list) => list.filter((task) => task.open && !task.virtual && task.date);
-    const allLocked = (list) => list.length > 0 && list.every((task) => task.locked);
-
-    /** Locks every task of the list, or unlocks them all when each one is locked already. */
-    function toggleLocks(list) {
+    /**
+     * Open | Locked, picked like Day | Week | Month. Work locked in part has neither side down, and says how much is.
+     * at: the attribute a press is read from; words: next to the icons; hints: what each side does.
+     */
+    function lockSwitch(list, { at, value = '', name, hints, words = false, small = true, css = '' }) {
         const own = lockable(list);
-        if (!own.length) return false;
-        const ids = own.map((task) => task.id);
-        const unlock = allLocked(own);
-        const others = state.prefs.locks.filter((x) => !ids.includes(x));
-        state.prefs.locks = unlock ? others : others.concat(ids);
-        savePrefs();
-        cached = null;
-        render();
-        say(fmt(text[unlock ? 'Said.unlockedMany' : 'Said.lockedMany'], number(ids.length)));
-        return true;
+        const count = own.filter((task) => task.locked).length;
+        const part = count > 0 && count < own.length ? fmt(text['LockSwitch.Part'], number(count), number(own.length)) : '';
+        const side = (locked) => {
+            const down = !part && locked === count > 0;
+            const label = text[locked ? 'LockSwitch.Locked' : 'LockSwitch.Open'];
+            return `<button type="button"${words ? '' : ' class="is-icon"'}${at === 'lock' && small ? ' tabindex="-1"' : ''} data-sch-${at}="${esc(value)}" data-sch-on="${locked}" aria-pressed="${down}" aria-label="${esc(label)}" title="${esc([hints[locked ? 1 : 0], part].filter(Boolean).join('. '))}">${icon(locked ? 'lock' : 'lock-open', small ? 12 : 14)}${words ? `<span>${esc(label)}</span>` : ''}</button>`;
+        };
+        return `<div class="tbx-segmented${small ? ' tbx-segmented--sm' : ''}${css ? ` ${css}` : ''}" role="group" aria-label="${esc([`${text['Menu.lock']}: ${name}`, part].filter(Boolean).join('. '))}">${side(false)}${side(true)}</div>`;
     }
 
     /** Every lock of every week; the days themselves stay as they are. */
@@ -572,11 +577,7 @@
     // Nearly every open card is "To Do": only another status is worth a pill.
     const isPlainStatus = (name) => /^to ?do$/i.test(name || '');
 
-    function lockButton(task) {
-        if (!lockable([task]).length) return '';
-        const label = text[task.locked ? 'Menu.unlock' : 'Menu.lock'];
-        return `<button type="button" class="wf-icon-link sch-lock" tabindex="-1" data-sch-lock="${esc(task.id)}" aria-pressed="${task.locked}" aria-label="${esc(`${text['Menu.lock']}: ${task.key}`)}" title="${esc(label)}">${icon(task.locked ? 'lock' : 'lock-open', 14)}</button>`;
-    }
+    const lockHints = () => [text['Menu.unlock'], text['Menu.lock']];
 
     function cardHtml(task) {
         const classes = ['wf-card', 'sch-card', task.open ? '' : 'is-done', task.locked ? 'is-locked' : '', task.held ? 'is-held' : isLate(task) ? 'is-late' : '', task.virtual ? 'is-virtual' : '', task.changed ? 'is-changed' : '', task.id === state.selected ? 'is-selected' : '', state.checked.has(task.id) ? 'is-checked' : ''].filter(Boolean).join(' ');
@@ -597,7 +598,7 @@
             + `<div class="wf-card-top">${tick}${keyLink(task.key, true)}`
             + (time ? `<span class="sch-hours" title="${esc(timeHint)}">${esc(time)}</span>`
                 : `<button type="button" class="sch-hours is-missing" data-sch-edit="${esc(task.id)}" title="${esc(text['Card.addEstimate'])}">${esc(text['Card.noEstimate'])}</button>`)
-            + `${lockButton(task)}${more}</div>`
+            + (lockable([task]).length ? lockSwitch([task], { at: 'lock', value: task.id, name: task.key, hints: lockHints(), css: 'sch-lock' }) : '') + `${more}</div>`
             + `<p class="wf-card-title" title="${esc(task.title)}">${esc(task.title)}</p>`
             + `<div class="sch-card-meta">${task.virtual || isPlainStatus(task.issue.status) ? '' : pill(task.issue.status, task.issue.statusCategory)}`
             + (task.waiting ? `<span class="wf-waiting" title="${esc(text['Card.waiting'])}">${icon('pause', 14)}</span>` : '')
@@ -686,17 +687,11 @@
     const tickable = (list) => list.filter((task) => !task.virtual);
     const dayTicked = (list) => tickable(list).length > 0 && tickable(list).every((task) => state.checked.has(task.id));
 
-    /** noted: another day has a line under its hours, so every head keeps the room for one and the cards start level. */
-    /** One button for the whole day: lock what is still open, or unlock it once all of it is locked. */
+    /** One switch for the whole day; a narrow day keeps its icons only. */
     function dayLock(iso, list) {
-        const own = lockable(list);
-        if (!own.length) return '';
-        const unlock = allLocked(own);
-        const label = text[unlock ? 'Day.unlockAll' : 'Day.lockAll'];
-        const hint = fmt(text[unlock ? 'Day.unlockAllHint' : 'Day.lockAllHint'], dayName(iso));
-        // With its words the icon says what the press does; alone, in a narrow day, how things stand, as on a card.
-        const glyphs = `<i class="sch-lock-act">${icon(unlock ? 'lock-open' : 'lock', 12)}</i><i class="sch-lock-now">${icon(unlock ? 'lock' : 'lock-open', 14)}</i>`;
-        return `<button type="button" class="wf-icon-link sch-lock-day${unlock ? ' is-all' : ''}" data-sch-lock-day="${iso}" aria-label="${esc(`${label}: ${dayName(iso)}`)}" title="${esc(hint)}">${glyphs}<span>${esc(label)}</span></button>`;
+        if (!lockable(list).length) return '';
+        const day = dayName(iso);
+        return lockSwitch(list, { at: 'lock-day', value: iso, name: day, hints: [fmt(text['Day.unlockAllHint'], day), fmt(text['Day.lockAllHint'], day)], words: true, css: 'sch-lock-day' });
     }
 
     function cardsHtml(list) {
@@ -707,6 +702,7 @@
             + (done.length ? `<div class="sch-done-list">${done.map(cardHtml).join('')}</div>` : '');
     }
 
+    /** noted: another day has a line under its hours, so every head keeps the room for one and the cards start level. */
     function columnHtml(iso, noted) {
         const list = onDay(iso);
         const load = loadOf(list);
@@ -772,7 +768,8 @@
     function render() {
         const active = document.activeElement;
         const focus = active?.closest?.('[data-sch-card]')?.dataset.schCard;
-        const again = ['data-sch-group', 'data-sch-off', 'data-sch-lock-day', 'data-sch-week', 'data-sch-pick'].map((name) => (active?.hasAttribute?.(name) ? `[${name}="${active.getAttribute(name)}"]` : null)).find(Boolean);
+        const again = ['data-sch-group', 'data-sch-off', 'data-sch-lock-day', 'data-sch-bulk-lock', 'data-sch-week', 'data-sch-pick'].filter((name) => active?.hasAttribute?.(name))
+            .map((name) => `[${name}="${active.getAttribute(name)}"]${active.hasAttribute('data-sch-on') ? `[data-sch-on="${active.getAttribute('data-sch-on')}"]` : ''}`)[0];
         renderWeeks();
         renderNotes();
         renderSummary();
@@ -911,7 +908,7 @@
         const own = lockable(list);
         els.bulk.innerHTML = `<span class="wf-bulk-count" role="status">${esc(fmt(text['Bulk.Count'], number(list.length), number(days)) + (elsewhere ? ' ' + fmt(text['Bulk.Hidden'], number(elsewhere)) : ''))}</span>`
             + `<button type="button" class="btn btn-primary btn-sm" data-sch-bulk-log>${icon('clock', 14)}${esc(text['Log.Button'])}</button>`
-            + (own.length ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-bulk-lock>${icon(allLocked(own) ? 'lock-open' : 'lock', 14)}${esc(text[allLocked(own) ? 'Menu.unlock' : 'Menu.lock'])}</button>` : '')
+            + (own.length ? lockSwitch(own, { at: 'bulk-lock', name: fmt(text['Bulk.Count'], number(list.length), number(days)), hints: lockHints(), words: true, small: false }) : '')
             + (choices && choices.length ? `<label class="visually-hidden" for="sch-bulk-select">${esc(text['Move.Label'])}</label>${mover.picker('sch-bulk-select', choices, true)}`
                 : `<span class="wf-muted">${esc(choices ? text['Move.NoSteps'] : text['Move.LoadingSteps'])}</span>`)
             + `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-bulk-clear>${esc(text['Move.ClearSelection'])}</button>`
@@ -973,7 +970,7 @@
             return;
         }
         if (!task.virtual) extra.push({ label: text['Menu.log'], icon: 'clock', run: () => startLog(task) });
-        if (task.open && !task.virtual) extra.push({ label: text[task.locked ? 'Menu.unlock' : 'Menu.lock'], icon: task.locked ? 'lock-open' : 'lock', run: () => toggleLock(task.id) });
+        if (task.open && !task.virtual) extra.push({ label: text[task.locked ? 'Menu.unlock' : 'Menu.lock'], icon: task.locked ? 'lock-open' : 'lock', run: () => setLocks([task], !task.locked) });
         if (task.open && !task.locked) {
             extra.push({ label: text[task.estimated && !task.virtual ? 'Menu.date' : 'Menu.dateEstimate'], icon: 'calendar', run: () => edit.open(task) });
             if (onBoard(task)) extra.push({ label: text['Menu.unplan'], icon: 'undo-2', run: () => unplan(task.id) });
@@ -1098,7 +1095,7 @@
             + '<div class="sch-detail-actions">'
             + (task.open && !task.locked ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-edit="${esc(task.id)}">${icon('calendar', 14)}${esc(text[task.estimated && !virtual ? 'Menu.date' : 'Menu.dateEstimate'])}</button>` : '')
             + (virtual ? '' : `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-log="${esc(task.id)}">${icon('clock', 14)}${esc(text['Menu.log'])}</button>`)
-            + (task.open && !virtual ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-sch-lock="${esc(task.id)}" aria-pressed="${task.locked}">${icon(task.locked ? 'lock-open' : 'lock', 14)}${esc(text[task.locked ? 'Menu.unlock' : 'Menu.lock'])}</button>` : '') + '</div>'
+            + (task.open && !virtual ? lockSwitch([task], { at: 'lock', value: task.id, name: task.key, hints: lockHints(), words: true, small: false }) : '') + '</div>'
             + (virtual ? '' : mover.block(issue))
             + '<dl class="wf-fields">'
             + field(text['Detail.day'], task.date ? esc(fullDay(task.date)) : `<span class="wf-muted">${esc(text['Detail.noDay'])}</span>`)
@@ -1300,9 +1297,11 @@
             check(list.map((task) => task.id), !dayTicked(list));
             return;
         }
-        if (at('lock')) return void toggleLock(at('lock').dataset.schLock);
-        if (at('lock-day')) return void toggleLocks(onDay(at('lock-day').dataset.schLockDay));
-        if (at('bulk-lock')) return void toggleLocks(checkedTasks());
+        const lock = at('lock') || at('lock-day') || at('bulk-lock');
+        if (lock) {
+            const { schLock: id, schLockDay: day, schOn } = lock.dataset;
+            return void setLocks(id ? [taskById(id)] : day ? onDay(day) : checkedTasks(), schOn === 'true');
+        }
         if (at('bulk-log')) return void startLogOf(checkedTasks());
         if (at('bulk-clear')) {
             state.checked.clear();
@@ -1370,8 +1369,9 @@
         else if (at('edit')) edit.open(taskById(at('edit').dataset.schEdit));
         else if (at('log')) startLog(taskById(at('log').dataset.schLog));
         else if (at('lock')) {
-            toggleLock(at('lock').dataset.schLock);
-            els.drawerBody.querySelector('[data-sch-lock]')?.focus();
+            const { schLock, schOn } = at('lock').dataset;
+            setLocks([taskById(schLock)], schOn === 'true');
+            els.drawerBody.querySelector(`[data-sch-lock][data-sch-on="${schOn}"]`)?.focus();
         }
     });
 
@@ -1430,7 +1430,7 @@
         keys.add({ keys: 'e', label: text['Keys.Edit'], when: () => picked() && current().open && !current().locked, run: () => edit.open(current()) });
         keys.add({ keys: 'l', label: text['Keys.Log'], when: () => picked() && !current().virtual, run: () => (state.checked.has(current().id) ? startLogOf(checkedTasks()) : startLog(current())) });
         keys.add({ keys: 'x', label: text['Keys.Tick'], when: () => picked() && !current().virtual, run: () => toggleCheck(current().id) });
-        keys.add({ keys: 'p', label: text['Keys.Lock'], when: () => picked() && current().open && !current().virtual, run: () => toggleLock(current().id) });
+        keys.add({ keys: 'p', label: text['Keys.Lock'], when: () => picked() && current().open && !current().virtual, run: () => setLocks([current()], !current().locked) });
         keys.add({ keys: 'mod+z', label: text['Keys.Undo'], when: () => state.history.length > 0, run: undo });
         keys.add({
             keys: 'escape', hidden: true, label: text['Keys.Close'], when: () => (drawerOpen() || state.checked.size > 0) && idle(),

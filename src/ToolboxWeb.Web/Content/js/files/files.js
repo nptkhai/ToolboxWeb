@@ -24,7 +24,6 @@
         stats: $('[data-fx-stats]'),
         find: $('[data-fx-find]'),
         findResults: $('[data-fx-find-results]'),
-        resizer: $('[data-fx-resizer]'),
         tabs: $('[data-fx-tabs]'),
         start: $('[data-fx-start]'),
         doc: $('[data-fx-doc]'),
@@ -1420,34 +1419,12 @@
 
     // ------------------------------------------------------------------ layout: tree width, phone drawer
 
-    function applySideWidth(width) {
-        const value = Math.min(600, Math.max(200, Math.round(width)));
-        els.shell.style.setProperty('--fx-side-width', `${value}px`);
-        els.resizer.setAttribute('aria-valuenow', String(value));
-        state.saved.sideWidth = value;
-    }
-
-    if (state.saved.sideWidth) applySideWidth(state.saved.sideWidth);
-
-    els.resizer.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        const startX = event.clientX;
-        const startWidth = els.side.getBoundingClientRect().width;
-        els.resizer.setPointerCapture(event.pointerId);
-        const move = (e) => applySideWidth(startWidth + e.clientX - startX);
-        const up = () => {
-            els.resizer.removeEventListener('pointermove', move);
-            els.resizer.removeEventListener('pointerup', up);
+    window.Toolbox.splitPane({
+        container: els.shell, variable: '--fx-side-width', min: 200, share: 0.5, start: 300, width: state.saved.sideWidth,
+        onSave(width) {
+            state.saved.sideWidth = width;
             saveState();
-        };
-        els.resizer.addEventListener('pointermove', move);
-        els.resizer.addEventListener('pointerup', up);
-    });
-    els.resizer.addEventListener('keydown', (event) => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        event.preventDefault();
-        applySideWidth(els.side.getBoundingClientRect().width + (event.key === 'ArrowRight' ? 24 : -24));
-        saveState();
+        }
     });
 
     const narrowQuery = window.matchMedia('(max-width: 899.98px)');

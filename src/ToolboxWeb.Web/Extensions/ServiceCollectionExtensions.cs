@@ -54,7 +54,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IJiraClientFactory, JiraClientFactory>();
         services.AddSingleton<IJiraSessionStore, JiraSessionStore>();
         services.AddScoped<IJiraAuthService, JiraAuthService>();
-        services.AddScoped<IJiraDueDateService, JiraDueDateService>();
         services.AddScoped<IJiraCatalogService, JiraCatalogService>();
         services.AddSingleton<JiraCatalogProgress>();
         services.AddScoped<IJiraStatisticsService, JiraStatisticsService>();

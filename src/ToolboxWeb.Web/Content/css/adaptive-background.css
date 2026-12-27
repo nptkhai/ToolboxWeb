@@ -264,7 +264,7 @@ body[data-adaptive-weather="storm"] .adaptive-background__lightning {
     to { transform: translate3d(5%, 8px, 0) scale(1.05); }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 599.98px) {
     .adaptive-background__landscape {
         bottom: -4%;
         height: 21%;

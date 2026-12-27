@@ -1067,3 +1067,18 @@ Chủ dự án đã duyệt khung app và cho làm tiếp 3.6.
 | 4.3 | Module Jira dùng chung | `Content/js/jira-common.js` (`window.ToolboxJira`) gom phần trước đây chép ở ba file: ngày theo tuần/tháng ISO, **một bảng màu trạng thái** (xong = xanh lá, đang làm = màu nhấn, chưa làm = trung tính; dùng nhãn `tbx-pill`, phía server là `JiraStatus.PillClass`), **cấu hình bảng Tabulator mặc định** (canh lề theo quy ước, số giờ và ngày theo ngôn ngữ, trạng thái trống có icon, chỉ hiện tooltip khi chữ bị cắt), **bộ chọn kỳ** (`_JiraPeriodPicker`: Ngày/Tuần/Tháng/Năm, đổi là tự tải lại, không còn nút Tìm kiếm, nút × và « », thêm nút "Hôm nay"), **khối JQL thu gọn** (`_JiraJqlBlock`: sao chép, mở trong Jira) và **thanh chip lọc** (Tất cả / Chưa xong / Quá hạn / Đã xong, có số đếm). Áp dụng: Tổng quan Jira (bộ chọn kỳ, bảng, chip, JQL), Bảng việc (bộ chọn kỳ Tuần/Tháng, vẫn hỏi trước khi bỏ thay đổi chưa lưu), Tìm kiếm (nhãn trạng thái, khối JQL), Sắp xếp tự động (bảng mặc định, nhãn trạng thái, số giờ canh phải). Xóa khoảng 450 dòng CSS cũ có màu viết thẳng. **Sửa thêm:** tên thứ tiếng Việt viết cứng và thông báo tiếng Việt viết cứng ở Sắp xếp tự động; chữ "Est/Log" tiếng Anh trên thẻ Bảng việc. **Chưa làm (để 5.1/5.2):** bố cục lại thẻ số liệu và cột bảng Tổng quan (ở 1440px bảng vẫn cuộn ngang trong khung), chuyển bảng Tìm kiếm sang Tabulator |
 | 4.4 | Form kết nối SQL dùng chung | `Views/Shared/_SqlConnectionForm.cshtml` + `Content/js/sql-connection.js` (`window.ToolboxSqlConnection`) + `Content/css/sql-connection.css`, dùng cho hai thẻ Nguồn/Đích của So sánh cấu trúc DB và cho Bắt câu lệnh SQL. Cùng một thứ tự ô (Máy chủ, Tài khoản, Mật khẩu, Database), label luôn hiện, dòng gợi ý giữ chỗ ("Kiểm tra kết nối để chọn từ danh sách"), nút ẩn/hiện mật khẩu, kết quả kiểm tra có ký hiệu kèm màu. Khóa ngôn ngữ chung `SqlConnection.*` thay cho các khóa `SchemaCompare.Field.*` mà Bắt SQL đang mượn. Thẻ Nguồn/Đích không còn kéo giãn các ô khi thẻ bên kia cao hơn. Tiêu đề panel (`.panel-header`) được xuống dòng thay vì bị ép hẹp trên điện thoại. **Chưa kiểm tra:** kết nối thành công tới SQL Server thật (môi trường thử không có SQL Server); đã thử đường lỗi, gửi dữ liệu, chống giả mạo yêu cầu, lưu và khôi phục kết nối |
 
+#### Đồng bộ giao diện lần hai – đã làm xong (27/12/2026)
+
+Chủ dự án duyệt kế hoạch ngày 25/12/2026. Quyết định thiết kế ghi ở `DESIGN_DECISIONS.md` 2.H.
+
+| Phần | Đã làm |
+|---|---|
+| Mẫu dùng chung | Một nút chuyển chế độ (`.tbx-segmented`), một thanh kéo chia cột (`.tbx-splitter`, `split-pane.js`), một dải tab (`.tbx-tabs`), một ô tìm (`.tbx-search`) thay các bản mỗi màn tự viết; ô tải ảnh ở Hồ sơ dùng token nên có giao diện tối; sửa 6 chỗ viền focus không hiện |
+| Menu trái | Icon màu theo nhóm, nhóm Jira chia ba phần, thu gọn từng nhóm |
+| Quản lý công việc | Dashboard "Hôm nay làm gì", chỉ đọc Jira khi bấm Đồng bộ; là trang mở đầu tiên |
+| Tìm kiếm issue | Trang riêng, làm mới; gỡ trang tìm kiếm và bảng việc cũ |
+| Lập lịch | Ổ khóa thành nút hai ô Mở \| Khóa |
+| Tiện ích | Ctrl+K mở issue theo mã; khoảng cách dòng Gọn / Thoáng; kéo đổi độ rộng danh sách ở năm màn hình |
+| CSS | Phần Jira rời `site.css` sang `jira-shared.css`, `jira-dashboard.css`, `jira-schedule.css`; bỏ class không ai dùng; mọi điểm ngắt về 600 / 900 / 1200px; công tắc bật/tắt ở Hồ sơ không còn bị bóp thành chấm tròn |
+| Chống lệch | `tests/js/css-rules.test.js` |
+

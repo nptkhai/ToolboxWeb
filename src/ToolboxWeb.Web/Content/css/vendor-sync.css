@@ -178,6 +178,20 @@
     width: 1.05rem;
 }
 
+    /* A switch is wider than a tick box. */
+    .content-area .form-switch .form-check-input {
+        height: 16px;
+        width: 28px;
+    }
+
+    :root[data-theme="dark"] .content-area .form-switch .form-check-input:not(:checked) {
+        --bs-form-switch-bg: var(--switch-off);
+    }
+
+    :root[data-theme="dark"] .content-area .form-switch .form-check-input:checked {
+        --bs-form-switch-bg: var(--switch-on);
+    }
+
     .content-area .form-check-input:checked {
         background-color: var(--ui-accent);
         border-color: var(--ui-accent);
@@ -675,7 +689,7 @@
 .content-area .k-invalid-msg,
 .content-area .field-validation-error {
     color: var(--danger);
-    font-size: .84rem;
+    font-size: var(--text-sm);
 }
 
 .content-area .k-chip,
@@ -738,7 +752,7 @@ body > .k-animation-container .k-list-optionlabel,
     border-left: 3px solid transparent;
     border-radius: var(--ui-radius-sm);
     color: var(--text);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     margin: 2px 0;
     min-height: 40px;
     padding: 9px 11px;
@@ -843,7 +857,7 @@ body > .k-animation-container .k-list-optionlabel,
 
     .content-area .k-notification-status .k-icon,
     .tbx-notification-host .k-notification-status .k-icon {
-        font-size: 16px;
+        font-size: var(--text-lg);
     }
 
 .content-area .k-notification-content,
@@ -1102,7 +1116,7 @@ body > .k-animation-container .k-calendar .k-calendar-view,
         .content-area .tabulator .tabulator-row .tabulator-cell {
             border-right: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
             color: var(--text);
-            padding: var(--space-2) var(--space-3);
+            padding: var(--row-pad) var(--space-3);
             vertical-align: middle;
         }
 
@@ -1191,7 +1205,7 @@ body > .k-animation-container .k-calendar .k-calendar-view,
         border-left: 3px solid transparent;
         border-radius: var(--ui-radius-sm);
         color: var(--text);
-        font-weight: 600;
+        font-weight: var(--weight-semibold);
         margin: 2px 0;
         padding: 9px 10px;
         transition: var(--ui-transition);

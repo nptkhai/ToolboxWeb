@@ -94,7 +94,7 @@ Riêng `#4B87BB` (3,8:1 trên nền trắng) và `#8ED3F2` (1,65:1 trên nền t
 - **Khoảng cách:** `--space-1…6` = 4 / 8 / 12 / 16 / 24 / 32px.
 - **Bo góc:** 4px (nhãn, số đếm, khối đã chọn nằm trong ô), 6px (nút, ô nhập, chip lọc), 8px (panel). Chủ dự án đổi ngày 24/12/2026: khối có chữ không bo tròn hết cỡ nữa (trước đây chip là 999px); 999px chỉ còn cho thanh tiến độ và chấm tròn (`--radius-round`).
 - **Kích thước:**
-  - dòng danh sách 36px (gọn) hoặc 44px (thoáng), xem 2.H;
+  - dòng danh sách 36px (gọn) hoặc 44px (thoáng), người dùng chọn ở Hồ sơ > Hiển thị, xem 2.H;
   - ô nhập trong form 38px; nút 34px;
   - header 48px; sidebar 232px.
 - **Điểm ngắt màn hình:** 600 / 900 / 1200px.
@@ -136,6 +136,14 @@ Riêng `#4B87BB` (3,8:1 trên nền trắng) và `#8ED3F2` (1,65:1 trên nền t
 - **Trạng thái:** Đã duyệt 21/10/2026.
 - **Điều chỉnh của chủ dự án (21/10/2026, sau khi xem khung app):** các trang **trước khi đăng nhập** (Đăng nhập, Đăng ký…) giữ hình nền động theo thời tiết, luôn bật, có đồng hồ và thời tiết trên thanh trên cùng, **không có sidebar**. Trình duyệt hỏi quyền vị trí ở các trang này để lấy thời tiết, như trước đây. Bên trong sau khi đăng nhập: hình nền mặc định tắt và bật được trong Hồ sơ.
 - **Điều chỉnh tiếp (21/10/2026):** thanh trên cùng **bên trong** app cũng có đồng hồ và thời tiết (thời tiết ẩn trên màn hình dưới 600px, ngày ẩn dưới 900px). Hình nền theo thời tiết bên trong **không** bật lại. Vì thời tiết luôn hiện, công tắc "Hiện thời tiết theo vị trí" trong Hồ sơ được bỏ; trình duyệt hỏi quyền vị trí một lần cho cả trang ngoài và trang trong. Avatar có ảnh thì hiện thêm chữ viết tắt tên người dùng bên cạnh.
+
+- **Điều chỉnh của chủ dự án (25/12/2026), đã làm xong 27/12/2026:**
+  - **Menu trái:** mỗi icon nằm trên ô vuông 24px mang màu của nhóm (Jira xanh dương, Cá nhân xanh ngọc, Công cụ tím; token `--nav-*`). Đây là **ngoại lệ duy nhất** dùng màu để phân nhóm; chỗ khác màu chỉ báo trạng thái. Nhóm Jira chia ba phần: Hằng ngày, Theo dõi, Hỗ trợ. Bấm tên nhóm để thu gọn, mục đang mở vẫn hiện.
+  - **Trang mở đầu tiên của tài khoản Jira** là Quản lý công việc (dashboard "Hôm nay làm gì"), thay quyết định 22/12 (Yêu cầu). Dashboard chỉ đọc Jira khi bấm Đồng bộ.
+  - **Nút chuyển chế độ** có một kiểu cho cả app: rãnh xám, ô đang chọn nổi (`.tbx-segmented`). Ổ khóa ở Lập lịch cũng là nút này, hai ô Mở | Khóa, thay kiểu "nút lún" ngày 24/12.
+  - **Mật độ:** thêm lựa chọn Gọn / Thoáng ở Hồ sơ > Hiển thị và trong Ctrl+K (bản Web không có trang Hồ sơ), nhớ theo trình duyệt, áp dụng ngay cho mọi màn hình đang mở. Mặc định vẫn là Gọn.
+  - **Kéo đổi độ rộng danh sách** ở Yêu cầu, Quy trình, Ghi chú, Cây dự án, Tệp & Thư mục dùng một thanh chung (`.tbx-splitter`): kéo, phím mũi tên, bấm đúp về mặc định. Danh sách nằm cạnh chi tiết từ 900px ở mọi màn hình (Ghi chú trước đây từ 768px).
+  - **Chống lệch:** `tests/js/css-rules.test.js` báo lỗi khi có mã màu, cỡ chữ viết thẳng hoặc điểm ngắt lạ.
 
 ## 2.I Múi giờ và định dạng
 

@@ -979,28 +979,6 @@ public sealed partial class JiraClient : IJiraClient
         };
     }
 
-    public async Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default)
-    {
-        var body = new Dictionary<string, object?>
-        {
-            ["fields"] = new Dictionary<string, object?>
-            {
-                ["duedate"] = dueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            }
-        };
-        var json = JsonSerializer.Serialize(body);
-        await ReadSuccessAsync(await SendAsync(() =>
-        {
-            var request = new HttpRequestMessage(HttpMethod.Put, Url("/rest/api/2/issue/" + Uri.EscapeDataString(issueKey)))
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
-            };
-            // Jira Server skips its XSRF check for REST calls that carry this header.
-            request.Headers.Add("X-Atlassian-Token", "no-check");
-            return request;
-        }, cancellationToken));
-    }
-
     private async Task<string> GetStringAsync(string path, CancellationToken cancellationToken)
     {
         return await ReadSuccessAsync(await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, Url(path)), cancellationToken));

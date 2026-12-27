@@ -53,6 +53,11 @@ Tên trạng thái lấy từ Jira ("To Do", "In Progress", "Done"…) giữ ngu
 | Pin (the branch a project opens with) | Ghim (nhánh mở mặc định) |
 | Issue links | Liên kết công việc |
 | Not planned | Chưa phân bổ |
+| Open / Locked (switch of a day's lock) | Mở / Khóa |
+| Task management (dashboard) | Quản lý công việc |
+| Issue search | Tìm kiếm issue |
+| Quick search | Tìm nhanh |
+| Daily / Follow / Support (menu sections) | Hằng ngày / Theo dõi / Hỗ trợ |
 | Day off | Ngày nghỉ |
 | Resolution | Kết quả xử lý |
 | Status category | Nhóm trạng thái (chưa làm / đang làm / xong) |
@@ -106,6 +111,7 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 |---|---|
 | source, bundle, input file, file rác, grid (trong chữ cho người dùng) | mô tả việc người dùng thấy: "tệp", "bảng", "chưa lưu" |
 | Save khi chưa lưu gì | Áp dụng |
+| Density, mật độ (trong chữ cho người dùng) | Khoảng cách dòng: Gọn / Thoáng |
 | Task (cho việc cá nhân) | Việc cần làm |
 
 ## Định dạng

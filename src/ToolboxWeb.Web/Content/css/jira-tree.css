@@ -33,39 +33,6 @@
     min-width: 0;
 }
 
-.jt-resizer {
-    background: var(--surface-2);
-    border: solid var(--line);
-    border-width: 0 1px;
-    cursor: col-resize;
-    position: relative;
-    touch-action: none;
-}
-
-    .jt-resizer::after {
-        background: var(--line-strong);
-        border-radius: var(--radius-pill);
-        content: "";
-        height: 32px;
-        left: 1px;
-        position: absolute;
-        top: calc(50% - 16px);
-        width: 3px;
-    }
-
-    .jt-resizer:hover,
-    .jt-resizer:focus-visible,
-    .jt-resizer.is-dragging {
-        background: var(--accent-tint);
-        outline: none;
-    }
-
-        .jt-resizer:hover::after,
-        .jt-resizer:focus-visible::after,
-        .jt-resizer.is-dragging::after {
-            background: var(--accent);
-        }
-
 /* ------------------------------------------------------------------ tree */
 
 .jt-side-head {
@@ -151,7 +118,7 @@
     cursor: pointer;
     display: flex;
     gap: var(--space-2);
-    height: 32px;
+    height: var(--row-height-tree);
     left: 0;
     padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--jt-level) * 18px);
     position: absolute;
@@ -712,10 +679,6 @@
 @media (max-width: 899.98px) {
     .jt-workspace {
         display: block;
-    }
-
-    .jt-resizer {
-        display: none;
     }
 
     .jt-side {

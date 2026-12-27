@@ -327,8 +327,9 @@
             };
         },
         formatters: {
+            /** One line; what does not fit ends in "…" (the cell alone cuts the text off without a mark). */
             text(cell) {
-                return escapeHtml(cell.getValue() || "-");
+                return `<span class="jira-cell-text">${escapeHtml(cell.getValue() || "-")}</span>`;
             },
             issueKey(baseUrl) {
                 return (cell) => issueLink(cell.getValue(), baseUrl);
@@ -397,7 +398,7 @@
         },
         /** True on a phone, where rows open (+) to show the columns that did not fit. */
         isNarrow() {
-            return !!window.matchMedia?.("(max-width: 600px)").matches;
+            return !!window.matchMedia?.("(max-width: 599.98px)").matches;
         },
         /** The "+" column of responsiveLayout "collapse". */
         collapseColumn() {

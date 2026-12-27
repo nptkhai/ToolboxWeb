@@ -158,6 +158,60 @@
     systemDark.addEventListener('change', applyTheme);
     applyTheme();
 
+    // Density: compact or roomy rows in tables and lists (--row-height, --row-pad … in tokens.css),
+    // picked on the account page. Every open page of this browser follows, kept screens too.
+    const DENSITY_KEY = 'toolbox.density';
+
+    function applyDensity() {
+        const roomy = read(DENSITY_KEY) === 'comfortable';
+        const changed = roomy !== (root.dataset.density === 'comfortable');
+        if (roomy) {
+            root.dataset.density = 'comfortable';
+        } else {
+            delete root.dataset.density;
+        }
+        document.querySelectorAll('[data-density-set]').forEach(function (button) {
+            button.setAttribute('aria-pressed', String((button.dataset.densitySet === 'comfortable') === roomy));
+        });
+        if (changed) {
+            measureRows();
+        }
+    }
+
+    /** Rows a script has placed are measured again; a screen behind another one waits until it shows. */
+    function measureRows() {
+        if (!root.clientWidth) {
+            document.addEventListener('toolbox:screen-visibility', measureRows, { once: true });
+            return;
+        }
+        const height = parseInt(getComputedStyle(root).getPropertyValue('--row-height'), 10);
+        document.querySelectorAll('.tabulator').forEach(function (element) {
+            const table = window.Tabulator?.findTable(element)?.[0];
+            if (!table) return;
+            if (table.options.rowHeight) table.options.rowHeight = height;
+            table.redraw(true);
+        });
+        document.dispatchEvent(new CustomEvent('toolbox:density-changed'));
+    }
+
+    function setDensity(value) {
+        store(DENSITY_KEY, value === 'comfortable' ? 'comfortable' : null);
+        applyDensity();
+    }
+
+    document.querySelectorAll('[data-density-set]').forEach(function (button) {
+        button.addEventListener('click', function () { setDensity(button.dataset.densitySet); });
+    });
+    // For Ctrl+K: the web copy has no account page to pick it on.
+    window.Toolbox = window.Toolbox || {};
+    window.Toolbox.setDensity = setDensity;
+    window.addEventListener('storage', function (event) {
+        if (event.key === DENSITY_KEY || event.key === null) {
+            applyDensity();
+        }
+    });
+    applyDensity();
+
     // Show/hide password: a [data-password-toggle] button inside a .tbx-password wrapper
     // (Views/Shared/_PasswordToggle.cshtml) flips the input between password and text.
     document.addEventListener('click', function (event) {

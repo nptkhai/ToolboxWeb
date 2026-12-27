@@ -1,7 +1,272 @@
-/* Statistics (Views/Jira/Dashboard.cshtml, Content/js/jira-dashboard.js), on top of the .jira-kpi,
-   .jira-panel-head and .jira-chart rules in site.css. Tokens only. */
+/* Statistics (Views/Jira/Dashboard.cshtml, Content/js/jira-dashboard.js), on top of jira-shared.css.
+   Tokens only. */
 
-/* ------------------------------------------------------------------ toolbar */
+.jira-dashboard-shell {
+    display: grid;
+    gap: var(--space-4);
+    /* Without an explicit track the column grows to the widest child (the Tabulator grid's
+       minimum width), which pushed the whole page sideways at 1440px. */
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.jira-dashboard-alert {
+    margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------------ toolbar and period picker (_JiraPeriodPicker) */
+
+.jira-toolbar {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+}
+
+.jira-period {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.jira-period-value {
+    align-items: center;
+    display: flex;
+    gap: var(--space-1);
+}
+
+.jira-period-step.btn {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    display: inline-flex;
+    height: var(--input-height);
+    justify-content: center;
+    padding: 0;
+    width: 34px;
+}
+
+    .jira-period-step.btn:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+.jira-period-input {
+    width: 220px;
+}
+
+.jira-period-input--day,
+.jira-period-input--month {
+    width: 160px;
+}
+
+.jira-period-input--year {
+    width: 120px;
+}
+
+    .jira-period-input .k-picker,
+    .jira-period-input .k-combobox,
+    .jira-period-input .k-datepicker {
+        width: 100%;
+    }
+
+.jira-period-week-option {
+    display: grid;
+    gap: 2px;
+}
+
+    .jira-period-week-option strong {
+        font-size: var(--text-sm);
+        font-weight: var(--weight-medium);
+    }
+
+    .jira-period-week-option span {
+        color: var(--muted);
+        font-size: var(--text-xs);
+    }
+
+.jira-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.jira-chip-count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.tbx-chip[aria-pressed="true"] .jira-chip-count {
+    color: inherit;
+}
+
+@media (max-width: 599.98px) {
+    .jira-period {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .jira-period > .tbx-segmented,
+    .jira-period-value {
+        width: 100%;
+    }
+
+    .jira-period-input,
+    .jira-period-input--day,
+    .jira-period-input--month,
+    .jira-period-input--year {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: auto;
+    }
+}
+
+/* ------------------------------------------------------------------ cards
+   Color is only used where a card has something to say (over the estimate, short of hours, overdue). */
+.jira-kpis {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.jira-kpi {
+    align-content: start;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+}
+
+.jira-kpi-label {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    gap: var(--space-1);
+    min-height: 24px;
+}
+
+    .jira-kpi-label .jira-kpi-info.btn {
+        height: 24px;
+        margin-left: auto;
+        width: 24px;
+    }
+
+.jira-kpi-help {
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    margin: 0;
+    padding: var(--space-2);
+}
+
+.jira-kpi-value {
+    color: var(--text);
+    font-size: var(--text-2xl);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-semibold);
+    line-height: 1.1;
+}
+
+.jira-kpi.is-danger .jira-kpi-value {
+    color: var(--danger);
+}
+
+.jira-kpi-detail {
+    color: var(--muted);
+    font-size: var(--text-sm);
+}
+
+.jira-kpi-note {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+    .jira-kpi-note.is-warning {
+        color: var(--warning);
+        font-weight: var(--weight-medium);
+    }
+
+    .jira-kpi-note.is-success {
+        color: var(--success);
+        font-weight: var(--weight-medium);
+    }
+
+.jira-meter {
+    background: var(--surface-2);
+    border-radius: var(--radius-round);
+    height: 6px;
+    overflow: hidden;
+}
+
+    .jira-meter > span {
+        background: var(--accent-brand);
+        border-radius: inherit;
+        display: block;
+        height: 100%;
+        transition: width var(--duration) var(--ease);
+    }
+
+    .jira-meter.is-warning > span {
+        background: var(--warning);
+    }
+
+    .jira-meter.is-success > span {
+        background: var(--success);
+    }
+
+.jira-panel-head {
+    align-items: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    justify-content: space-between;
+    margin-bottom: var(--space-3);
+}
+
+    .jira-panel-head h2 {
+        font-size: var(--text-lg);
+        font-weight: var(--weight-semibold);
+        margin: 0;
+    }
+
+.jira-panel-sub {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 2px 0 0;
+}
+
+.jira-chart {
+    height: 220px;
+    transition: opacity var(--duration) var(--ease);
+    width: 100%;
+}
+
+@media (max-width: 1199.98px) {
+    .jira-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 599.98px) {
+    .jira-kpis {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ------------------------------------------------------------------ the Statistics toolbar */
 
 .jd-toolbar {
     justify-content: flex-start;
@@ -454,7 +719,7 @@ button.jd-row {
 
 /* ------------------------------------------------------------------ smaller windows */
 
-@media (max-width: 1200px) {
+@media (max-width: 1199.98px) {
     .jd-kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -465,22 +730,7 @@ button.jd-row {
     }
 }
 
-@media (max-width: 700px) {
-    .jd-kpis,
-    .jd-parts {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .jd-sync {
-        flex-direction: row-reverse;
-        margin-left: 0;
-    }
-
-    .jd-sync-text {
-        max-width: none;
-        text-align: left;
-    }
-
+@media (max-width: 899.98px) {
     .jd-type {
         grid-template-columns: minmax(0, 1fr) auto auto;
         padding-bottom: var(--space-2);
@@ -497,6 +747,23 @@ button.jd-row {
 
     .jd-type-count {
         grid-column: 1 / -1;
+        text-align: left;
+    }
+}
+
+@media (max-width: 599.98px) {
+    .jd-kpis,
+    .jd-parts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jd-sync {
+        flex-direction: row-reverse;
+        margin-left: 0;
+    }
+
+    .jd-sync-text {
+        max-width: none;
         text-align: left;
     }
 }

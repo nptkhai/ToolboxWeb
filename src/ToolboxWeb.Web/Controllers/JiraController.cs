@@ -15,11 +15,7 @@ namespace ToolboxWeb.Web.Controllers;
 [Authorize(Policy = "JiraOnly")]
 public class JiraController : Controller
 {
-    private const string MySubtasksBaseJql =
-        "assignee = currentUser() AND issuetype in subTaskIssueTypes()";
-
     private readonly IJiraAuthService _jiraAuth;
-    private readonly IJiraDueDateService _dueDates;
     private readonly ICurrentUserService _currentUser;
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly AppModeInfo _mode;
@@ -30,7 +26,6 @@ public class JiraController : Controller
 
     public JiraController(
         IJiraAuthService jiraAuth,
-        IJiraDueDateService dueDates,
         ICurrentUserService currentUser,
         IStringLocalizer<SharedResource> localizer,
         AppModeInfo mode,
@@ -43,7 +38,6 @@ public class JiraController : Controller
         _syncRuns = syncRuns;
         _catalogs = catalogs;
         _jiraAuth = jiraAuth;
-        _dueDates = dueDates;
         _currentUser = currentUser;
         _localizer = localizer;
         _mode = mode;
@@ -78,25 +72,6 @@ public class JiraController : Controller
             Session = BuildSessionSummary(session),
             Statistics = await ReadStatisticsAsync(session, query)
         });
-    }
-
-    /// <summary>Issue search (/search.html): the earlier search and board, until the new page of JiraSearchController is written.</summary>
-    [HttpGet("/" + ToolboxRouteSlugs.Pages.JiraSearch)]
-    [HttpGet("/" + ToolboxRouteSlugs.HtmlPages.JiraSearch, Name = ToolboxRouteSlugs.RouteNames.JiraSearchHtml)]
-    public async Task<IActionResult> SearchPage()
-    {
-        var session = await GetSessionOrRedirectAsync();
-        if (session is null)
-        {
-            return RedirectToLogin();
-        }
-
-        return View("Worklist", await BuildWorklistPageModelAsync(session, new JiraSearchRequest
-        {
-            Assignee = "currentUser()",
-            FromDate = AppClock.Today,
-            ToDate = AppClock.Today
-        }));
     }
 
     [HttpGet]
@@ -192,160 +167,6 @@ public class JiraController : Controller
         return Json(JiraApiResponse<object?>.Ok(progress is { } p ? new { done = p.Done, total = p.Total } : null));
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    [AllowWhenUnlicensed]
-    public async Task<IActionResult> Search([FromBody] JiraSearchRequest request)
-    {
-        var session = await GetSessionOrSignOutAsync();
-        if (session is null)
-        {
-            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
-        }
-
-        if (request is null)
-        {
-            return Json(JiraApiResponse<object>.Fail(_localizer["Jira.SearchFailed"].Value));
-        }
-
-        var invalid = JiraQueryBuilder.Validate(
-            request,
-            _localizer["Jira.Search.AssigneeRequired"].Value,
-            _localizer["Jira.Search.DateOrder"].Value);
-        if (invalid is not null)
-        {
-            return Json(JiraApiResponse<object>.Fail(invalid));
-        }
-
-        try
-        {
-            var jql = JiraQueryBuilder.Build(request, _localizer["Jira.Search.AssigneeRequired"].Value);
-            var rules = await _catalogs.GetRulesAsync(session.BaseUrl);
-            var issues = await session.Client.SearchIssuesAsync(jql);
-            return Json(JiraApiResponse<object>.Ok(JiraSearchResults.Build(issues, jql, AppClock.Today, rules)));
-        }
-        catch (Exception ex)
-        {
-            return Json(JiraApiResponse<object>.Fail(JiraErrorHelper.ToUserMessage(
-                ex,
-                _localizer["Jira.SearchFailed"].Value,
-                _localizer["Jira.SessionExpired"].Value,
-                _localizer["Jira.NotFound"].Value,
-                _localizer["Jira.InvalidRequest"].Value)));
-        }
-    }
-
-    /// <summary>Writes due dates moved on the board to Jira; answers with one result per issue.</summary>
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateDueDates([FromBody] JiraDueDateUpdateRequest? request)
-    {
-        var session = await GetSessionOrSignOutAsync();
-        if (session is null)
-        {
-            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
-        }
-
-        if (request?.Changes is not { Count: > 0 })
-        {
-            return Json(JiraApiResponse<object>.Fail(_localizer["Jira.Save.Invalid"].Value));
-        }
-
-        var results = await _dueDates.UpdateAsync(session.Client, _currentUser.UserId, request.Changes, HttpContext.RequestAborted);
-        return Json(JiraApiResponse<object>.Ok(results));
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> Filters()
-    {
-        var session = await GetSessionOrSignOutAsync();
-        if (session is null)
-        {
-            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
-        }
-
-        try
-        {
-            return Json(JiraApiResponse<object>.Ok(await session.Client.GetFavouriteFiltersAsync()));
-        }
-        catch (Exception ex)
-        {
-            return Json(JiraApiResponse<object>.Fail(JiraErrorHelper.ToUserMessage(
-                ex,
-                _localizer["Jira.FiltersFailed"].Value,
-                _localizer["Jira.SessionExpired"].Value,
-                _localizer["Jira.NotFound"].Value,
-                _localizer["Jira.InvalidRequest"].Value)));
-        }
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> Users()
-    {
-        var session = await GetSessionOrSignOutAsync();
-        if (session is null)
-        {
-            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
-        }
-
-        try
-        {
-            return Json(JiraApiResponse<object>.Ok(await session.Client.GetUsersAsync()));
-        }
-        catch (Exception ex)
-        {
-            return Json(JiraApiResponse<object>.Fail(JiraErrorHelper.ToUserMessage(
-                ex,
-                _localizer["Jira.UsersFailed"].Value,
-                _localizer["Jira.SessionExpired"].Value,
-                _localizer["Jira.NotFound"].Value,
-                _localizer["Jira.InvalidRequest"].Value)));
-        }
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> TaskBoard([FromQuery] JiraStatisticsQuery query)
-    {
-        var session = await GetSessionOrSignOutAsync();
-        if (session is null)
-        {
-            return Json(JiraApiResponse<object>.LoginRequired(_localizer["Jira.SessionExpired"].Value));
-        }
-
-        var period = JiraPeriod.Resolve(query.PeriodType, query.PeriodValue, AppClock.Today);
-        var jql = string.Create(
-            System.Globalization.CultureInfo.InvariantCulture,
-            $"{MySubtasksBaseJql} AND duedate >= \"{period.Start:yyyy-MM-dd}\" AND duedate <= \"{period.End:yyyy-MM-dd}\" ORDER BY duedate ASC");
-
-        string? errorMessage = null;
-        IReadOnlyList<JiraDashboardRowViewModel> rows = [];
-
-        try
-        {
-            var rules = await _catalogs.GetRulesAsync(session.BaseUrl);
-            var issues = await session.Client.SearchIssuesAsync(jql, includeWorklogs: true);
-            rows = MapSubtaskRows(issues, rules);
-        }
-        catch (Exception ex)
-        {
-            errorMessage = JiraErrorHelper.ToUserMessage(
-                ex,
-                _localizer["Jira.TaskBoard.Error"].Value,
-                _localizer["Jira.SessionExpired"].Value,
-                _localizer["Jira.NotFound"].Value,
-                _localizer["Jira.InvalidRequest"].Value);
-        }
-
-        var filter = BuildFilter(period);
-
-        return Json(JiraApiResponse<object>.Ok(new
-        {
-            filter,
-            rows,
-            errorMessage
-        }));
-    }
-
     /// <summary>
     /// Hours the user logged in Jira today, for the card on the personal overview. The card only
     /// asks when a Jira session is open, so a missing session is a plain "no data".
@@ -383,55 +204,6 @@ public class JiraController : Controller
         }
     }
 
-    private static IReadOnlyList<JiraDashboardRowViewModel> MapSubtaskRows(IReadOnlyList<JiraIssue> issues, JiraRules rules)
-    {
-        return issues.Select((issue, index) =>
-        {
-            var subTaskKey = issue.IssueKey ?? string.Empty;
-            var status = issue.Status ?? string.Empty;
-            var estimateHours = rules.EstimateHours(issue);
-            var loggedHours = issue.Worklogs.Sum(rules.Hours);
-            var daysOverdue = rules.DaysOverdue(issue, AppClock.Today);
-
-            return new JiraDashboardRowViewModel
-            {
-                Index = index + 1,
-                Project = DeriveProject(subTaskKey),
-                SubTaskKey = subTaskKey,
-                SubTaskSummary = issue.Summary ?? string.Empty,
-                IssueKey = issue.Parent ?? string.Empty,
-                IssueSummary = issue.ParentSummary ?? string.Empty,
-                Status = status,
-                StatusTone = rules.Tone(issue),
-                IsWaiting = rules.IsWaiting(status),
-                SubTaskType = issue.SubTaskType ?? string.Empty,
-                DueDate = issue.DueDate,
-                CreateDate = issue.CreateDate,
-                DueDateText = issue.DueDate.ToDisplayDate(),
-                EstimateTimeText = FormatHours(estimateHours),
-                LoggedTimeText = FormatHours(loggedHours),
-                EstimateHours = estimateHours,
-                LoggedHours = loggedHours,
-                TotalLoggedHours = loggedHours,
-                IsOverdue = daysOverdue > 0,
-                DaysOverdue = daysOverdue
-            };
-        }).ToArray();
-    }
-
-    // The Search tab runs its searches through POST /Jira/Search; the page only brings the saved
-    // filters and users for the form.
-    private async Task<JiraWorklistPageViewModel> BuildWorklistPageModelAsync(JiraSession session, JiraSearchRequest search)
-    {
-        return new JiraWorklistPageViewModel
-        {
-            Session = BuildSessionSummary(session),
-            Search = search,
-            Filters = await SafeFiltersAsync(session),
-            Users = await _catalogs.GetUsersAsync(session.BaseUrl) ?? await SafeUsersAsync(session)
-        };
-    }
-
     private JiraSessionSummaryViewModel BuildSessionSummary(JiraSession session)
     {
         return new JiraSessionSummaryViewModel
@@ -466,28 +238,6 @@ public class JiraController : Controller
                 ? _localizer["Jira.Dashboard.RangeDay", period.Start.ToDisplayDate()].Value
                 : _localizer["Jira.Dashboard.RangePeriod", period.Start.ToDisplayDate(), period.End.ToDisplayDate()].Value
         };
-    }
-
-    private static string DeriveProject(string subTaskKey)
-    {
-        if (string.IsNullOrWhiteSpace(subTaskKey))
-        {
-            return "-";
-        }
-
-        var dashIndex = subTaskKey.IndexOf('-', StringComparison.Ordinal);
-        return dashIndex > 0 ? subTaskKey[..dashIndex] : subTaskKey;
-    }
-
-    private static string FormatHours(decimal hours, bool dashWhenZero = true)
-    {
-        if (hours <= 0)
-        {
-            return dashWhenZero ? "-" : 0m.ToDisplayNumber();
-        }
-
-        // Follows the UI culture: 17,5 in vi-VN, 17.5 in en-US.
-        return hours.ToDisplayNumber();
     }
 
     private async Task<JiraSession?> GetSessionOrRedirectAsync()
@@ -537,29 +287,5 @@ public class JiraController : Controller
             area = "Identity",
             returnUrl
         });
-    }
-
-    private static async Task<IReadOnlyList<JiraFilter>> SafeFiltersAsync(JiraSession session)
-    {
-        try
-        {
-            return await session.Client.GetFavouriteFiltersAsync();
-        }
-        catch
-        {
-            return [];
-        }
-    }
-
-    private static async Task<IReadOnlyList<JiraUser>> SafeUsersAsync(JiraSession session)
-    {
-        try
-        {
-            return await session.Client.GetUsersAsync();
-        }
-        catch
-        {
-            return [];
-        }
     }
 }

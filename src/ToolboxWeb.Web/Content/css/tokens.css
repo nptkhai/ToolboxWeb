@@ -2,7 +2,7 @@
  * ToolboxWeb design tokens.
  * Approved by the owner on 2026-10-21 (docs/DESIGN_DECISIONS.md, AGENTS.md "Design Tokens").
  * This is the only file that may declare raw color values for the app shell.
- * Every other stylesheet reads these variables; page-level variables (--ui-*, --jira-*,
+ * Every other stylesheet reads these variables; page-level variables (--ui-*,
  * --nv-*, --sc-*) are aliases onto them.
  */
 :root {
@@ -39,7 +39,6 @@
     --segment-on: var(--surface);  /* the picked part of .tbx-segmented, raised from its track */
     --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
     --shadow: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent);
-    --shadow-pressed: inset 0 1px 2px color-mix(in srgb, var(--text) 22%, transparent);
     --shadow-popup: 0 12px 32px -12px color-mix(in srgb, var(--text) 28%, transparent);
     --backdrop: color-mix(in srgb, var(--text) 45%, transparent);
 
@@ -73,8 +72,10 @@
     --radius-round: 999px;  /* progress bars and dots only, never a block that holds text */
 
     /* Sizes */
-    --row-height: 36px;
+    --row-height: 36px;            /* rows of tables and lists; 44px when the person picked roomy rows */
     --row-height-comfortable: 44px;
+    --row-height-tree: 32px;       /* rows of a tree: folders, the project tree */
+    --row-pad: 8px;                /* above and below the text of a row that may take more lines */
     --input-height: 38px;
     --button-height: 34px;
     --header-height: 48px;         /* the app's top bar; 0 inside a kept screen's frame */
@@ -120,6 +121,13 @@
     --nav-tools: #7E22CE;
 }
 
+/* "Roomy" rows (account page > Display; site.js and the first script of _Layout.cshtml set it). */
+:root[data-density="comfortable"] {
+    --row-height: 44px;
+    --row-height-tree: 40px;
+    --row-pad: 12px;
+}
+
 :root[data-theme="dark"] {
     color-scheme: dark;
 
@@ -141,9 +149,11 @@
     --danger: #F87171;
 
     --hover: color-mix(in srgb, var(--text) 6%, transparent);
+    /* The round part of a switch: Bootstrap's own is dark when off and white when on. */
+    --switch-off: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23a3adba'/%3e%3c/svg%3e");
+    --switch-on: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%2310161f'/%3e%3c/svg%3e");
     --segment-on: color-mix(in srgb, var(--text) 16%, var(--surface-2));
     --shadow: none;
-    --shadow-pressed: inset 0 1px 3px color-mix(in srgb, #000000 60%, transparent);
     --shadow-popup: 0 12px 32px -12px color-mix(in srgb, #000000 70%, transparent);
     --backdrop: color-mix(in srgb, #000000 60%, transparent);
 

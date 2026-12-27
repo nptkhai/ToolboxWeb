@@ -29,7 +29,8 @@
         new { Id = "focus-toggle", Label = T["Palette.Cmd.FocusStart"].Value, Icon = "timer", Action = "focus", Keywords = T["Palette.Kw.Focus"].Value },
         new { Id = "theme-light", Label = T["Palette.Cmd.ThemeLight"].Value, Icon = "sun", Action = "theme:light", Keywords = T["Palette.Kw.Theme"].Value },
         new { Id = "theme-dark", Label = T["Palette.Cmd.ThemeDark"].Value, Icon = "moon", Action = "theme:dark", Keywords = T["Palette.Kw.Theme"].Value },
-        new { Id = "theme-system", Label = T["Palette.Cmd.ThemeSystem"].Value, Icon = "monitor", Action = "theme:system", Keywords = T["Palette.Kw.Theme"].Value }
+        new { Id = "theme-system", Label = T["Palette.Cmd.ThemeSystem"].Value, Icon = "monitor", Action = "theme:system", Keywords = T["Palette.Kw.Theme"].Value },
+        new { Id = "density", Label = T["Palette.Cmd.DensityRoomy"].Value, Icon = "list", Action = "density", Keywords = T["Palette.Kw.Density"].Value }
     });
     if (currentCulture != "vi-VN")
     {
@@ -56,11 +57,21 @@
         ? new { Id = "desktop-exit", Label = T["Desktop.Exit"].Value, Icon = "log-out", Action = "desktop-exit", Keywords = T["Palette.Kw.Exit"].Value }
         : new { Id = "sign-out", Label = T["Auth.Logout"].Value, Icon = "log-out", Action = "sign-out", Keywords = "" });
 
+    // An issue key opens that issue; only for people who have the Jira screens.
+    var hasJira = Model.Any(g => g.Key == "jira");
     var data = JsonSerializer.Serialize(new
     {
         Pages = Model.SelectMany(g => g.Items.Select(i => new { i.Key, i.Label, Group = g.Label, i.Icon, i.Href, Go = i.GoKey })),
         Commands = commands,
         SearchUrl = AppMode.IsWeb ? null : Url.Action("Mine", "Search"),
+        Issue = hasJira
+            ? new
+            {
+                Tree = Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.JiraTreeHtml),
+                Open = Url.Action("Open", "JiraIssue"),
+                Search = Url.RouteUrl(ToolboxWeb.Web.Constants.ToolboxRouteSlugs.RouteNames.JiraSearchHtml)
+            }
+            : null,
         LinkOpenedUrl = Url.Action("MarkOpened", "QuickLinks"),
         MinQuery = ToolboxWeb.Web.Services.QuickSearchService.MinQueryLength,
         Labels = new
@@ -94,6 +105,10 @@
             Recent = T["Palette.Group.Recent"].Value,
             Pages = T["Palette.Group.Pages"].Value,
             Commands = T["Palette.Group.Commands"].Value,
+            Issue = T["Palette.Group.Issue"].Value,
+            IssueTree = T["Palette.Issue.Tree"].Value,
+            IssueJira = T["Palette.Issue.Jira"].Value,
+            IssueSearch = T["Palette.Issue.Search"].Value,
             Data = T["Palette.Group.Data"].Value,
             Searching = T["Palette.Searching"].Value,
             SearchFailed = T["Palette.SearchFailed"].Value,
@@ -102,6 +117,7 @@
             FocusStart = T["Palette.Cmd.FocusStart"].Value,
             FocusPause = T["Palette.Cmd.FocusPause"].Value,
             FocusResume = T["Palette.Cmd.FocusResume"].Value,
+            DensityCompact = T["Palette.Cmd.DensityCompact"].Value,
             Kind = new
             {
                 Note = T["Palette.Kind.Note"].Value,
@@ -124,7 +140,7 @@
                 <label class="visually-hidden" for="tbx-palette-input">@T["Palette.Label"]</label>
                 <input id="tbx-palette-input" class="tbx-palette-input" type="text" autocomplete="off" spellcheck="false"
                        role="combobox" aria-expanded="true" aria-controls="tbx-palette-list" aria-autocomplete="list"
-                       placeholder="@T["Palette.Placeholder"]" data-palette-input />
+                       placeholder="@T[hasJira ? "Palette.PlaceholderJira" : "Palette.Placeholder"]" data-palette-input />
                 <kbd class="tbx-kbd">Esc</kbd>
             </div>
             <div class="tbx-palette-list" id="tbx-palette-list" role="listbox" aria-label="@T["Palette.Label"]" data-palette-list></div>

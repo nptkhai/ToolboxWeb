@@ -1,0 +1,6 @@
+@model string?
+@*
+    The bar between two columns, moved by Content/js/split-pane.js. It stands between them in a grid of
+    three columns. Model: "gap" for two panels that stand apart; without one the columns are one block.
+*@
+<div class="tbx-splitter @(Model == "gap" ? "tbx-splitter--gap" : null)" role="separator" aria-orientation="vertical" tabindex="0" aria-label="@T["Splitter.Label"]" title="@T["Splitter.Hint"]"></div>

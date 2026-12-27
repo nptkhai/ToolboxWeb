@@ -13,7 +13,7 @@ Conventions:
 
 ```text
 Context: Toolkit (source code: the ToolboxWeb repository) is a server-rendered ASP.NET Core MVC app on .NET 10 (SQLite + EF Core migrations, ASP.NET Identity, Razor views). The web root is Content/ (not wwwroot). Controllers stay thin, business logic lives in Services/, and every user-owned query filters by UserId.
-Design system: colors and sizes come only from the tokens in Content/css/tokens.css (no color literals); shared building blocks are in Content/css/components.css (.tbx-panel, .tbx-toolbar, .tbx-list/.tbx-row, .tbx-pill, .tbx-chip, .tbx-field, .tbx-steps, .tbx-sidepanel, .tbx-empty, .tbx-error-state, .tbx-skeleton); list screens follow docs/LIST_PAGE_TEMPLATE.md (_ListToolbar, _FilterChips, _EmptyState, list-page.js); icons are Lucide through <tbx-icon> and Toolbox.icon.
+Design system: colors and sizes come only from the tokens in Content/css/tokens.css (no color literals); shared building blocks are in Content/css/components.css (.tbx-panel, .tbx-toolbar, .tbx-list/.tbx-row, .tbx-pill, .tbx-chip, .tbx-field, .tbx-search, .tbx-segmented for switching between views, .tbx-tabs, .tbx-splitter with split-pane.js between a list and its detail, .tbx-steps, .tbx-sidepanel, .tbx-empty, .tbx-error-state, .tbx-skeleton); rows take their height from --row-height, --row-pad and --row-height-tree, because people choose compact or roomy rows; windows change at 600, 900 and 1200px only; list screens follow docs/LIST_PAGE_TEMPLATE.md (_ListToolbar, _FilterChips, _EmptyState, list-page.js); icons are Lucide through <tbx-icon> and Toolbox.icon.
 Shared browser helpers: Toolbox.confirm (confirmation modal), Toolbox.notify, Toolbox.format (format.js) and Toolbox.keys (shortcuts.js; every keyboard shortcut is registered there; page commands for the Ctrl+K palette go through Toolbox.palette.add). Widgets: Bootstrap 5, Kendo UI Core limited to DatePicker, ComboBox, MultiSelect, AutoComplete, NumericTextBox and Notification (no commercial Kendo), Tabulator for editable grids, Apache ECharts through charts.js. Pages may run inside the kept-screens shell (a frame): move to another page with Toolbox.go(href), let polling timers wait while Toolbox.isScreenVisible() is false, and report unsaved work with Toolbox.pendingChanges.add(fn); a page that must take the whole window (sign-in after the session ended) opens with Toolbox.goTop(href).
 Every page is listed once in ViewModels/AppNavigation.cs (sidebar, Ctrl+K command palette, "G then letter" shortcuts). User-facing text comes from Localization/vi-VN.json and Localization/en-US.json; dates and numbers follow the UI culture (AppClock, DisplayFormatExtensions, Toolbox.format).
 Three run modes (App:Mode): Server, the shared IIS site with sign-in; Desktop, one person's computer with its own database, no sign-in or sign-out, Jira saved in Settings (DesktopJiraService), and a license that makes the app read-only when it ends (a POST that changes no app data carries [AllowWhenUnlicensed]); Web, the browser and phone site with Jira sign-in only and no database (controllers that need data carry [NotInWebMode]). A change must work in all three.
@@ -49,7 +49,7 @@ Respond with:
 6. Shared components and helpers reused
 7. Localization keys to add (vi-VN and en-US)
 8. Migration impact and data compatibility risk
-9. Build and verification steps (dotnet build, tests/ui at 1440px and 390px, light and dark)
+9. Build and verification steps (dotnet build, node --test tests/js/css-rules.test.js, tests/ui at 1440px and 390px, light and dark)
 ```
 
 ## UI Change (seed: UiChange)
@@ -107,7 +107,7 @@ Build it the way the existing screens are built:
 - Writes: Toolbox.confirm naming the item for deletes and external writes; an activity log entry per important action; changes not saved yet show "Apply", an unsaved state and a warning before leaving.
 - Shortcuts: "/" search and "N" new come from list-page.js; other keys through Toolbox.keys with a label, so they show in the "?" help and the page line.
 - Text: keys in vi-VN.json and en-US.json; Jira and DB words as in docs/GLOSSARY.md; no developer jargon.
-- Checks: dotnet build without warnings; the page added to tests/ui/pages.spec.js (and sample data to global-setup.js if it needs some); screenshots at 1440px and 390px, light and dark.
+- Checks: dotnet build without warnings; node --test tests/js/css-rules.test.js passes without a new exception; the page added to tests/ui/pages.spec.js (and sample data to global-setup.js if it needs some); screenshots at 1440px and 390px, light and dark.
 
 Respond with:
 1. Screen structure (sections, controls, states)

@@ -1,0 +1,555 @@
+/* Issue search (Views/JiraSearch/Index.cshtml, Content/js/jira-search.js), on top of the panel at the
+   side and the dialogs of jira-workflow.css and jira-requests.css, and the .jira-jql and group row rules
+   in site.css. Tokens only. Prefix: se-. */
+
+.se-page {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.se-btn.btn {
+    align-items: center;
+    display: inline-flex;
+    gap: var(--space-1);
+}
+
+/* ------------------------------------------------------------------ the form */
+
+.se-box {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
+}
+
+.se-line {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+    .se-line[hidden] {
+        display: none;
+    }
+
+    .se-line .se-text {
+        flex: 1 1 280px;
+        max-width: none;
+    }
+
+        .se-line .se-text[hidden] {
+            display: none;
+        }
+
+        .se-text .form-control {
+            width: 100%;
+        }
+
+.se-jql {
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+/* The box is taller than one line: the switch and the button stay at its top. */
+.se-line:has(.se-jql:not([hidden])) {
+    align-items: flex-start;
+}
+
+.se-run.btn {
+    min-height: var(--input-height);
+}
+
+.se-jira-filter {
+    display: inline-block;
+    width: min(320px, 100%);
+}
+
+    .se-jira-filter .k-combobox,
+    .se-jira-filter .form-select {
+        width: 100%;
+    }
+
+.se-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+    .se-chips .dropdown {
+        min-width: 0;
+    }
+
+/* The filters flow on together with what stands beside them. */
+.se-chips--inline {
+    display: contents;
+}
+
+    .se-line .se-chips .tbx-chip {
+        max-width: 280px;
+    }
+
+.se-chip-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.se-quick {
+    align-items: flex-start;
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-3);
+}
+
+.se-quick .se-chips {
+    flex: 1 1 0;
+    min-width: min(100%, 320px);
+}
+
+.se-kept-tools {
+    align-self: flex-start;
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+}
+
+/* Only a phone folds the filters. Outranks the shared .btn rule in vendor-sync.css. */
+.se-page .se-line .se-filters-toggle.btn {
+    display: none;
+}
+
+.se-quick-label {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 28px;
+}
+
+.se-problem {
+    color: var(--danger);
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+    .se-problem:empty {
+        display: none;
+    }
+
+/* ------------------------------------------------------------------ lists in a menu */
+
+.se-menu.dropdown-menu {
+    max-width: calc(100vw - 2 * var(--space-4));
+    min-width: 260px;
+    padding: var(--space-2);
+}
+
+.se-menu-find {
+    margin-bottom: var(--space-2);
+    max-width: none;
+}
+
+    .se-menu-find .form-control {
+        width: 100%;
+    }
+
+.se-options {
+    max-height: 300px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.se-option {
+    align-items: center;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    display: flex;
+    font-size: var(--text-md);
+    gap: var(--space-2);
+    min-height: 32px;
+    padding: 0 var(--space-2);
+}
+
+    .se-option:hover {
+        background: var(--hover);
+    }
+
+    .se-option .form-check-input {
+        flex: none;
+        float: none;
+        margin: 0;
+    }
+
+    .se-option > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+.se-menu-note {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0;
+    max-width: 280px;
+    padding: var(--space-2);
+}
+
+.se-menu-foot {
+    border-top: 1px solid var(--line);
+    margin-top: var(--space-2);
+    padding-top: var(--space-1);
+}
+
+.se-range {
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: var(--space-2);
+    padding: var(--space-2);
+    width: 320px;
+}
+
+    .se-range[hidden] {
+        display: none;
+    }
+
+    .se-range .k-datepicker {
+        width: 100%;
+    }
+
+    .se-range .tbx-field-error {
+        grid-column: 1 / -1;
+        margin: 0;
+    }
+
+.se-columns.dropdown-menu {
+    max-height: 60vh;
+    min-width: 220px;
+    overflow-y: auto;
+    padding: var(--space-2);
+}
+
+[data-se-group] .tbx-icon {
+    margin-right: var(--space-2);
+    visibility: hidden;
+}
+
+[data-se-group][aria-pressed="true"] {
+    font-weight: var(--weight-medium);
+}
+
+    [data-se-group][aria-pressed="true"] .tbx-icon {
+        visibility: visible;
+    }
+
+/* ------------------------------------------------------------------ kept searches */
+
+.se-start {
+    display: grid;
+    gap: var(--space-5);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: var(--space-4);
+}
+
+.se-start-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    margin: 0 0 var(--space-2);
+}
+
+.se-mine.dropdown-menu {
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: var(--space-3);
+    width: min(420px, calc(100vw - 2 * var(--space-4)));
+}
+
+    .se-mine .se-start-title:not(:first-child) {
+        margin-top: var(--space-3);
+    }
+
+.se-kept {
+    display: grid;
+    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .se-kept > li {
+        align-items: center;
+        display: flex;
+        gap: 2px;
+    }
+
+.se-kept-open {
+    background: none;
+    border: 0;
+    border-radius: var(--radius-control);
+    color: var(--text);
+    display: grid;
+    flex: 1 1 auto;
+    font-size: var(--text-sm);
+    min-height: 32px;
+    min-width: 0;
+    padding: var(--space-1) var(--space-2);
+    text-align: left;
+}
+
+    .se-kept-open:hover {
+        background: var(--hover);
+    }
+
+    .se-kept-open:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .se-kept-open strong {
+        font-weight: var(--weight-medium);
+    }
+
+    .se-kept-open span {
+        align-self: center;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .se-kept-open strong + span {
+        color: var(--muted);
+        font-size: var(--text-xs);
+    }
+
+.se-quiet,
+.se-tips {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+.se-tips {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+    padding: 0;
+}
+
+.se-save-what {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+#se-save-hint.is-error {
+    color: var(--danger);
+}
+
+/* ------------------------------------------------------------------ the result */
+
+.se-notes {
+    display: grid;
+    gap: var(--space-2);
+}
+
+    .se-notes:empty {
+        display: none;
+    }
+
+.se-note {
+    --se-tone: var(--accent);
+    align-items: center;
+    background: color-mix(in srgb, var(--se-tone) 10%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--se-tone) 35%, var(--line));
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .se-note.is-warning {
+        --se-tone: var(--warning);
+    }
+
+    .se-note > .tbx-icon {
+        color: var(--se-tone);
+    }
+
+    .se-note > span {
+        flex: 1 1 200px;
+        min-width: 0;
+    }
+
+.se-results-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+
+.se-loading {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+}
+
+    .se-loading .tbx-skeleton {
+        height: 24px;
+        margin: 0;
+    }
+
+.se-failed p {
+    margin: 0 0 var(--space-2);
+    overflow-wrap: anywhere;
+}
+
+.se-results .tabulator-row {
+    cursor: pointer;
+}
+
+.content-area .se-results .tabulator .tabulator-row.is-selected,
+.content-area .se-results .tabulator .tabulator-row.is-selected:hover {
+    background: var(--accent-tint);
+}
+
+.content-area .se-results .tabulator .tabulator-row .tabulator-cell.se-cell-menu {
+    padding: 0;
+}
+
+.se-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.4;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.se-due {
+    display: grid;
+    justify-items: center;
+    line-height: 1.4;
+}
+
+    .se-due .jira-late {
+        margin-left: 0;
+    }
+
+.se-card {
+    display: grid;
+    gap: var(--space-1);
+    grid-template-columns: minmax(0, 1fr);
+    white-space: normal;
+    width: 100%;
+}
+
+.se-card-top {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+}
+
+    .se-card-top .jira-late {
+        margin-left: 0;
+    }
+
+.se-card-facts {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+/* The totals of a group stay beside its name: a wide table scrolls, and its end can be out of sight. */
+.se-results .tabulator-row.tabulator-group .jira-group-meta {
+    margin-left: var(--space-2);
+}
+
+/* ------------------------------------------------------------------ narrow */
+
+@media (max-width: 899.98px) {
+    .se-start {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 599.98px) {
+    .se-box {
+        padding: var(--space-3);
+    }
+
+    .se-line .se-text,
+    .se-jql {
+        flex-basis: 100%;
+        order: 1;
+    }
+
+    .se-run.btn {
+        flex: 1 1 60px;
+        justify-content: center;
+    }
+
+        .se-run.btn .tbx-icon {
+            display: none;
+        }
+
+    .se-page .se-line .se-filters-toggle.btn {
+        display: inline-flex;
+        min-height: var(--input-height);
+    }
+
+        .se-page .se-line .se-filters-toggle.btn[hidden] {
+            display: none;
+        }
+
+    .se-box:not(.is-filters-open) .se-filters {
+        display: none;
+    }
+
+    /* One row to swipe through. */
+    .se-quick .se-chips {
+        flex: 1 1 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+    }
+
+        .se-quick .se-chips .tbx-chip {
+            flex: none;
+        }
+
+    .se-results-head .tbx-toolbar-spacer,
+    .se-columns-box {
+        display: none;
+    }
+
+    .jira-table-panel.se-results {
+        padding: var(--space-3);
+    }
+
+    /* A long parent title wraps; on one line it would push the cards sideways. */
+    .se-results .tabulator-row.tabulator-group {
+        padding-bottom: var(--space-1);
+        padding-top: var(--space-1);
+    }
+
+        .jira-table-panel.se-results .tabulator-row.tabulator-group .jira-group-title {
+            overflow-wrap: anywhere;
+            white-space: normal;
+        }
+
+    .se-range {
+        grid-template-columns: minmax(0, 1fr);
+        width: auto;
+    }
+}

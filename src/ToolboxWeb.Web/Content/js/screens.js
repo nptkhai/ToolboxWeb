@@ -1,10 +1,10 @@
 // Kept screens: the shell (Views/Shared/ScreenShell.cshtml, Infrastructure/Web/ScreenFrames.cs).
 // Every screen opened from the sidebar, the palette, "G then letter" or a link runs in its own frame
 // and stays as it was while another one shows; the strip above lists them (× or a middle click
-// closes one; right click for "close others", "close all", "reload"). The address bar and Back
-// follow the screen on show; the list of screens is remembered in this browser, and a remembered
-// screen loads only when it is shown again. A screen hidden behind another is paused
-// (screen-frame.js). With a maximum set (account page), opening one more asks which to close.
+// closes one; a double click reloads one; right click for "close others", "close all", "reload").
+// The address bar and Back follow the screen on show; the list of screens is remembered in this
+// browser, and a remembered screen loads only when it is shown again. A screen hidden behind
+// another is paused (screen-frame.js). With a maximum set (account page), opening one more asks which to close.
 (function (window, document) {
     'use strict';
 
@@ -375,14 +375,18 @@
         show(screen, { history: opts.history || 'push', focus: true });
     }
 
-    async function canClose(screen) {
+    function pendingOf(screen) {
         let pending = 0;
         try {
             pending = frameToolbox(screen)?.screenFrame?.pendingChanges() || 0;
         } catch (error) {
             pending = 0;
         }
-        if (!pending || !Toolbox.confirm) return true;
+        return pending;
+    }
+
+    async function canClose(screen) {
+        if (!pendingOf(screen) || !Toolbox.confirm) return true;
         return Toolbox.confirm({
             title: text.UnsavedTitle,
             message: fmt(text.UnsavedMessage, screen.title),
@@ -421,15 +425,44 @@
         return true;
     }
 
-    function reload(screen) {
+    /** Loads a screen again from the server; one with unsaved work asks first. */
+    async function reload(screen) {
         if (!screen) return;
         if (screen.frame) {
+            if (pendingOf(screen) && Toolbox.confirm) {
+                const sure = await Toolbox.confirm({
+                    title: text.ReloadUnsavedTitle,
+                    message: fmt(text.ReloadUnsavedMessage, screen.title),
+                    okText: text.ReloadUnsavedOk,
+                    tone: 'danger'
+                });
+                if (!sure || !screen.frame) return;
+                replaceFrame(screen);
+                return;
+            }
             screen.loading = true;
             renderTab(screen);
             try { screen.frame.contentWindow.location.reload(); } catch (error) { screen.frame.src = screen.url; }
         } else {
             show(screen, { focus: true });
         }
+    }
+
+    /**
+     * Reload after the person agreed to lose the unsaved work: a new frame, because reloading the
+     * old one makes the browser ask a second time. A removed frame gets no beforeunload, so the
+     * page is told first (Files keeps its drafts, SQL capture stops).
+     */
+    function replaceFrame(screen) {
+        const win = frameWindow(screen);
+        try {
+            win.dispatchEvent(new win.Event('beforeunload', { cancelable: true }));
+            frameToolbox(screen)?.screenFrame?.dispose();
+        } catch (error) { /* gone */ }
+        screen.frame.remove();
+        screen.frame = null;
+        if (screen === active) show(screen, { focus: true });
+        else ensureFrame(screen);
     }
 
     // ------------------------------------------------------------------ over the maximum
@@ -471,11 +504,23 @@
 
     // ------------------------------------------------------------------ strip interactions
 
+    // What the first click of a double click landed on, and whether that click loads the screen.
+    let firstClick = { screen: null, opens: false };
     els.tabs.addEventListener('click', (event) => {
         const screen = screenOf(event.target);
+        if (event.detail === 1) firstClick = { screen, opens: Boolean(screen) && !screen.frame };
         if (!screen) return;
         if (event.target.closest('.tbx-screen-tab-close')) close(screen);
         else show(screen, { history: 'push', focus: true });
+    });
+
+    // Double click reloads. Not on ×, not when the first click closed the screen that was there,
+    // and not when the first click has just started loading a remembered screen.
+    els.tabs.addEventListener('dblclick', (event) => {
+        const screen = screenOf(event.target);
+        if (!screen || event.target.closest('.tbx-screen-tab-close')) return;
+        if (screen !== firstClick.screen || firstClick.opens) return;
+        reload(screen);
     });
 
     // Middle click closes; the press is cancelled so Windows browsers do not start auto-scrolling.

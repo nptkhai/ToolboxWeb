@@ -1003,6 +1003,7 @@
     });
 
     window.addEventListener('resize', fitHeight);
+    window.Toolbox.splitPane({ container: els.body, variable: '--wf-side', key: 'toolbox.split.requests', min: 340, start: 0.41 });
 
     // ------------------------------------------------------------------ keys and Ctrl+K
 

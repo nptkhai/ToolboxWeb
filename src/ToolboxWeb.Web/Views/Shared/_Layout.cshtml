@@ -106,6 +106,8 @@
             try { background = localStorage.getItem('toolbox.background'); } catch (e) { }
             const authPage = document.documentElement.dataset.backgroundMode === 'auth';
             document.documentElement.dataset.background = authPage || background === 'on' ? 'on' : 'off';
+            // Roomy rows, when picked on the account page (site.js).
+            try { if (localStorage.getItem('toolbox.density') === 'comfortable') document.documentElement.dataset.density = 'comfortable'; } catch (e) { }
             // Applied before first paint so the sidebar does not jump on wide screens.
             let sidebar = null;
             try { sidebar = localStorage.getItem('toolbox.sidebar'); } catch (e) { }

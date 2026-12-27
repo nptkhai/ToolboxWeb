@@ -107,9 +107,7 @@ html:not([data-ai-bulk]) .ai-bulk-only {
     .content-area .ai-list .form-check-input {
         cursor: pointer;
         float: none;
-        height: 18px;
         margin: 0;
-        width: 32px;
     }
 
     .ai-switch .form-check-label {

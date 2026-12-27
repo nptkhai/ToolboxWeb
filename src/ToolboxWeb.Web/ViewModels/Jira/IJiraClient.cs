@@ -172,9 +172,6 @@ public interface IJiraClient : IDisposable
     /// <summary>Attaches one file. open: a new stream over it each time, because a request can be sent again after signing in.</summary>
     Task<JiraAttachment> AddAttachmentAsync(string issueKey, string name, string mimeType, Func<Stream> open, CancellationToken cancellationToken = default);
 
-    /// <summary>Sets (or clears, with null) the due date of one issue.</summary>
-    Task UpdateDueDateAsync(string issueKey, DateTime? dueDate, CancellationToken cancellationToken = default);
-
     /// <summary>Writes what the Schedule screen plans: the due date, and an estimate when the issue has none.</summary>
     Task UpdatePlanAsync(string issueKey, JiraPlanUpdate update, CancellationToken cancellationToken = default);
 }

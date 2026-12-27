@@ -34,8 +34,9 @@ Bổ sung giờ cho ngày đã qua (chủ dự án duyệt ngày 25/12/2026). Tr
 Hiển thị thẻ và khóa (chủ dự án góp ý ngày 24/12/2026):
 
 - Việc trễ và việc khóa có nhãn kèm icon, màu nhạt theo giao diện chung; vừa trễ vừa khóa thì giữ nền đỏ nhạt và hiện cả hai nhãn. Việc xong còn một dòng, vẫn đủ menu và ô chọn.
-- Nút khóa trên thẻ **lún xuống** khi đã khóa, không đổi màu (`--shadow-pressed`).
-- Mỗi ngày chỉ có một nút: "Khóa tất cả" khi còn việc chưa xong chưa khóa, khóa hết rồi thì là "Mở khóa tất cả". Cột hẹp chỉ còn icon.
+- **Khóa là nút chọn hai ô Mở | Khóa** (chủ dự án đổi ngày 25/12/2026, thay kiểu "nút lún"), giống bộ chọn Ngày / Tuần / Tháng ở Thống kê. Có ở thẻ, đầu mỗi ngày, thanh chọn nhiều và ngăn chi tiết; phím P đổi qua lại cho thẻ đang chọn.
+- Ngày hoặc nhóm thẻ mới khóa một phần: không ô nào được chọn, chú thích ghi "Đã khóa 2/5 việc".
+- Cột hẹp: đầu ngày chỉ còn icon; nút trên thẻ hiện ở góc dưới khi rê chuột, để mã issue không bị che. Màn cảm ứng có cột hẹp thì khóa bằng menu "…" hoặc trong ngăn chi tiết.
 - "Hủy tất cả khóa" xóa khóa của **mọi tuần**, có hỏi lại, chỉ hiện khi đang có khóa. Ngày đã xếp không đổi. Khóa không nằm trong các bước hoàn tác.
 
 ## 3. Khác với mô tả và mockup

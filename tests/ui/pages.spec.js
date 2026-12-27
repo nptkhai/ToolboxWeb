@@ -74,8 +74,11 @@ const JIRA_PAGES = [
   { name: 'jira-dashboard', path: '/statistics.html', click: '[data-jd-sync]' },
   { name: 'jira-dashboard-year', path: '/statistics.html?periodType=year' },
   { name: 'jira-dashboard-list', path: '/statistics.html?periodType=year', click: '[data-jd-kpis] [data-metric="open"]' },
-  { name: 'jira-worklist-search', path: '/tasks.html' },
-  { name: 'jira-worklist-board', path: '/tasks.html', click: '#jira-tab-board' },
+  // Task management shows nothing until the first sync.
+  { name: 'jira-today-empty', path: '/tasks.html' },
+  { name: 'jira-today', path: '/tasks.html', click: '[data-td-sync]' },
+  { name: 'jira-search', path: '/search.html' },
+  { name: 'jira-search-results', path: '/search.html?q=HUFI-271' },
   { name: 'jira-catalogs', path: '/catalogs.html' },
   { name: 'jira-catalogs-settings', path: '/catalogs.html', click: '#jc-tab-settings' },
   { name: 'jira-requests', path: '/requests.html' },

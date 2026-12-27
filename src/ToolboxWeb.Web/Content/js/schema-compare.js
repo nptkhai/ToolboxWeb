@@ -983,7 +983,7 @@
             // maxHeight rather than height: with a handful of rows the table hugs them
             // instead of leaving half a screen of empty grid under the last one.
             maxHeight: '52vh',
-            rowHeight: 36,
+            rowHeight: parseInt(getComputedStyle(document.documentElement).getPropertyValue('--row-height'), 10) || 36,
             resizableColumns: false,
             placeholder: emptyGridElement(),
             index: 'id',

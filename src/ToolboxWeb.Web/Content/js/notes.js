@@ -600,6 +600,11 @@
         sortForm.submit();
     });
 
+    const body = root.querySelector('.nv-body');
+    if (body) {
+        window.Toolbox.splitPane({ container: body, variable: '--nv-side', key: 'toolbox.split.notes', min: 240, share: 0.5, start: 340 });
+    }
+
     root.querySelectorAll('.nv-row').forEach(syncRow);
 
     root.addEventListener('input', function (event) {
