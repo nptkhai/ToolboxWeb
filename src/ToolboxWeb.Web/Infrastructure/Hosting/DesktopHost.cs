@@ -10,7 +10,8 @@ namespace ToolboxWeb.Web.Infrastructure.Hosting;
 /// <summary>
 /// Start-up rules for the desktop copy (App:Mode=Desktop): appsettings.Desktop.json, the content
 /// root next to the executable, one running copy per Windows account, a loopback-only address,
-/// the browser opened on start, and the pages a desktop has no use for.
+/// the browser opened on start, the icon next to the clock (DesktopTray), and the pages a desktop
+/// has no use for.
 /// </summary>
 public static class DesktopHost
 {
@@ -122,8 +123,8 @@ public static class DesktopHost
     }
 
     /// <summary>
-    /// When this Windows account already runs a copy, opens the browser on it and returns true:
-    /// the new process then exits instead of starting a second copy on the same data.
+    /// When this Windows account already runs a copy, shows its window (the open one, or a new one)
+    /// and returns true: the new process then exits instead of starting a second copy on the same data.
     /// </summary>
     public static async Task<bool> HandOverToRunningInstanceAsync(AppModeInfo mode, IConfiguration configuration)
     {
@@ -136,7 +137,8 @@ public static class DesktopHost
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-            var reply = await http.GetStringAsync(new Uri(url, PingPath));
+            // By number, as in RunningAddress: "localhost" would take two seconds.
+            var reply = await http.GetStringAsync(new Uri(new UriBuilder(url) { Host = "127.0.0.1" }.Uri, PingPath));
             if (!string.Equals(reply.Trim(), PingReply, StringComparison.Ordinal))
             {
                 return false;
@@ -147,7 +149,15 @@ public static class DesktopHost
             return false;
         }
 
-        AppWindow.Open(instance.Url.TrimEnd('/') + StartPath(configuration), mode.DataRoot, configuration, logger: null);
+        // A file opened from Explorer gets a window of its own: the open one may hold unsaved changes.
+        var startPath = StartPath(configuration);
+        if (startPath.Length == 0 && AppWindow.TryBringToFront(mode.DataRoot))
+        {
+            return true;
+        }
+
+        AppWindow.Open(instance.Url.TrimEnd('/') + startPath, mode.DataRoot, configuration, logger: null);
+        await AppWindow.JoinTaskbarIconAsync(mode.DataRoot, logger: null);
         return true;
     }
 
@@ -177,10 +187,12 @@ public static class DesktopHost
 
     /// <summary>
     /// Desktop request rules, placed before routing: only this computer may connect, and the
-    /// sign-in and password pages are left out. Also records the running copy and opens the browser.
+    /// sign-in and password pages are left out. Also records the running copy, shows the icon next to
+    /// the clock and opens the browser.
     /// </summary>
     public static void UseDesktop(WebApplication app, AppModeInfo mode)
     {
+        var tray = app.Services.GetRequiredService<DesktopTray>();
         app.Use(async (context, next) =>
         {
             var remote = context.Connection.RemoteIpAddress;
@@ -203,6 +215,7 @@ public static class DesktopHost
                 return;
             }
 
+            tray.Follow(context.Request);
             await next();
         });
 
@@ -220,12 +233,20 @@ public static class DesktopHost
             var url = address.Replace("127.0.0.1", "localhost", StringComparison.Ordinal);
             WriteInstance(mode, new InstanceFile(Environment.ProcessId, url), app.Logger);
             app.Logger.LogInformation("Toolkit desktop is running at {Url}; data folder {DataRoot}.", url, mode.DataRoot);
+            tray.Show(url);
             if (app.Configuration.GetValue("Desktop:OpenBrowser", false))
             {
                 AppWindow.Open(url.TrimEnd('/') + StartPath(app.Configuration), mode.DataRoot, app.Configuration, app.Logger);
             }
+
+            // Without a new window too: after an update the window of the version before is still open.
+            _ = Task.Run(() => AppWindow.JoinTaskbarIconAsync(mode.DataRoot, app.Logger));
         });
-        lifetime.ApplicationStopping.Register(() => DeleteInstance(mode));
+        lifetime.ApplicationStopping.Register(() =>
+        {
+            tray.Dispose();
+            DeleteInstance(mode);
+        });
     }
 
     /// <summary>The page the window opens on (Desktop:StartPath, set for a file opened from Explorer); "" for the home page.</summary>

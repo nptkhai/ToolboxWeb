@@ -15,8 +15,11 @@ tools/release/publish-desktop.ps1  ──►    Phiên bản > Tải lên       
 - **Không có cửa sổ dòng lệnh:** bản cài được build dạng ứng dụng Windows. Log ghi vào `%LOCALAPPDATA%\Toolkit\logs` để tra lỗi khi cần. Lối tắt và thanh tác vụ mang icon Toolkit, gắn vào file `.exe` từ `docs/brand/toolkit.ico`.
 - **Dữ liệu** nằm riêng ở `%LOCALAPPDATA%\Toolkit`, nên **gỡ cài đặt hay cập nhật không xóa dữ liệu**. Muốn xóa dữ liệu thì dùng Tài khoản > Dữ liệu cá nhân > "Xóa dữ liệu trên máy".
 - **Cửa sổ app:** Toolkit mở trong Microsoft Edge (hoặc Chrome) ở chế độ app: cửa sổ riêng, không có thanh địa chỉ.
-  - Đóng cửa sổ thì Toolkit vẫn chạy nền; bấm lối tắt để mở lại.
-  - Thoát hẳn: menu tài khoản > "Thoát Toolkit".
+  - Đóng cửa sổ thì Toolkit vẫn chạy nền và có biểu tượng cạnh đồng hồ. Bấm biểu tượng đó (hoặc lối tắt) để mở lại; cửa sổ còn mở thì biểu tượng đưa nó lên trước.
+  - Windows thường xếp biểu tượng mới vào phần ẩn (mũi tên ^ cạnh đồng hồ). Kéo nó ra thanh tác vụ nếu muốn luôn thấy.
+  - Thoát hẳn: chuột phải biểu tượng cạnh đồng hồ, hoặc menu tài khoản > "Thoát Toolkit". Cửa sổ đóng trước rồi Toolkit mới tắt; trang còn thay đổi chưa lưu sẽ hỏi, chọn ở lại thì Toolkit chạy tiếp.
+  - Cửa sổ gộp vào biểu tượng Toolkit đã ghim trên thanh tác vụ (chỉ ở bản cài bằng bộ cài). Bấm lối tắt khi Toolkit đang mở thì cửa sổ đang có được đưa lên, không mở thêm; mở tệp `.md` từ Explorer thì vẫn ra cửa sổ riêng.
+  - Không muốn có biểu tượng cạnh đồng hồ thì đặt `Desktop:TrayIcon = false` trong `appsettings.Desktop.json`.
   - Muốn mở bằng tab trình duyệt thường thì đặt `Desktop:Window = "Browser"` trong `appsettings.Desktop.json`.
   - Vị trí và kích thước cửa sổ: lần mở đầu tiên cửa sổ rộng 1320×880; sau đó Edge/Chrome nhớ lại vị trí và kích thước bạn để.
 - **Mở tệp .md bằng Toolkit:** khi cài (và mỗi lần cập nhật), Toolkit thêm mình vào danh sách "Open with" của tệp `.md`, `.markdown` cho tài khoản Windows hiện tại (`HKCU\Software\Classes`), không tự đặt làm chương trình mặc định. Muốn nhấp đúp là mở bằng Toolkit: chuột phải tệp `.md` > Open with > Choose another app > Toolkit > Always. Gỡ cài đặt thì mục này cũng được gỡ.

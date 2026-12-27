@@ -25,5 +25,6 @@ dotnet test tests\ToolboxWeb.Tests\ToolboxWeb.Tests.csproj
 - `JiraFileTransferTests`: files to and from Jira against a small server on this computer: its sign-in page is no file, one new sign-in for many pictures, parts of a video, Vietnamese names.
 - `McpBridgeTests`: the `--mcp` bridge against a small server on this computer: closed Toolkit, refusals, cancelling.
 - `AiSourceFinderTests`: which pieces of source code are picked, and which files are never read.
+- `DesktopTrayTests`: the icon next to the clock: which windows are Toolkit's, and the language of its menu.
 
 Still worth adding: user isolation and CRUD of the other services, controller redirects and validation.

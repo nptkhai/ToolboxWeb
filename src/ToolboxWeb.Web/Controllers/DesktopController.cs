@@ -20,14 +20,14 @@ namespace ToolboxWeb.Web.Controllers;
 public class DesktopController : Controller
 {
     private readonly AppModeInfo _mode;
-    private readonly IHostApplicationLifetime _lifetime;
+    private readonly DesktopTray _tray;
     private readonly IDesktopUpdateService _updates;
     private readonly IDeviceLicenseService _licenses;
 
-    public DesktopController(AppModeInfo mode, IHostApplicationLifetime lifetime, IDesktopUpdateService updates, IDeviceLicenseService licenses)
+    public DesktopController(AppModeInfo mode, DesktopTray tray, IDesktopUpdateService updates, IDeviceLicenseService licenses)
     {
         _mode = mode;
-        _lifetime = lifetime;
+        _tray = tray;
         _updates = updates;
         _licenses = licenses;
     }
@@ -114,10 +114,15 @@ public class DesktopController : Controller
             return NotFound();
         }
 
-        // Stop once the "Toolkit has quit" page has reached the browser.
+        // Stop once the "Toolkit has quit" page has reached the browser. It stays in a browser tab;
+        // Toolkit's own window closes, once that page has replaced the one that may still ask to stay.
         Response.OnCompleted(() =>
         {
-            _lifetime.StopApplication();
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(500);
+                await _tray.QuitAsync();
+            });
             return Task.CompletedTask;
         });
         return View("Exited");

@@ -144,7 +144,7 @@ Chủ dự án chốt: **bản Desktop chỉ phát hành cho người dùng ở 
 - **Chỉ máy đó mở được:**
   - nghe `127.0.0.1:5180`, hoặc cổng trống khác khi 5180 bận;
   - từ chối kết nối không phải loopback, chỉ nhận Host `localhost`/`127.0.0.1`, không chuyển HTTPS;
-  - mở lần hai thì mở trình duyệt vào bản đang chạy rồi thoát (`/desktop/ping`, `instance.json`).
+  - mở lần hai thì đưa cửa sổ đang có lên, hoặc mở cửa sổ mới vào bản đang chạy, rồi thoát (`/desktop/ping`, `instance.json`).
 - **Jira ở Desktop:** xem "Trạng thái M1".
 - **Chạy thử:** `dotnet run --project src\ToolboxWeb.Web\ToolboxWeb.Web.csproj -- --desktop`.
 
@@ -357,6 +357,8 @@ Cách phát hành từng bước ở `docs/RELEASE.md`. Dựng toàn bộ trên 
   - Bản bắt buộc (`updateRequired` trong heartbeat) giữ máy đã cài ở trang Cập nhật cho tới khi cập nhật xong.
   - Bản không cài bằng Setup chỉ thấy link tải về.
 - **Cửa sổ app:** `AppWindow` mở Edge hoặc Chrome `--app` với hồ sơ riêng trong thư mục dữ liệu; không có hai trình duyệt đó thì mở trình duyệt mặc định.
+- **Biểu tượng cạnh đồng hồ:** `DesktopTray` (vẽ bằng `TrayIcon`, tìm cửa sổ đang mở bằng `OpenAppWindows`) có "Mở Toolkit" và "Thoát Toolkit"; tắt bằng `Desktop:TrayIcon = false`.
+- **Thanh tác vụ:** Windows chỉ gộp cửa sổ vào biểu tượng đã ghim khi hai bên cùng mã ứng dụng (AppUserModelID). Edge tự gắn mã của nó, nên `OpenAppWindows.JoinShortcutAsync` đổi sang mã của lối tắt (`velopack.ToolkitApp`, Velopack gắn cho tiến trình lúc khởi động).
 - **Trang tải về trên máy chính:**
   - `/download` công khai;
   - `/updates` phục vụ gói, chỉ đọc, không liệt kê thư mục;

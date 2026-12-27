@@ -319,6 +319,7 @@
   "Palette.Cmd.JiraSettings": "Jira settings",
   "Palette.Kw.JiraSettings": "jira connect token password settings",
   "Desktop.Exit": "Quit Toolkit",
+  "Desktop.Tray.Open": "Open Toolkit",
   "Desktop.Exited.Title": "Toolkit has quit",
   "Desktop.Exited.Text": "You can close this tab. Open Toolkit again from its shortcut; your data stays on this computer.",
   "Palette.Kw.Exit": "quit exit close",

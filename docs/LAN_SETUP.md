@@ -292,7 +292,7 @@ Báo cho chủ máy:
 Vị trí cài:
 - app nằm ở `%LOCALAPPDATA%\ToolkitApp`, dữ liệu ở `%LOCALAPPDATA%\Toolkit`;
 - gỡ app không xóa dữ liệu;
-- đóng cửa sổ thì app vẫn chạy nền; thoát hẳn bằng menu tài khoản → **Thoát Toolkit**.
+- đóng cửa sổ thì app vẫn chạy nền, có biểu tượng cạnh đồng hồ (có thể nằm trong phần ẩn, mũi tên ^); thoát hẳn bằng chuột phải biểu tượng đó, hoặc menu tài khoản → **Thoát Toolkit**.
 
 **Máy Windows khác cùng Wi-Fi** muốn tải bộ cài thì mở `https://<TÊN-MÁY>.local:8443/download` hoặc `https://<IP>:8443/download`; trước đó cài `toolkit-ca.crt` trên máy đó (`certutil -addstore -f Root toolkit-ca.crt`). Bộ cài hiện tại trỏ về `localhost`, nên **chỉ kích hoạt được trên máy chủ này**. Muốn dùng app ở máy khác, nhờ Claude đóng gói lại với `-ServerUrl https://<TÊN-MÁY>.local:8443`.
 

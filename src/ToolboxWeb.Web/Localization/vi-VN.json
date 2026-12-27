@@ -320,6 +320,7 @@
   "Palette.Cmd.JiraSettings": "Cài đặt Jira",
   "Palette.Kw.JiraSettings": "jira kết nối token mật khẩu cài đặt",
   "Desktop.Exit": "Thoát Toolkit",
+  "Desktop.Tray.Open": "Mở Toolkit",
   "Desktop.Exited.Title": "Toolkit đã thoát",
   "Desktop.Exited.Text": "Có thể đóng tab này. Mở lại Toolkit từ shortcut khi cần; dữ liệu vẫn nằm trên máy.",
   "Palette.Kw.Exit": "thoát tắt đóng",
