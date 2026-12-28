@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Nodes;
 using ToolboxWeb.Web.Constants;
 using ToolboxWeb.Web.Infrastructure.Ai.Cli;
@@ -91,8 +90,4 @@ public sealed class AgentRunProgram(IAiCliPrograms programs, IConfiguration conf
             }
         }
     }.ToJsonString();
-
-    /// <summary>What is typed for the person: the workflow's own short command, and nothing else.</summary>
-    internal static string Command(IReadOnlyList<string> sources, string key, string steps) =>
-        string.Create(CultureInfo.InvariantCulture, $"{(sources.Count == 0 ? string.Empty : string.Join(',', sources) + " ")}{key} Bước {steps}");
 }

@@ -9,14 +9,15 @@ namespace ToolboxWeb.Web.ViewModels.Agents;
 public sealed record AgentWorkPage(string? Workspace, string? JiraBaseUrl, bool HasWindowsDialog);
 
 /// <summary>An issue as the list shows it. Content/js/agent-work-rules.js decides from this what comes next.</summary>
-/// <param name="Steps">State of the steps 0 to 5 (<see cref="DossierStates"/>).</param>
+/// <param name="Workflow">"docs" or "eight" (<see cref="AgentWorkflow"/>).</param>
+/// <param name="Steps">State of each step from 0 on (<see cref="DossierStates"/>); how many depends on the workflow.</param>
 /// <param name="Waiting">Decisions nobody answered yet.</param>
 /// <param name="Unsettled">Decisions the AI has not taken over yet, answered ones among them.</param>
 /// <param name="Mine">Tests the person runs.</param>
 /// <param name="LastFailed">The last command of the log failed.</param>
 /// <param name="Problems">What could not be read (AgentWork.Problem.*).</param>
 public sealed record AgentWorkRow(
-    string Key, string Title, IReadOnlyList<string> Sources, DateTime ChangedAt, IReadOnlyList<string> Steps,
+    string Key, string Title, string Workflow, IReadOnlyList<string> Sources, DateTime ChangedAt, IReadOnlyList<string> Steps,
     int Decisions, int Waiting, int Unsettled, int Mine, int MinePassed, int MineFailed, int Criteria, int Scope, bool Locked, bool LastFailed, IReadOnlyList<string> Problems);
 
 /// <param name="Rows">Null when nothing changed since the stamp the page sent.</param>
@@ -57,6 +58,14 @@ public sealed class AgentWorkFolderRequest
     public string? Path { get; set; }
 }
 
+public sealed class AgentWorkCreateRequest
+{
+    public string? Path { get; set; }
+
+    /// <summary>What the person picked: "agents", "prompts", "template", "eight".</summary>
+    public List<string>? Groups { get; set; }
+}
+
 /// <summary>One thing an agent did (Domain/AgentEvent).</summary>
 public sealed record AgentWorkEvent(long Id, int Session, DateTime At, string Kind, string Text, bool? Ok, int? DurationMs);
 
@@ -74,12 +83,19 @@ public sealed record AgentWorkLive(string Version, DateTime? LastSignalAt, IRead
 /// <summary>A run of the AI that was started here (Domain/AgentRun).</summary>
 /// <param name="Request">What it waits for.</param>
 /// <param name="Answer">The AI's last words; empty after Toolkit was closed.</param>
+/// <param name="ByItself">Started after another run, not by the person.</param>
 public sealed record AgentWorkRun(
-    int Id, string Key, string Steps, string Command, string State, string? Reason, string SessionId, DateTime QueuedAt, DateTime? StartedAt, DateTime? EndedAt,
-    AgentRunRequest? Request, string Answer, AgentRunReport? Report);
+    int Id, string Key, string Workflow, string Steps, string Command, string State, string? Reason, string SessionId, DateTime QueuedAt, DateTime? StartedAt, DateTime? EndedAt,
+    AgentRunRequest? Request, string Answer, AgentRunReport? Report, bool Follow, bool ByItself);
 
 /// <param name="Repos">The repositories of the work folder.</param>
-public sealed record AgentWorkRunner(AgentRunner Program, IReadOnlyList<string> Repos, string? Paused);
+/// <param name="Workflows">The ones whose prompts are in the work folder.</param>
+public sealed record AgentWorkRunner(AgentRunner Program, IReadOnlyList<string> Repos, string? Paused, IReadOnlyList<string> Workflows);
+
+/// <param name="From">Issues begun since then (UTC); null for all.</param>
+/// <param name="Enough">So many verified issues on each side before the figures say something.</param>
+/// <param name="Sides">Docs-as-State first, then the eight steps.</param>
+public sealed record AgentWorkCompare(DateTime? From, int Enough, IReadOnlyList<AgentWorkflowFigures> Sides, IReadOnlyList<AgentIssueFigures> Issues);
 
 public sealed class AgentWorkRunRequest
 {
@@ -89,6 +105,12 @@ public sealed class AgentWorkRunRequest
     public List<string>? Sources { get; set; }
     public string? Steps { get; set; }
     public string? Question { get; set; }
+
+    /// <summary>For a new issue; one that has files keeps its own.</summary>
+    public string? Workflow { get; set; }
+
+    /// <summary>Go on with the next step by itself while nothing waits for the person.</summary>
+    public bool Follow { get; set; }
 }
 
 public sealed class AgentWorkReplyRequest

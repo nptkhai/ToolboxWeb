@@ -80,7 +80,10 @@ const DESKTOP_EXTRA_PAGES = [
   { name: 'ai-work-approve', path: '/ai-work.html?key=GDUM-115', click: '[data-aw-act="approve"]' },
   { name: 'ai-work-connect', path: '/ai-work.html', click: ['[data-aw-hook]', '[data-aw-hook-body] summary'] },
   { name: 'ai-work-board', path: '/ai-work.html', click: '[data-aw-view="board"]' },
-  { name: 'ai-work-setup', path: '/ai-work.html', click: '[data-aw-folder]' },
+  { name: 'ai-work-setup', path: '/ai-work.html', click: ['[data-aw-folder]', '.aw-setup-result > details > summary'] },
+  { name: 'ai-work-eight-approve', path: '/ai-work.html?key=VLUM-127', click: '[data-aw-act="approve"]' },
+  { name: 'ai-work-eight-mismatch', path: '/ai-work.html?key=GDUM-136' },
+  { name: 'ai-work-compare', path: '/ai-work.html', click: ['[data-aw-view="compare"]', '[data-aw-compare] summary'] },
   { name: 'jira-requests-ai', path: '/requests.html', click: ['[data-rq-id]', '[data-ai-summary-slot] .ai-only'] },
   { name: 'jira-workflow-ai', path: '/workflow.html', click: ['[data-wf-list] [data-wf-key]', '[data-ai-summary-slot] .ai-only'] }
 ];

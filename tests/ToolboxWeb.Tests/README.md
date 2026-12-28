@@ -32,6 +32,7 @@ dotnet test tests\ToolboxWeb.Tests\ToolboxWeb.Tests.csproj
 - `AgentHookTests`: connecting Claude Code to a made-up settings file and taking it away gives the same file back; who may report; sessions, issues, questions that are not stored, on the real migrations.
 - `AgentRunGuardTests`: what a run of the AI may write and which commands are refused or asked, and that every change in a real repository is found afterwards, whatever made it.
 - `AgentRunTests`: runs from the order to the report: `tests/FakeCli` plays Claude Code over real HTTP: questions, permissions, the queue, stopping, usage limits, the gate.
+- `AgentWorkflowTests`: the two workflows: their commands, which step follows by itself, the files a new work folder gets, reading an issue from the templates, and the figures of the comparison.
 - `DesktopTrayTests`: the icon next to the clock: which windows are Toolkit's, and the language of its menu.
 
 Still worth adding: user isolation and CRUD of the other services, controller redirects and validation.

@@ -4,10 +4,11 @@ using ToolboxWeb.Web.Infrastructure.Files;
 namespace ToolboxWeb.Web.Infrastructure.Agents;
 
 /// <summary>An issue's folder with what was read from it.</summary>
+/// <param name="StartedAt">When its folder was made (UTC).</param>
 /// <param name="ChangedAt">When one of its files last changed (UTC).</param>
 /// <param name="Stamp">Changes with any of its files.</param>
 /// <param name="Versions">Content hashes of the files that were read, by name: an answer is written only into the file the page showed.</param>
-public sealed record DossierEntry(string Folder, DateTime ChangedAt, long Stamp, Dossier Dossier, IReadOnlyDictionary<string, string> Versions);
+public sealed record DossierEntry(string Folder, DateTime StartedAt, DateTime ChangedAt, long Stamp, Dossier Dossier, IReadOnlyDictionary<string, string> Versions);
 
 /// <param name="Stamp">Changes when any dossier does, so a page can ask whether there is something new.</param>
 /// <param name="Skipped">Issue folders without one of the workflow's files.</param>
@@ -26,10 +27,10 @@ public sealed record WorkspaceCheckItem(string Name, string State, int Count, IR
 public sealed class AgentWorkspace
 {
     public const string TaskFolder = "TASK";
+    public const string IssuesFolder = "issues";
 
     private static readonly string[] Files = [DossierReader.RequirementFile, DossierReader.PlanFile, DossierReader.LogFile, DossierReader.TestsFile];
     private static readonly string[] Watched = [.. Files, DossierReader.HandoverFile];
-    private static readonly string[] Prompts = ["00-workspace.md", "01-intake.md", "02-impact-analysis.md", "03-planning.md", "04-implementation.md", "05-verification.md"];
     private const int MaxFileBytes = 4_000_000;
 
     private readonly ConcurrentDictionary<string, DossierEntry> _read = new(FilePathGuard.PathComparer);
@@ -55,26 +56,37 @@ public sealed class AgentWorkspace
 
     public static DossierPlaces PlacesOf(string root) => new(root, Repositories(root));
 
-    /// <summary>What the workflow needs and what is there. Nothing is written.</summary>
+    /// <summary>The workflows whose prompts are all there, by id.</summary>
+    public static IReadOnlyList<string> WorkflowsOf(string root)
+    {
+        var missing = AgentTemplates.Missing(root).Select(x => x.Group).ToHashSet(StringComparer.Ordinal);
+        return new[] { (Id: AgentWorkflow.DocsId, Needs: new[] { "agents", "prompts", "template" }), (Id: AgentWorkflow.EightId, Needs: ["eight"]) }.Where(x => !x.Needs.Any(missing.Contains)).Select(x => x.Id).ToList();
+    }
+
+    /// <summary>What the workflows need and what is there. Nothing is written.</summary>
     public IReadOnlyList<WorkspaceCheckItem> Check(string root)
     {
-        var tasks = Path.Combine(root, TaskFolder);
         var content = Read(root);
         var unread = content.Entries.Where(x => x.Dossier.Problems.Count > 0).Select(x => x.Dossier.Key).ToList();
         var repos = Repositories(root);
+        var gone = AgentTemplates.Missing(root);
+        // A folder made for issues that has none yet is ready for the first one.
+        var isEmpty = content.Entries.Count == 0 && !Directory.Exists(Path.Combine(root, TaskFolder, IssuesFolder));
         return
         [
-            Item("agents", ["AGENTS.md"], root),
-            Item("prompts", Prompts, Path.Combine(tasks, "prompts")),
-            Item("template", Files[..3], Path.Combine(tasks, DossierReader.TemplateKey)),
-            new WorkspaceCheckItem("issues", content.Entries.Count == 0 ? "missing" : unread.Count > 0 ? "part" : "ok", content.Entries.Count, unread),
+            Item("agents"),
+            Item("prompts"),
+            Item("template"),
+            Item("eight"),
+            new WorkspaceCheckItem("issues", isEmpty ? "missing" : unread.Count > 0 ? "part" : "ok", content.Entries.Count, unread),
             new WorkspaceCheckItem("repos", repos.Count == 0 ? "missing" : "ok", repos.Count, repos)
         ];
 
-        static WorkspaceCheckItem Item(string name, string[] files, string folder)
+        WorkspaceCheckItem Item(string group)
         {
-            var missing = files.Where(x => !File.Exists(Path.Combine(folder, x))).ToList();
-            return new WorkspaceCheckItem(name, missing.Count == 0 ? "ok" : missing.Count == files.Length ? "missing" : "part", files.Length - missing.Count, missing);
+            var all = AgentTemplates.All.Count(x => x.Group == group);
+            var missing = gone.Where(x => x.Group == group).Select(x => Path.GetFileName(x.Path)).ToList();
+            return new WorkspaceCheckItem(group, missing.Count == 0 ? "ok" : missing.Count == all ? "missing" : "part", all - missing.Count, missing);
         }
     }
 
@@ -88,7 +100,7 @@ public sealed class AgentWorkspace
 
         var places = PlacesOf(root);
         // Older issues stand right under TASK, newer ones under issues\PROJECT.
-        var folders = Folders(tasks).Concat(Folders(Path.Combine(tasks, "issues")).SelectMany(Folders)).Where(x => DossierReader.IsKey(Path.GetFileName(x))).ToList();
+        var folders = Folders(tasks).Concat(Folders(Path.Combine(tasks, IssuesFolder)).SelectMany(Folders)).Where(x => DossierReader.IsKey(Path.GetFileName(x))).ToList();
         var entries = folders.AsParallel().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount, 1, 4)).Select(x => ReadFolder(x, places)).ToList();
         var found = entries.OfType<DossierEntry>().OrderBy(x => x.Dossier.Key, StringComparer.Ordinal).ThenBy(x => x.Folder, StringComparer.Ordinal).ToList();
         var stamp = new HashCode();
@@ -137,7 +149,7 @@ public sealed class AgentWorkspace
         var texts = Files.Select(x => Text(Path.Combine(folder, x))).ToList();
         var versions = Files.Zip(texts).Where(x => x.Second is not null).ToDictionary(x => x.First, x => x.Second!.Value.Version, StringComparer.Ordinal);
         var dossier = DossierReader.Read(Path.GetFileName(folder), new DossierFiles(texts[0]?.Text, texts[1]?.Text, texts[2]?.Text, texts[3]?.Text), places);
-        var entry = new DossierEntry(folder, files.Max(x => x.LastWriteTimeUtc), stamp, dossier, versions);
+        var entry = new DossierEntry(folder, Directory.GetCreationTimeUtc(folder), files.Max(x => x.LastWriteTimeUtc), stamp, dossier, versions);
         return _read[folder] = entry;
     }
 

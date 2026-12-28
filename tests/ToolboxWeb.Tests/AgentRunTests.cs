@@ -220,6 +220,77 @@ public sealed class AgentRunTests : IAsyncLifetime
         Assert.DoesNotContain(_notices.Posted, x => x.Kind == "run.outside");
     }
 
+    private Task<int> FollowAsync(string key, string steps, string? workflow = null, string? question = null) =>
+        InAsync(x => x.GetRequiredService<IAgentRunService>().StartAsync(new AgentWorkRunRequest { Key = key, Steps = steps, Workflow = workflow, Question = question, Follow = true, Sources = ["app"] }));
+
+    private object Logging(string key, string steps) => Writing("Write", $"TASK/issues/ABC/{key}/03-execution-log.md", "- Source scope: app\n\n| Step | Status |\n|---|---|\n" + string.Concat(steps.Select((x, n) => $"| {n + 1} - X | {(x == 'd' ? "Done" : x == 'r' ? "Ready for approval" : "Pending")} |\n")));
+
+    [Fact]
+    public async Task After_the_code_the_check_follows_by_itself_and_goes_before_the_others()
+    {
+        Play(new { tool = "sleep" });
+        var busy = await StartAsync("ABC-1", "5");
+        await UntilAsync(busy, x => x.Answer == "sleeping");
+        Play(Logging("ABC-2", "ddrdp"));
+        var code = await FollowAsync("ABC-2", "4 approve");
+        var other = await StartAsync("ABC-9", "1", null, "app");
+        await InAsync(async x => { await x.GetRequiredService<IAgentRunService>().StopAsync(busy); return 0; });
+        await OverAsync(other);
+
+        var runs = await InAsync(x => x.GetRequiredService<IAgentRunService>().GetRunsAsync());
+        var check = runs.Single(x => x.Steps == "5" && x.Key == "ABC-2");
+        Assert.Equal((true, true, "app ABC-2 Bước 5", AgentRunStates.Done), (check.ByItself, check.Follow, check.Command, check.State));
+        Assert.True((await RunAsync(code)).EndedAt <= check.StartedAt && check.EndedAt <= (await RunAsync(other)).StartedAt);
+        // Its own end starts nothing more, and what nobody asked to go on stands still.
+        Assert.Equal(4, runs.Count);
+    }
+
+    [Fact]
+    public async Task Nothing_follows_a_run_that_changed_something_else()
+    {
+        Play(Logging("ABC-2", "ddrdp"), Writing("Bash", "app/Forms/B.cs"));
+        await OverAsync(await FollowAsync("ABC-2", "4 approve"));
+        await Task.Delay(300);
+        Assert.Single(await InAsync(x => x.GetRequiredService<IAgentRunService>().GetRunsAsync()));
+    }
+
+    [Fact]
+    public async Task The_eight_steps_run_with_their_own_command_and_keep_the_issue()
+    {
+        Assert.Equal("AgentWork.Error.Run.NoPrompts", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-9", "1", "eight"))).Message);
+        AgentTemplates.Create(Work, ["eight"]);
+        Play();
+        var first = await OverAsync(await FollowAsync("ABC-9", "1,2,3", "eight", "Có đổi màn B không?"));
+        Assert.Equal((@"Làm theo TASK\prompts-8-buoc: ABC-9, repo app, bước 1,2,3", "eight"), (first.Command, first.Workflow));
+        Assert.Equal(first.Command + "\n\nCâu hỏi bổ sung của người dùng:\nCó đổi màn B không?", first.Answer);
+        Assert.Equal("ABC-9", (await InAsync(x => x.GetRequiredService<ApplicationDbContext>().AgentSessions.AsNoTracking().SingleAsync())).IssueKey);
+
+        // An issue that began with the other workflow is not carried over, and steps are not mixed up.
+        Assert.Equal("AgentWork.Error.Run.Workflow(ABC-1)", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-1", "1", "eight"))).Message);
+        Assert.Equal("AgentWork.Error.Run.Input", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-9", "3 confirm", "eight"))).Message);
+
+        Write("TASK/issues/ABC/ABC-9/02-analysis-and-plan.md", "## Scope Lock\n\n### Allowed Changes\n\n| Repository path | Symbol |\n|---|---|\n| `app\\Forms\\A.cs` | - |\n");
+        Write("TASK/issues/ABC/ABC-9/03-execution-log.md", "## Source Scope\n\n- Workflow: 8-step\n- Source scope: app\n\n| Step | Status |\n|---|---|\n| 1 - A | Done |\n| 2 - B | Done |\n| 3 - C | Done |\n| 4 - D | Ready for approval |\n| 5 - E | Pending |\n| 6 - F | Pending |\n");
+        Play(Writing("Edit", "app/Forms/A.cs"), Writing("Edit", "app/Forms/B.cs"));
+        var code = await OverAsync(await StartAsync("ABC-9", "5 approve"));
+        Assert.Equal((@"Làm theo TASK\prompts-8-buoc: ABC-9, repo app, bước 5 approve" + "\nEdit: \nEdit: deny", "eight"), (code.Answer, code.Workflow));
+        Assert.True(File.Exists(Path.Combine(code.Report!.Backup, "rules", "TASK", "prompts-8-buoc", "README.md")));
+    }
+
+    [Fact]
+    public async Task The_time_the_person_took_is_kept_with_the_run()
+    {
+        Play(new { tool = "AskUserQuestion", input = new { questions = new[] { new { question = "Repo nào?", header = "Repo", options = new[] { new { label = "app", description = "" } } } } } });
+        var id = await StartAsync("ABC-1", "5");
+        var asking = await UntilAsync(id, x => x.Request is not null);
+        await Task.Delay(1300);
+        await ReplyAsync(asking, true, "app");
+        await OverAsync(id);
+        var row = await InAsync(x => x.GetRequiredService<ApplicationDbContext>().AgentRuns.AsNoTracking().SingleAsync());
+        Assert.InRange(row.WaitedSeconds, 1, 30);
+        Assert.Equal(0.25, row.Cost);
+    }
+
     [Fact]
     public async Task One_after_the_other_and_each_can_be_stopped()
     {

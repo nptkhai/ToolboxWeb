@@ -114,6 +114,10 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Queue | Hàng đợi |
 | Approve, write code | Duyệt, viết code |
 | Allow / Refuse | Cho phép / Từ chối |
+| Workflow (Docs-as-State, Eight steps) | Quy trình (Docs-as-State, Quy trình 8 bước) |
+| By itself (một lượt chạy) | Tự chạy |
+| Work it out again, Let the AI fix it | Làm lại hướng, Cho AI sửa tiếp |
+| Compare | So sánh |
 
 ## Tệp & Thư mục
 

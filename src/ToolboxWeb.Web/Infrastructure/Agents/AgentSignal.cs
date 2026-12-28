@@ -134,6 +134,12 @@ public static partial class AgentSignalReader
     internal static AgentCommand? CommandOf(string prompt, Func<string, bool> isKnown)
     {
         var line = prompt.Split('\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0) ?? string.Empty;
+        if (EightCommand().Match(line) is { Success: true } eight)
+        {
+            var asked = Spaces().Replace(eight.Groups["steps"].Value, string.Empty);
+            return new AgentCommand(eight.Groups["key"].Value.ToUpperInvariant(), eight.Groups["mark"].Success ? $"{asked} approve" : asked, true);
+        }
+
         if (ShortCommand().Match(line) is { Success: true } match)
         {
             var steps = match.Groups["steps"].Success ? Spaces().Replace(match.Groups["steps"].Value, string.Empty) : "1,2,3";
@@ -234,6 +240,10 @@ public static partial class AgentSignalReader
     // The issue alone, or with its steps; a step may be followed by questions of the person.
     [GeneratedRegex(@"^(?:[\w.\-]+(?:\s*,\s*[\w.\-]+)*\s+)?(?<key>[A-Z][A-Z0-9]*-\d+)(?:\s*\z|\s+(?:Bước|Buoc|Step)\s*(?<steps>[0-5](?:\s*,\s*[0-5])*)(?:\s+(?<mark>confirm|approve))?(?![\w,]))", RegexOptions.IgnoreCase)]
     private static partial Regex ShortCommand();
+
+    // "Làm theo TASK\prompts-8-buoc: ABC-101, repo edu,web, bước 1,2,3" (README.md of that folder).
+    [GeneratedRegex(@"^Làm theo\s+[""'`]?TASK[\\/]prompts-8-buoc(?:[\\/](?:README\.md)?)?[""'`]?\s*:\s*(?<key>[A-Z][A-Z0-9]*-\d+)\s*,\s*(?:repo\s+[\w.\-]+(?:\s*,\s*(?!bước\b)[\w.\-]+)*\s*,\s*)?bước\s*(?<steps>[1-8](?:\s*,\s*[1-8])*)(?<mark>\s+approve)?(?![\w,])", RegexOptions.IgnoreCase)]
+    private static partial Regex EightCommand();
 
     [GeneratedRegex(@"(?<![A-Za-z0-9-])[A-Z][A-Z0-9]*-\d+(?![\w-])")]
     private static partial Regex IssueKey();

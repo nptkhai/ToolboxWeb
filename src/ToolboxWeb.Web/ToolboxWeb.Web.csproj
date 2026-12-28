@@ -20,6 +20,12 @@
     <Content Include="Content\**" Exclude="Content\uploads\**" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- What a new work folder for AI agents needs (AgentTemplates). Inside the program, so that a copy cannot lose them. -->
+  <ItemGroup>
+    <None Remove="Infrastructure\Agents\Templates\**" />
+    <EmbeddedResource Include="Infrastructure\Agents\Templates\**" LogicalName="agent-templates/$([System.String]::new('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ToolboxWeb.Tests" />
   </ItemGroup>

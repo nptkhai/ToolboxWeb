@@ -16,6 +16,13 @@ function log(source, steps, { changed = 'None.', commands = [], hash = '' } = {}
     + commands.map((c) => `| ${c.join(' | ')} |`).join('\n') + '\n';
 }
 
+// The eight steps write the same files with a table of their own.
+function logOfEight(source, steps, result) {
+  const names = ['Intake', 'Analysis', 'Business questions', 'Direction', 'Code', 'Verification', 'Manual test', 'Handover'];
+  return `# Execution Log\n\n## Source Scope\n\n- Workflow: 8-step\n- Source scope: ${source}\n\n## Workflow Status\n\n| Step | Status | Completed at | Result |\n|---|---|---|---|\n`
+    + names.map((name, n) => `| ${n + 1} - ${name} | ${steps[n] || 'Pending'} | | ${steps[n] === 'Blocked' ? result : ''} |`).join('\n') + '\n';
+}
+
 const requirement = (title, source) => `# Requirement\n\n## Metadata\n\n- Task name: ${title}\n- Source scope: ${source}\n\n## Acceptance Criteria\n\n| ID | Status | Expected behavior | Source |\n|---|---|---|---|\n| AC-01 | Confirmed | Nút \`Xuất Excel\` ra đúng mẫu của trường | Jira description |\n| AC-02 | Confirmed | Trường khác vẫn chạy như cũ | User |\n`;
 
 const decision = (id, topic, row, question = 'Khi chọn nhiều nhóm, STT chạy lại từ 1 ở mỗi nhóm hay chạy liên tục hết danh sách?') =>
@@ -59,6 +66,8 @@ module.exports = function writeSample(root) {
   issue('HUFI-109', { '01-requirement.md': requirement('[HUFI] Lỗi xuất Excel danh sách lớp', 'app'), '02-analysis-and-plan.md': plan([], true), '03-execution-log.md': log('app', [D, D, D, READY, D, D], { hash: HASH }), '04-test-cases.md': tests('Passed (2026-01-07)', NOT_RUN) }, 3);
   issue('VLUM-103', { '01-requirement.md': requirement('[VLU] Không lưu được điểm thành phần', 'web'), '03-execution-log.md': log('web', [D, D, P, P, P, P]) }, 0);
   issue('HUFI-121', { '01-requirement.md': requirement('[HUFI] Phân quyền giảng viên chủ nhiệm', 'web'), '03-execution-log.md': '# Execution Log\n\nChưa có bảng trạng thái.\n' }, 9);
+  issue('VLUM-127', { '01-requirement.md': requirement('[VLU] Trùng lịch thi khi đổi phòng', 'app'), '02-analysis-and-plan.md': plan([decision('DEC-01', 'Đổi phòng sau khi đã in lịch', AGREED)], true), '03-execution-log.md': logOfEight('app', [D, D, D, READY]), '04-test-cases.md': tests('Not run', 'Not run') }, 1);
+  issue('GDUM-136', { '01-requirement.md': requirement('[GDU] API đồng bộ điểm với cổng thông tin', 'web'), '02-analysis-and-plan.md': plan([], true), '03-execution-log.md': logOfEight('web', [D, D, D, READY, D, 'Blocked'], 'AC-01 không đạt: `Export()` bỏ qua nhóm trống'), '04-test-cases.md': tests('Not run', 'Not run') }, 0);
   issue('DNTUM-124', { '01-requirement.md': requirement('[DNTU] Sửa chính tả trên biên lai', 'app'), '03-execution-log.md': log('app', [D, D, D, READY, D, D], { hash: HASH }) }, 30);
 
   const git = (repo, ...args) => execFileSync('git', ['-c', 'user.name=Sample', '-c', 'user.email=sample@example.local', '-c', 'core.autocrlf=false', ...args], { cwd: path.join(root, repo), stdio: 'ignore' });

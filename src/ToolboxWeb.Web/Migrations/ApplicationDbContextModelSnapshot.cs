@@ -237,13 +237,22 @@ namespace ToolboxWeb.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("ByItself")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Command")
                         .IsRequired()
                         .HasMaxLength(400)
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("Cost")
+                        .HasColumnType("REAL");
+
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Follow")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("IssueKey")
                         .IsRequired()
@@ -281,6 +290,16 @@ namespace ToolboxWeb.Web.Data.Migrations
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("WaitedSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Workflow")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("docs");
 
                     b.HasKey("Id");
 

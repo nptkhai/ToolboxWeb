@@ -27,6 +27,7 @@ public class AgentWorkController(
     IAgentWorkService work,
     IAgentSessionService sessions,
     IAgentRunService runs,
+    IAgentCompareService compare,
     AgentRunWorker worker,
     IJiraAuthService jiraAuth,
     IStringLocalizer<SharedResource> localizer) : Controller
@@ -49,6 +50,18 @@ public class AgentWorkController(
 
     [HttpPost("/AgentWork/Folder")]
     public Task<IActionResult> Folder([FromBody] AgentWorkFolderRequest? request) => AnswerAsync(async () => await work.SaveWorkspaceAsync(request?.Path, HttpContext.RequestAborted));
+
+    /// <summary>The files a work folder lacks, to look at before they are made.</summary>
+    [HttpPost("/AgentWork/Missing")]
+    [AllowWhenUnlicensed]
+    public Task<IActionResult> Missing([FromBody] AgentWorkFolderRequest? request) => AnswerAsync(() => Task.FromResult<object>(work.GetMissing(request?.Path)));
+
+    [HttpPost("/AgentWork/Create")]
+    public Task<IActionResult> Create([FromBody] AgentWorkCreateRequest? request) => AnswerAsync(() => Task.FromResult<object>(work.CreateMissing(request)), "AgentWork.Error.Create");
+
+    /// <summary>The two workflows side by side.</summary>
+    [HttpGet("/AgentWork/Compare")]
+    public Task<IActionResult> Compare([FromQuery] string? period) => AnswerAsync(async () => await compare.GetAsync(period, HttpContext.RequestAborted));
 
     [HttpGet("/AgentWork/List")]
     public Task<IActionResult> List([FromQuery] string? stamp) => AnswerAsync(async () => await work.ListAsync(stamp, HttpContext.RequestAborted));

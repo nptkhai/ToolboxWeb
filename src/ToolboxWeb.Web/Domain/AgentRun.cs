@@ -10,6 +10,9 @@ public class AgentRun
     public string UserId { get; set; } = string.Empty;
     public string IssueKey { get; set; } = string.Empty;
 
+    /// <summary>"docs" or "eight" (AgentWorkflow): the same number is another step in the other one.</summary>
+    public string Workflow { get; set; } = string.Empty;
+
     /// <summary>"1,2,3", "3 confirm", "4 approve", "5".</summary>
     public string Steps { get; set; } = string.Empty;
 
@@ -28,6 +31,18 @@ public class AgentRun
     public DateTime QueuedAt { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
+
+    /// <summary>Goes on with the next step by itself as long as nothing waits for the person.</summary>
+    public bool Follow { get; set; }
+
+    /// <summary>Started by itself after another run, not by the person.</summary>
+    public bool ByItself { get; set; }
+
+    /// <summary>How long the run waited for answers of the person.</summary>
+    public int WaitedSeconds { get; set; }
+
+    /// <summary>What the run would cost in US dollars without a subscription, as Claude Code counts it; null when it did not say.</summary>
+    public double? Cost { get; set; }
 
     /// <summary>What changed during the run (AgentRunReport, JSON); null while it is not known.</summary>
     public string? Report { get; set; }

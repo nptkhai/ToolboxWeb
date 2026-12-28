@@ -219,6 +219,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<AgentRun>(entity =>
         {
             entity.Property(x => x.IssueKey).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.Workflow).HasMaxLength(20).IsRequired().HasDefaultValue(Infrastructure.Agents.AgentWorkflow.DocsId);
             entity.Property(x => x.Steps).HasMaxLength(40).IsRequired();
             entity.Property(x => x.Command).HasMaxLength(400).IsRequired();
             entity.Property(x => x.State).HasMaxLength(20).IsRequired();

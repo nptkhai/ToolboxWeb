@@ -11,7 +11,7 @@ namespace ToolboxWeb.Web.Services.Agents;
 
 /// <summary>
 /// The AI work screen: the issues an AI agent works on in the person's workspace, read from the
-/// files of the Docs-as-State workflow (docs/AI_WORK_PLAN.md). It writes only what the person says
+/// files of the workflow (docs/AI_WORK_PLAN.md). It writes only what the person says
 /// on the screen: their answer to a decision and the result of a test they ran, each into its own
 /// cells and after a copy of the file (<see cref="DossierStore"/>). Which folder the workspace is
 /// stands in the person's own AI rules.
@@ -26,6 +26,12 @@ public interface IAgentWorkService
     Task<AgentWorkCheck> SaveWorkspaceAsync(string? path, CancellationToken cancellationToken = default);
 
     Task<string?> PickFolderAsync(string? startFolder);
+
+    /// <summary>The files a folder lacks of what the workflows need, with their texts. Writes nothing.</summary>
+    IReadOnlyList<AgentTemplate> GetMissing(string? path);
+
+    /// <summary>Writes the missing files of the picked groups; what is there stays as it is.</summary>
+    AgentWorkCheck CreateMissing(AgentWorkCreateRequest? request);
 
     /// <param name="stamp">What the page has: the rows come only when something changed since.</param>
     Task<AgentWorkList> ListAsync(string? stamp, CancellationToken cancellationToken = default);
@@ -103,6 +109,15 @@ public sealed class AgentWorkService(
 
     public async Task<string?> PickFolderAsync(string? startFolder) =>
         access.IsLocalAllowed && OperatingSystem.IsWindows() ? await WindowsShell.PickFolderAsync(localizer["AgentWork.Setup.Pick"].Value, startFolder) : null;
+
+    public IReadOnlyList<AgentTemplate> GetMissing(string? path) => AgentTemplates.Missing(Check(path).Workspace);
+
+    public AgentWorkCheck CreateMissing(AgentWorkCreateRequest? request)
+    {
+        var root = Check(request?.Path).Workspace;
+        AgentTemplates.Create(root, request?.Groups ?? []);
+        return Check(root);
+    }
 
     public async Task<AgentWorkList> ListAsync(string? stamp, CancellationToken cancellationToken = default)
     {
@@ -290,7 +305,7 @@ public sealed class AgentWorkService(
         var d = entry.Dossier;
         var mine = d.Tests.Where(x => x.Who == "user" && x.State != DossierStates.Skipped).ToList();
         return new AgentWorkRow(
-            d.Key, d.Title, d.Sources, entry.ChangedAt, Enumerable.Range(0, 6).Select(d.StateOf).ToList(),
+            d.Key, d.Title, d.Workflow, d.Sources, entry.ChangedAt, Enumerable.Range(0, d.Flow.Last + 1).Select(d.StateOf).ToList(),
             d.Decisions.Count, d.Decisions.Count(x => !x.IsAnswered), d.Decisions.Count(x => !x.IsSettled),
             mine.Count, mine.Count(x => x.State == DossierStates.Passed), mine.Count(x => x.State == DossierStates.Failed),
             d.Criteria.Count, d.Scope.Count, d.IsLocked, d.Commands.LastOrDefault()?.State == DossierStates.Failed, d.Problems);
@@ -299,7 +314,7 @@ public sealed class AgentWorkService(
     // Two issues with the same file in their scope end up in one working copy: worth saying before a commit.
     private static List<AgentWorkShared> Shared(DossierEntry entry, AgentWorkspaceContent content)
     {
-        var others = content.Entries.Where(x => x.Folder != entry.Folder && x.Dossier.StateOf(5) != DossierStates.Done).ToList();
+        var others = content.Entries.Where(x => x.Folder != entry.Folder && x.Dossier.StateOf(x.Dossier.Flow.Verify) != DossierStates.Done).ToList();
         return entry.Dossier.Scope.Where(x => x.Kind == DossierPath.File && x.Repo.Length > 0)
             .Select(x => new AgentWorkShared(x.Repo, x.Path, others.Where(y => y.Dossier.Scope.Any(z => z.Repo.Length > 0 && IsSame(z, x.Repo, x.Path))).Select(y => y.Dossier.Key).ToList()))
             .Where(x => x.Keys.Count > 0)

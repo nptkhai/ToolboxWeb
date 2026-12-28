@@ -109,6 +109,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AgentRunBackup>();
         services.AddSingleton<AgentRunWorker>();
         services.AddScoped<IAgentRunService, AgentRunService>();
+        services.AddScoped<IAgentCompareService, AgentCompareService>();
 
         services.AddOptions<SqlSchemaOptions>().BindConfiguration("SchemaCompare");
         services.AddOptions<ToolboxWeb.Web.Infrastructure.Files.FilesOptions>().BindConfiguration("Files");

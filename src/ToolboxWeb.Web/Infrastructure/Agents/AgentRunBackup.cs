@@ -5,7 +5,7 @@ namespace ToolboxWeb.Web.Infrastructure.Agents;
 
 /// <summary>
 /// Copies what a run could harm before it starts: the issue's files, the rules every issue shares,
-/// and, for "4 approve", the approved source files with their changes that are not committed. In
+/// and, for the approval, the approved source files with their changes that are not committed. In
 /// the app's own data, next to the copies of <see cref="DossierStore"/>.
 /// </summary>
 public sealed class AgentRunBackup(DossierStore store)
@@ -23,7 +23,7 @@ public sealed class AgentRunBackup(DossierStore store)
         var tasks = Path.Combine(order.Root, AgentWorkspace.TaskFolder);
         CopyFiles(order.Root, Path.Combine(target, "rules"), "*.md");
         CopyFiles(tasks, Path.Combine(target, "rules", AgentWorkspace.TaskFolder), "*.md");
-        foreach (var name in new[] { "prompts", DossierReader.TemplateKey })
+        foreach (var name in new[] { "prompts", AgentWorkflow.EightFolder, DossierReader.TemplateKey })
         {
             CopyFolder(Path.Combine(tasks, name), Path.Combine(target, "rules", AgentWorkspace.TaskFolder, name));
         }

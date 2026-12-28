@@ -188,6 +188,6 @@ static async Task<int> PlayRunAsync(string[] args)
     }
 
     await TellAsync("Stop", new { session_id = session, cwd = folder, hook_event_name = "Stop", background_tasks = Array.Empty<object>() });
-    Say(new { type = "result", subtype = "success", is_error = false, result = string.Join('\n', said) });
+    Say(new { type = "result", subtype = "success", is_error = false, total_cost_usd = 0.25, result = string.Join('\n', said) });
     return 0;
 }

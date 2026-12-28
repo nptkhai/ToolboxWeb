@@ -236,6 +236,8 @@ test('only the last run of an issue counts, with what its session did last', () 
   assert.equal(rules.liveOf([], 'ABC-1', NOW, runs), null);
   const live = rules.liveOf([session('running', 0, { id: 7, last: { kind: 'read', text: 'a.cs', ok: true } })], 'ABC-1', NOW, [run('running', { id: 3, steps: '3 confirm' })]);
   assert.deepEqual([live.id, live.run.id, live.steps, live.last.text], [7, 3, '3 confirm', 'a.cs']);
+  const older = rules.liveOf([session('running', 0, { id: 7, startedAt: ago(30), last: { kind: 'read', text: 'a.cs', ok: true } })], 'ABC-1', NOW, [run('running', { id: 3 })]);
+  assert.deepEqual([older.id, older.last], [null, null], 'the session of an earlier run');
   assert.equal(rules.liveOf([session('asking')], 'ABC-1', NOW, runs).run, undefined, 'a session in Claude Code after the run');
 });
 
@@ -247,4 +249,57 @@ test('Toolkit runs what the command says', () => {
   assert.equal(steps({ steps: [D, D, D, 'ready', D, P] }), '5');
   assert.equal(steps({ steps: [D, D, D, 'ready', D, D], minePassed: 3 }), '');
   assert.deepEqual(rules.busyWith(row(), [row(), row({ key: 'ABC-2' })], [], NOW, [run('queued', { key: 'ABC-2', steps: '4 approve' })]), ['ABC-2']);
+});
+
+// ------------------------------------------------------------------ the eight steps
+
+const eight = (steps, more = {}) => row({ workflow: 'eight', steps: [P, ...steps, ...Array(8 - steps.length).fill(P)], ...more });
+
+test('the eight steps lead through the same groups and stages', () => {
+  const cases = [
+    ['next', 0, eight([]), '1,2,3,4'], ['next', 1, eight([D]), '2,3,4'], ['next', 2, eight([D, D, D]), '4'],
+    ['decide', 2, eight([D, D, 'blocked'], { waiting: 1, unsettled: 1 }), '4'], ['confirm', 2, eight([D, D, 'blocked'], { unsettled: 1 }), '4'],
+    ['blocked', 2, eight([D, D, D, 'blocked']), ''], ['approve', 3, eight([D, D, D, 'ready']), '5 approve'],
+    ['error', 3, eight([D, D, D, 'ready', 'blocked'], { lastFailed: true }), ''], ['verify', 4, eight([D, D, D, 'ready', D]), '6'],
+    ['error', 4, eight([D, D, D, 'ready', D], { lastFailed: true }), ''], ['mismatch', 4, eight([D, D, D, 'ready', D, 'blocked']), ''],
+    ['test', 5, eight([D, D, D, 'ready', D, D]), ''], ['testfail', 5, eight([D, D, D, 'ready', D, D], { mineFailed: 1 }), ''],
+    ['prepare', 6, eight([D, D, D, 'ready', D, D], { minePassed: 3 }), '8'], ['handover', 6, eight([D, D, D, 'ready', D, D, D, D], { minePassed: 3 }), ''],
+    ['unread', 2, eight([D, D, 'unknown']), '']
+  ];
+  cases.forEach(([reason, stage, x, steps]) => {
+    assert.deepEqual([rules.reasonOf(x, DOING), rules.stageAt(x, DOING), rules.runSteps(x, DOING)], [reason, stage, steps], JSON.stringify(x.steps));
+    assert.ok(rules.GROUPS.includes(rules.groupOf(x, DOING)));
+  });
+  assert.equal(rules.groupOf(eight([D, D, D, 'ready', D, 'blocked']), DOING), 'you');
+  assert.equal(rules.groupOf(eight([D, D]), TESTING), 'drift');
+});
+
+test('the eight steps have a command of their own', () => {
+  assert.equal(rules.commandOf(eight([D], { sources: ['edu', 'web'] }), DOING), 'Làm theo TASK\\prompts-8-buoc: ABC-1, repo edu,web, bước 2,3,4');
+  assert.equal(rules.commandOf(eight([D, D, D, 'ready'], { sources: [] }), DOING), 'Làm theo TASK\\prompts-8-buoc: ABC-1, bước 5 approve');
+  assert.equal(rules.commandOf(eight([D, D, D, 'ready', D, D]), DOING), '');
+});
+
+test('a repair stays within an approved scope and with the eight steps', () => {
+  assert.ok(rules.canRepair(eight([]), 'mismatch') && rules.canRepair(eight([]), 'testfail'));
+  assert.ok(!rules.canRepair(eight([], { locked: false }), 'mismatch') && !rules.canRepair(eight([]), 'verify') && !rules.canRepair(row(), 'error'));
+});
+
+test('code of the eight steps keeps the repository busy too', () => {
+  const rows = [row(), eight([], { key: 'ABC-2' })];
+  assert.deepEqual(rules.busyWith(rows[0], rows, [], NOW, [run('running', { key: 'ABC-2', steps: '5 approve' })]), ['ABC-2']);
+  assert.deepEqual(rules.busyWith(rows[0], rows, [], NOW, [run('running', { key: 'ABC-2', steps: '4' })]), []);
+});
+
+// ------------------------------------------------------------------ the comparison
+
+const side = (more = {}) => ({ issues: 12, timed: 10, waitHours: 4, workMinutes: 30, cost: 0.5, repeats: 0.5, stray: 2, strayIssues: 1, questions: 7, settled: 70, agreed: 63, coded: 11, verified: 10, tests: 40, testsDone: 20, ...more });
+
+test('a side is called better only when both have been tried enough', () => {
+  const better = (a, b, enough = 10) => Object.fromEntries(rules.figuresOf([a, b], enough).map((x) => [x.id, x.better]));
+  const other = side({ waitHours: 2, workMinutes: 40, questions: 7, verified: 11, stray: 0, tests: 30, testsDone: 30, cost: null, coded: 11 });
+  assert.deepEqual(better(side(), other), { coded: null, wait: 1, work: 0, repeats: null, stray: 1, questions: null, agreed: null, verified: 1, tests: 1, cost: null });
+  assert.ok(Object.values(better(side(), side({ waitHours: 1, verified: 9 }))).every((x) => x === null), 'one side is still too small');
+  const none = rules.figuresOf([side(), side({ issues: 0, timed: 0, waitHours: null, coded: 0, verified: 0, tests: 0, testsDone: 0, stray: 0 })], 0);
+  assert.deepEqual(['wait', 'verified', 'stray'].map((id) => none.find((x) => x.id === id).better), [null, null, null], 'nothing measured is not a zero');
 });

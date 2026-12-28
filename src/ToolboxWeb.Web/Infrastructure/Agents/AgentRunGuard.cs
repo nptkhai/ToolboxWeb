@@ -7,7 +7,7 @@ namespace ToolboxWeb.Web.Infrastructure.Agents;
 /// <summary>Where a run started by Toolkit may write.</summary>
 /// <param name="Root">The work folder.</param>
 /// <param name="IssueFolder">The issue's own folder; it may not exist before Step 1.</param>
-/// <param name="Files">Full paths of the approved Scope Lock; empty for every step but "4 approve".</param>
+/// <param name="Files">Full paths of the approved Scope Lock; empty for every step but the approval.</param>
 /// <param name="Temp">Folders for passing work, the agent's own scratch folder among them.</param>
 public sealed record AgentRunScope(string Root, string IssueFolder, IReadOnlySet<string> Files, IReadOnlyList<string> Temp);
 
@@ -117,7 +117,8 @@ public static partial class AgentRunGuard
     [GeneratedRegex(@"^\s*(?:-v\s*|show\b.*|get-url\b.*)?$")]
     private static partial Regex RemoteRead();
 
-    [GeneratedRegex(@"^\s*(?:--(?:local|global|system)\s+)?(?:--get(?:-all|-regexp)?|--list|-l|get|list)\b")]
+    // "git config user.name" alone asks; with a value behind it, it writes.
+    [GeneratedRegex(@"^\s*(?:--(?:local|global|system)\s+)?(?:(?:--get(?:-all|-regexp)?|--list|-l|get|list)\b|[A-Za-z][\w-]*(?:\.[\w-]+)+\s*$)")]
     private static partial Regex ConfigRead();
 
     [GeneratedRegex(@"^\s*(?:(?:-l|--list|--contains|--points-at)\b.*)?$")]

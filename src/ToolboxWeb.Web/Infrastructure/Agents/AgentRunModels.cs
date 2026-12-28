@@ -20,11 +20,22 @@ public static class AgentRunStates
 }
 
 /// <summary>What the person asked for.</summary>
-/// <param name="Command">The short command of the workflow.</param>
-/// <param name="Question">What the person wants looked into besides Jira (Step 1 asks for it); empty for nothing.</param>
+/// <param name="Command">The command of the workflow.</param>
+/// <param name="Question">What the person wants looked into besides Jira, or changed in the direction; empty for nothing.</param>
 /// <param name="Folder">The issue's folder; Step 1 may still have to make it.</param>
-/// <param name="Scope">The approved files, for "4 approve" only.</param>
-public sealed record AgentRunOrder(int Id, string UserId, string Key, string Steps, string Command, string Question, string SessionId, string Root, string Folder, IReadOnlyList<DossierPath> Scope);
+/// <param name="Scope">The approved files, for the approval only.</param>
+/// <param name="Follow">Goes on with the next step by itself (<see cref="AgentWorkflow.Next"/>).</param>
+public sealed record AgentRunOrder(
+    int Id, string UserId, string Key, string Steps, string Command, string Question, string SessionId, string Root, string Folder, IReadOnlyList<DossierPath> Scope,
+    string Workflow = AgentWorkflow.DocsId, bool Follow = false)
+{
+    /// <summary>
+    /// What Claude Code is given. Docs-as-State counts only a bare command as one and asks for
+    /// questions itself; the eight steps take the person's words along.
+    /// </summary>
+    public string Input => Workflow != AgentWorkflow.EightId || Question.Length == 0 ? Command
+        : $"{Command}\n\n{(Steps.StartsWith('4') ? "Góp ý của người dùng về hướng làm:" : "Câu hỏi bổ sung của người dùng:")}\n{Question}";
+}
 
 public sealed record AgentRunOption(string Label, string Description);
 
@@ -57,6 +68,9 @@ internal sealed class AgentRunOutput
     public string Answer { get; private set; } = string.Empty;
     public bool HasResult { get; private set; }
     public bool IsError { get; private set; }
+
+    /// <summary>In US dollars, as if every token were paid for.</summary>
+    public double? Cost { get; private set; }
 
     /// <summary>Kind of the error: rate_limit, authentication_failed, …; "host" when Toolkit could not be reached for questions.</summary>
     public string? Problem { get; private set; }
@@ -98,6 +112,7 @@ internal sealed class AgentRunOutput
                 break;
             case "result":
                 HasResult = true;
+                Cost = message!["total_cost_usd"] is JsonValue cost && cost.TryGetValue<double>(out var dollars) && dollars >= 0 ? dollars : Cost;
                 IsError = message!["is_error"] is JsonValue error && error.TryGetValue<bool>(out var failed) && failed;
                 if (Text(message["result"]) is { Length: > 0 } result)
                 {

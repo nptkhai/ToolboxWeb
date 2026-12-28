@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Data;
@@ -33,7 +32,7 @@ public interface IAgentRunService
     Task ShowBackupAsync(int id, CancellationToken cancellationToken = default);
 }
 
-public sealed partial class AgentRunService(
+public sealed class AgentRunService(
     ApplicationDbContext db,
     ICurrentUserService currentUser,
     IAgentWorkService work,
@@ -42,7 +41,6 @@ public sealed partial class AgentRunService(
     AgentRunProgram program,
     IStringLocalizer<SharedResource> localizer) : IAgentRunService
 {
-    internal const string Approve = "4 approve";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan Shown = TimeSpan.FromHours(24);
     private const int MaxRuns = 40;
@@ -52,7 +50,7 @@ public sealed partial class AgentRunService(
     public async Task<AgentWorkRunner> GetRunnerAsync(CancellationToken cancellationToken = default)
     {
         var root = await RootAsync(cancellationToken);
-        return new AgentWorkRunner(await program.FindAsync(cancellationToken), AgentWorkspace.PlacesOf(root).Repos.ToList(), worker.Paused);
+        return new AgentWorkRunner(await program.FindAsync(cancellationToken), AgentWorkspace.PlacesOf(root).Repos.ToList(), worker.Paused, AgentWorkspace.WorkflowsOf(root));
     }
 
     public async Task<IReadOnlyList<AgentWorkRun>> GetRunsAsync(CancellationToken cancellationToken = default)
@@ -68,8 +66,8 @@ public sealed partial class AgentRunService(
         {
             var seen = now.GetValueOrDefault(x.Id);
             var state = seen is not null && !AgentRunStates.IsOver(x.State) && !AgentRunStates.IsOver(seen.State) ? seen.State : x.State;
-            return new AgentWorkRun(x.Id, x.IssueKey, x.Steps, x.Command, state, x.Reason, x.SessionId, Utc(x.QueuedAt), x.StartedAt is { } from ? Utc(from) : null, x.EndedAt is { } to ? Utc(to) : null,
-                seen?.Request, seen?.Answer ?? string.Empty, x.Report is null ? null : JsonSerializer.Deserialize<AgentRunReport>(x.Report, Json));
+            return new AgentWorkRun(x.Id, x.IssueKey, x.Workflow, x.Steps, x.Command, state, x.Reason, x.SessionId, Utc(x.QueuedAt), x.StartedAt is { } from ? Utc(from) : null, x.EndedAt is { } to ? Utc(to) : null,
+                seen?.Request, seen?.Answer ?? string.Empty, x.Report is null ? null : JsonSerializer.Deserialize<AgentRunReport>(x.Report, Json), x.Follow, x.ByItself);
         }).ToList();
     }
 
@@ -79,9 +77,22 @@ public sealed partial class AgentRunService(
         var key = (request?.Key ?? string.Empty).Trim().ToUpperInvariant();
         var steps = request?.Steps ?? string.Empty;
         var question = (request?.Question ?? string.Empty).Trim();
-        if (!DossierReader.IsKey(key) || !Steps().IsMatch(steps) || question.Length > MaxQuestion)
+        var entry = DossierReader.IsKey(key) ? workspace.Read(root).Entries.FirstOrDefault(x => x.Dossier.Key == key) : null;
+        // An issue keeps the workflow it began with: two of them would leave two plans in one folder.
+        var flow = entry?.Dossier.Flow ?? AgentWorkflow.Of(request?.Workflow);
+        if (AgentWorkflow.Find(request?.Workflow) is { } wanted && wanted != flow)
+        {
+            throw Fail("AgentWork.Error.Run.Workflow", key);
+        }
+
+        if (!DossierReader.IsKey(key) || !flow.Allows(steps) || question.Length > MaxQuestion)
         {
             throw Fail("AgentWork.Error.Run.Input");
+        }
+
+        if (flow == AgentWorkflow.Eight && !AgentWorkspace.WorkflowsOf(root).Contains(flow.Id))
+        {
+            throw Fail("AgentWork.Error.Run.NoPrompts");
         }
 
         if (!(await program.FindAsync(cancellationToken)).IsReady)
@@ -94,7 +105,6 @@ public sealed partial class AgentRunService(
             throw Fail("AgentWork.Error.Run.Busy", key);
         }
 
-        var entry = workspace.Read(root).Entries.FirstOrDefault(x => x.Dossier.Key == key);
         var repos = AgentWorkspace.PlacesOf(root).Repos;
         var picked = (request?.Sources ?? []).Select(x => repos.FirstOrDefault(y => y.Equals(x, StringComparison.OrdinalIgnoreCase)) ?? throw Fail("AgentWork.Error.Run.Repo", x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (entry is null && !steps.StartsWith('1'))
@@ -107,13 +117,13 @@ public sealed partial class AgentRunService(
             throw Fail("AgentWork.Error.Write.TwoFolders");
         }
 
-        var scope = steps == Approve ? ScopeOf(entry!.Dossier) : [];
-        var command = AgentRunProgram.Command(picked.Count > 0 ? picked : entry?.Dossier.Sources ?? [], key, steps);
-        var run = new AgentRun { UserId = currentUser.UserId, IssueKey = key, Steps = steps, Command = command, State = AgentRunStates.Queued, SessionId = Guid.NewGuid().ToString(), QueuedAt = DateTime.UtcNow };
+        var scope = steps == flow.Approve ? ScopeOf(entry!.Dossier) : [];
+        var command = flow.Command(picked.Count > 0 ? picked : entry?.Dossier.Sources ?? [], key, steps);
+        var run = new AgentRun { UserId = currentUser.UserId, IssueKey = key, Workflow = flow.Id, Steps = steps, Command = command, State = AgentRunStates.Queued, SessionId = Guid.NewGuid().ToString(), QueuedAt = DateTime.UtcNow, Follow = request?.Follow == true };
         db.AgentRuns.Add(run);
         await db.SaveChangesAsync(cancellationToken);
-        var folder = entry?.Folder ?? Path.Combine(root, AgentWorkspace.TaskFolder, "issues", key[..key.LastIndexOf('-')], key);
-        worker.Enqueue(new AgentRunOrder(run.Id, run.UserId, key, steps, command, question, run.SessionId, root, folder, scope));
+        var folder = entry?.Folder ?? Path.Combine(root, AgentWorkspace.TaskFolder, AgentWorkspace.IssuesFolder, key[..key.LastIndexOf('-')], key);
+        worker.Enqueue(new AgentRunOrder(run.Id, run.UserId, key, steps, command, question, run.SessionId, root, folder, scope, flow.Id, run.Follow));
         return run.Id;
     }
 
@@ -155,8 +165,4 @@ public sealed partial class AgentRunService(
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
     private AiUserException Fail(string key, params object[] values) => new(values.Length == 0 ? localizer[key].Value : localizer[key, values].Value);
-
-    // What is offered: the steps before code in order, the two confirmations, the approval and the check.
-    [GeneratedRegex(@"^(?:1|2|3|1,2|2,3|1,2,3|2 confirm|3 confirm|4 approve|5)\z")]
-    private static partial Regex Steps();
 }

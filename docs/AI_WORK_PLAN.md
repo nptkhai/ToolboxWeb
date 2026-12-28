@@ -10,8 +10,8 @@ Lập và được chủ dự án duyệt ngày 28/12/2026. Làm từng giai đo
 | 1a. Tổng quan, chỉ đọc | Xong. Chủ dự án xác nhận khớp ngày 28/12/2026 |
 | 1b. Duyệt | Xong, chủ dự án xác nhận ngày 28/12/2026. Tới 14:45 ngày đó chưa hồ sơ thật nào được ghi từ Toolkit, nên lần ghi thật đầu tiên vẫn cần xem kỹ |
 | 2. Trực tiếp | Code xong, chủ dự án xác nhận ngày 28/12/2026. Lúc 14:45 ngày đó thiết lập Claude thật trên máy chưa được nối, nên phần này chưa chạy với phiên thật của Claude Desktop |
-| 3. Chạy từ Toolkit | **Code xong ngày 28/12/2026**, chờ chủ dự án nâng `claude.exe` và thử 10 issue |
-| 4 | Chưa làm |
+| 3. Chạy từ Toolkit | Code xong, chủ dự án xác nhận ngày 28/12/2026. Chưa thấy lượt chạy thật nào ở `D:\Gitlab`; `claude.exe` trên máy còn là 2.1.218, cần nâng trước |
+| 4. Hai quy trình, đo | **Code xong ngày 28/12/2026**, chờ chủ dự án thử khoảng 10 issue mỗi bên rồi chọn một quy trình để giữ |
 
 ### Giai đoạn 1a: đang có gì
 
@@ -129,6 +129,51 @@ Khác với kế hoạch ban đầu (mục 8):
 - Câu hỏi để 400 giây mới trả lời: phiên vẫn chạy tiếp (mặc định của Claude Code là bỏ sau 60 giây).
 - Bấm Dừng: không còn tiến trình nào. Tắt đột ngột Toolkit khi AI đang chạy: AI tự kết thúc sau 14 giây, không ghi được gì thêm.
 - Chưa kiểm: một issue thật với quy trình thật, model lớn, và các lệnh AI hay dùng ở `D:\Gitlab`; có thể có lệnh bị hỏi quá nhiều hoặc bị chặn nhầm.
+
+### Giai đoạn 4: đang có gì
+
+- **Quy trình 8 bước**: bộ prompt riêng ở `TASK\prompts-8-buoc` (README, 8 bước, 3 mẫu hồ sơ), ghi cùng khuôn `01`–`05`. Chọn quy trình ở hộp Giao việc; issue đã có hồ sơ thì giữ quy trình cũ. Dòng trong danh sách có nhãn `8 bước`.
+- **Tạo phần còn thiếu** ở màn chọn thư mục: xem nội dung từng tệp, chọn nhóm, rồi tạo. Chỉ tạo tệp chưa có; tệp đang có không bị sửa. Thư mục trống dùng được ngay sau khi tạo.
+- **Tự chạy bước sau** khi không có gì chờ bạn (bật sẵn, tắt được ở hộp Giao việc và hộp Duyệt): 1→2→3, và kiểm chứng ngay sau khi viết code. Không bao giờ tự sang bước viết code. Dừng khi có câu hỏi, lệnh lỗi, bước bị `Blocked`, hoặc có tệp đổi ngoài phạm vi.
+- **Đổi hướng và sửa tiếp** (chỉ quy trình 8 bước): ở hộp Duyệt có ô ghi điều muốn đổi, AI làm lại Bước 4. Test hoặc đối chiếu không đạt thì có nút **Cho AI sửa tiếp** trong phạm vi cũ.
+- **So sánh**: kiểu xem thứ ba trên thanh công cụ. Có 10 số liệu, chọn được giai đoạn, xem được từng issue. Số tốt hơn chỉ được tô khi mỗi bên có ít nhất 10 issue đã kiểm chứng.
+
+Hai quy trình khác nhau ở đâu:
+
+| | Docs-as-State | 8 bước |
+|---|---|---|
+| Lệnh | `edu ABC-101 Bước 1,2,3` | `Làm theo TASK\prompts-8-buoc: ABC-101, repo edu, bước 1,2,3` |
+| Câu hỏi cho bạn | Nghiệp vụ và kỹ thuật, cùng Bước 3 | Chỉ nghiệp vụ, ở Bước 3. Lựa chọn kỹ thuật AI tự chọn và ghi lý do để bạn xem lúc duyệt |
+| Chốt câu trả lời | `Bước 3 confirm`, có mã băm | Bước 4, cùng lúc với lập phạm vi; không có mã băm |
+| Duyệt | `Bước 4 approve` | `bước 5 approve` |
+| Kiểm chứng | Bước 5, kèm bàn giao | Bước 6 ở phiên mới, không sửa code; bàn giao riêng ở Bước 8 |
+
+Số liệu lấy từ đâu:
+
+| Số liệu | Nguồn |
+|---|---|
+| Đã kiểm chứng, test tay, câu hỏi, đồng ý ngay | Hồ sơ |
+| Chờ bạn, AI làm, làm lại bước | Lượt chạy của Toolkit và phiên trong Claude Code (phiên chỉ giữ 30 ngày) |
+| Ngoài phạm vi, mức dùng AI | Chỉ lượt chạy của Toolkit |
+
+Thời gian là trung vị mỗi issue và tính cả ngoài giờ làm. Chưa có số thì ghi rõ là chưa có, không ghi 0.
+
+Khác với kế hoạch ban đầu:
+
+| Kế hoạch | Đã làm | Lý do |
+|---|---|---|
+| Nút tạo chỉ dành cho thư mục trống | Dùng cho cả thư mục đang có, như `D:\Gitlab` | Bộ prompt 8 bước cũng là một phần còn thiếu; bạn xem trước rồi mới tạo |
+| 5 số liệu so sánh | Thêm số câu hỏi, tỷ lệ đồng ý ngay, thời gian AI làm, mức dùng AI | Quy trình 8 bước muốn hỏi ít hơn, và gói Pro có hạn mức |
+
+### Kết quả kiểm giai đoạn 4 (28/12/2026)
+
+- Claude Code thật (2.1.358, model nhỏ) chạy trọn quy trình 8 bước trong thư mục mẫu, có bản sao `AGENTS.md` thật, không có quyền vào Jira. AI hỏi đúng một câu nghiệp vụ và dừng; nhận câu trả lời "làm khác"; sửa đúng 2 tệp đã duyệt; Bước 6 tự chạy theo; một test tay không đạt được sửa trong phạm vi cũ; bàn giao có nội dung commit và merge request. Không có commit nào.
+- Phần Docs-as-State trong `AGENTS.md` không cản quy trình 8 bước, và ngược lại.
+- Bộ đọc hồ sơ sau khi sửa cho kết quả giống hệt trước đó trên 214 hồ sơ thật. Khi làm giai đoạn này không ghi gì vào `D:\Gitlab`.
+- Lần đầu AI hiểu nhầm câu đã trả lời là chưa trả lời, vì cột `Status` còn `Open`. Đã viết lại prompt Bước 4; sau đó 5 lượt với 3 kiểu trả lời đều hiểu đúng.
+- Ghi chú chưa đủ rõ thì AI chốt phần đã rõ và thêm một câu mới cho phần còn lại, nên issue quay về nhóm Cần bạn.
+- Sửa một lỗi có từ giai đoạn 3: nút Duyệt có thể bị khóa mãi khi mở hộp đúng lúc trang đang đọc git.
+- Chưa kiểm: issue thật với Jira thật, issue nhiều repo, model lớn, và bộ Docs-as-State rút gọn dành cho thư mục mới (mới kiểm bằng bộ đọc, chưa chạy với AI).
 
 Các điểm rõ thêm khi dựng mockup:
 
@@ -328,6 +373,7 @@ Theo luồng chuẩn của repo: controller mỏng, nghiệp vụ trong `Service
 | Ghi hồ sơ (đã có) | `Infrastructure/Agents/DossierWriter.cs` (đổi ô, hàm thuần), `DossierStore.cs` (ghi tệp, bản lưu) |
 | Danh sách, chi tiết, diff (đã có) | `Services/Agents/AgentWorkService.cs` |
 | Phiên và sự kiện (đã có) | `Domain/AgentSession.cs`, migration `AddAgentSessions`, `Services/Agents/AgentSessionService.cs`, `AgentLive.cs`, `Infrastructure/Agents/AgentSignal.cs` (đọc sự kiện), `AgentHookSetup.cs` (nối, ngắt), `AgentHookGateMiddleware.cs` (cửa nhận) |
+| Hai quy trình, so sánh (đã có) | `Infrastructure/Agents/AgentWorkflow.cs`, `AgentTemplates.cs` và thư mục `Templates`, `AgentComparison.cs`, `Services/Agents/AgentCompareService.cs`, migration `AddAgentRunWorkflow` |
 | Chạy AI (đã có) | `Domain/AgentRun.cs`, migration `AddAgentRuns`, `Services/Agents/AgentRunService.cs`, `AgentRunWorker.cs` (hàng đợi), `Infrastructure/Agents/AgentRunGuard.cs` (chốt chặn), `WorkspacePicture.cs` (so trước và sau), `AgentRunProgram.cs`, `AgentRunBackup.cs`, `AgentRunGateMiddleware.cs` |
 | Trang (đã có) | `Controllers/AgentWorkController.cs`, `Views/AgentWork/`, `Content/js/agent-work.js`, `agent-work-rules.js`, `Content/css/agent-work.css` (tiền tố `aw-`) |
 

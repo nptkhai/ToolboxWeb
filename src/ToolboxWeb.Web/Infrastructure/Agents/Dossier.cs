@@ -65,11 +65,17 @@ public sealed record DossierTest(string Id, string Criteria, string Priority, st
 
 public sealed record DossierCommand(string Stage, string Command, string ExitCode, string State, string Status, string Notes);
 
-/// <summary>One issue of the Docs-as-State workflow, read from its files (docs/AI_WORK_PLAN.md).</summary>
+/// <summary>One issue of a workflow, read from its files (docs/AI_WORK_PLAN.md).</summary>
 public sealed record Dossier
 {
     public required string Key { get; init; }
     public string Title { get; init; } = string.Empty;
+
+    /// <summary>How its steps are counted: "docs" or "eight".</summary>
+    public string Workflow { get; init; } = AgentWorkflow.DocsId;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AgentWorkflow Flow => AgentWorkflow.Of(Workflow);
 
     /// <summary>The repositories the issue may touch, in the order of the command.</summary>
     public IReadOnlyList<string> Sources { get; init; } = [];
@@ -85,7 +91,7 @@ public sealed record Dossier
     /// <summary>Paths of the approved Scope Lock; the rows the preview will change while there is no lock.</summary>
     public IReadOnlyList<DossierPath> Scope { get; init; } = [];
 
-    /// <summary>The Scope Lock stands and the answers were taken over (the confirmation hash is there).</summary>
+    /// <summary>The Scope Lock stands and the answers were taken over (in Docs-as-State the confirmation hash is there).</summary>
     public bool IsLocked { get; init; }
 
     /// <summary>Files the log says were changed.</summary>

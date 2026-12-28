@@ -393,7 +393,7 @@ public sealed class AgentWorkspaceTests : IDisposable
     {
         Write(@"TASK\prompts\01-intake.md", "x");
         var items = _workspace.Check(_root).ToDictionary(x => x.Name);
-        Assert.Equal(("missing", "part", "part", "ok", "ok"), (items["agents"].State, items["prompts"].State, items["template"].State, items["issues"].State, items["repos"].State));
+        Assert.Equal(("missing", "part", "part", "missing", "ok", "ok"), (items["agents"].State, items["prompts"].State, items["template"].State, items["eight"].State, items["issues"].State, items["repos"].State));
         Assert.Equal(5, items["prompts"].Names.Count);
         Assert.Equal(["edu"], items["repos"].Names);
     }

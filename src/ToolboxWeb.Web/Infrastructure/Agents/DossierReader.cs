@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace ToolboxWeb.Web.Infrastructure.Agents;
 
 /// <summary>
-/// Reads the files the Docs-as-State workflow keeps for an issue (TASK\issues\PROJECT\KEY): the
+/// Reads the files a workflow keeps for an issue (TASK\issues\PROJECT\KEY): the
 /// requirement, the analysis with its decisions and Scope Lock, the execution log and the test
 /// cases. Pure: text in, <see cref="Dossier"/> out. The files belong to the workflow, so the reader
 /// follows their form; what it cannot read it names in <see cref="Dossier.Problems"/>.
@@ -33,13 +33,17 @@ public static partial class DossierReader
 
         var metadata = Fields(requirement, "Metadata");
         var preview = Fields(plan, "Implementation Preview");
-        var sources = Sources(Value(Fields(log, "Source Scope", "Phạm vi source"), "Source scope"));
+        var place = Fields(log, "Source Scope", "Phạm vi source");
+        var sources = Sources(Value(place, "Source scope"));
         if (sources.Count == 0)
         {
             sources = Sources(Value(metadata, "Source scope"));
         }
 
         var steps = Steps(log);
+        // The log says which workflow it is; older ones say nothing and count to five.
+        var workflow = Value(place, "Workflow") is { } name ? name.StartsWith('8') ? AgentWorkflow.Eight : AgentWorkflow.Docs
+            : steps.Any(x => x.Number > AgentWorkflow.Docs.Last) ? AgentWorkflow.Eight : AgentWorkflow.Docs;
         if (files.Log is null)
         {
             problems.Add("noLog");
@@ -62,14 +66,15 @@ public static partial class DossierReader
         var changes = Preview(plan, places, sources);
         var (scope, approved) = Scope(plan, changes, places, sources);
         var changedNow = Changed(log, places, sources);
-        var step3 = steps.FirstOrDefault(x => x.Number == 3)?.State;
-        // "… hash", "… hash (SHA-256)", in the log or in the plan.
-        var confirmed = Fields(log, "Scope And Changes", "Phạm vi và thay đổi").Concat(Fields(plan, "Decision Record"))
-            .Any(x => x.Name.StartsWith("Decision Record confirmation hash", StringComparison.OrdinalIgnoreCase) && Digest().IsMatch(x.Value));
+        var planned = steps.FirstOrDefault(x => x.Number == workflow.Plan)?.State is DossierStates.Ready or DossierStates.Done;
+        // "… hash", "… hash (SHA-256)", in the log or in the plan. The eight steps keep none: there the statuses say it.
+        var confirmed = decisions.Count == 0 || (workflow == AgentWorkflow.Eight ? decisions.All(x => x.IsSettled) : Fields(log, "Scope And Changes", "Phạm vi và thay đổi").Concat(Fields(plan, "Decision Record"))
+            .Any(x => x.Name.StartsWith("Decision Record confirmation hash", StringComparison.OrdinalIgnoreCase) && Digest().IsMatch(x.Value)));
 
         return new Dossier
         {
             Key = key,
+            Workflow = workflow.Id,
             Title = Title(requirement, metadata, key),
             Sources = sources,
             Target = Value(preview, "Target screen/form/popup") ?? string.Empty,
@@ -78,7 +83,7 @@ public static partial class DossierReader
             Decisions = decisions,
             Preview = changes,
             Scope = scope,
-            IsLocked = approved && step3 is DossierStates.Ready or DossierStates.Done && (decisions.Count == 0 || confirmed),
+            IsLocked = approved && planned && confirmed,
             Changed = changedNow,
             Tests = Tests(tests).Select(x => x.Test).ToList(),
             Commands = Commands(log),
@@ -464,7 +469,7 @@ public static partial class DossierReader
     [GeneratedRegex(@"^\W*\[([ xX]?)\]")]
     internal static partial Regex CheckBox();
 
-    [GeneratedRegex(@"^([0-5])\s*[-–—.:]\s*\S")]
+    [GeneratedRegex(@"^([0-8])\s*[-–—.:]\s*\S")]
     private static partial Regex StepName();
 
     [GeneratedRegex(@"^AC-\d+[A-Za-z]?")]
