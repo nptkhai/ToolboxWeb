@@ -1,0 +1,1650 @@
+/* AI work screen (Views/AgentWork/Index.cshtml, Content/js/agent-work.js). Tokens only. */
+
+.aw-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+/* ------------------------------------------------------------------ toolbar */
+
+.aw-toolbar .btn .tbx-icon {
+    margin-right: var(--space-1);
+}
+
+.aw-toolbar .aw-folder.btn {
+    align-items: center;
+    color: var(--muted);
+    display: inline-flex;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    max-width: 180px;
+}
+
+    .aw-folder > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+.aw-source {
+    flex: none;
+}
+
+    .aw-source > .btn {
+        max-width: 200px;
+        min-width: 130px;
+    }
+
+        .aw-source > .btn .tbx-icon {
+            margin: 0 0 0 auto;
+        }
+
+        .aw-source > .btn > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+.aw-source-menu.show {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-2);
+}
+
+    .aw-source-menu label {
+        align-items: center;
+        border-radius: var(--radius-control);
+        cursor: pointer;
+        display: flex;
+        font-size: var(--text-sm);
+        gap: var(--space-2);
+        padding: 6px var(--space-2);
+    }
+
+        .aw-source-menu label:hover {
+            background: var(--hover);
+        }
+
+    .aw-source-menu .form-check-input {
+        flex: none;
+        margin: 0;
+    }
+
+.aw-toolbar .tbx-search--sm {
+    flex: 1 1 200px;
+    min-width: 180px;
+}
+
+/* ------------------------------------------------------------------ what needs whom: five counts, each one a filter */
+
+.aw-counts {
+    border-bottom: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.aw-count {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-right: 1px solid var(--line);
+    color: var(--text);
+    display: flex;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3);
+    position: relative;
+    text-align: left;
+}
+
+    .aw-count:last-child {
+        border-right: 0;
+    }
+
+    .aw-count:hover {
+        background: var(--hover);
+    }
+
+    .aw-count:focus-visible {
+        box-shadow: inset var(--focus-ring);
+        outline: none;
+    }
+
+    .aw-count[aria-pressed="true"] {
+        background: var(--accent-tint);
+    }
+
+        .aw-count[aria-pressed="true"]::after {
+            background: var(--accent);
+            bottom: 0;
+            content: "";
+            height: 2px;
+            left: 0;
+            position: absolute;
+            right: 0;
+        }
+
+.aw-count-no {
+    font-size: var(--text-2xl);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-semibold);
+    line-height: 1;
+}
+
+.aw-count.is-you .aw-count-no {
+    color: var(--warning);
+}
+
+.aw-count.is-ai .aw-count-no {
+    color: var(--accent-strong);
+}
+
+.aw-count.is-zero .aw-count-no {
+    color: var(--muted);
+}
+
+.aw-count-text {
+    display: grid;
+    min-width: 0;
+}
+
+.aw-count-name {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.aw-count-sub {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ list | detail */
+
+.aw-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: clip; /* not hidden: in a narrow window the save bar sticks to the end of the page */
+    padding: 0;
+}
+
+.aw-body {
+    display: grid;
+    grid-template-columns: var(--aw-side, 36%) 7px minmax(0, 1fr);
+    height: max(480px, calc(100dvh - var(--aw-above, 262px)));
+}
+
+    .aw-body[hidden] {
+        display: none;
+    }
+
+.aw-list-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+.aw-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.aw-group {
+    align-items: center;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    gap: var(--space-2);
+    margin: 0;
+    padding: 6px var(--space-3);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.aw-row {
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--text);
+    cursor: pointer;
+    display: grid;
+    gap: 2px var(--space-2);
+    grid-template-columns: 20px minmax(0, 1fr);
+    padding: var(--row-pad) var(--space-3);
+    text-align: left;
+    width: 100%;
+}
+
+    .aw-row:hover {
+        background: var(--hover);
+    }
+
+    .aw-row:focus-visible {
+        box-shadow: inset var(--focus-ring);
+        outline: none;
+    }
+
+    .aw-row.is-selected {
+        background: var(--accent-tint);
+        box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+.aw-row-icon {
+    color: var(--muted);
+    padding-top: 1px;
+}
+
+    .aw-row-icon.is-warning {
+        color: var(--warning);
+    }
+
+    .aw-row-icon.is-danger {
+        color: var(--danger);
+    }
+
+    .aw-row-icon.is-accent {
+        color: var(--accent-strong);
+    }
+
+    .aw-row-icon.is-success {
+        color: var(--success);
+    }
+
+.aw-row-main {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.aw-row-top,
+.aw-row-meta {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.aw-row-need {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.aw-row-age {
+    color: var(--muted);
+    flex: none;
+    font-size: var(--text-xs);
+    margin-left: auto;
+}
+
+    .aw-row-age.is-old {
+        color: var(--warning);
+        font-weight: var(--weight-medium);
+    }
+
+.aw-row-title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.aw-row-meta {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+    .aw-row-meta > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+.aw-key {
+    color: var(--accent-strong);
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+}
+
+    a.aw-key:hover {
+        text-decoration: underline;
+    }
+
+    a.aw-key:focus-visible {
+        border-radius: var(--radius-control);
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+/* The seven stages as a thin line: the same colours as the stepper of the detail. */
+.aw-mini {
+    display: inline-grid;
+    flex: none;
+    gap: 2px;
+    grid-template-columns: repeat(7, 10px);
+    margin-left: auto;
+}
+
+    .aw-mini i {
+        background: var(--line);
+        border-radius: var(--radius-round);
+        height: 4px;
+    }
+
+        .aw-mini i.is-done {
+            background: var(--success);
+        }
+
+        .aw-mini i.is-run {
+            background: var(--accent);
+        }
+
+        .aw-mini i.is-you {
+            background: var(--warning);
+        }
+
+        .aw-mini i.is-err {
+            background: var(--danger);
+        }
+
+        .aw-mini i.is-next {
+            background: var(--line-strong);
+        }
+
+.aw-list-foot {
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-3);
+    justify-content: space-between;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-list-foot .btn-link {
+        font-size: var(--text-sm);
+        padding: 0;
+        text-decoration: none;
+    }
+
+/* ------------------------------------------------------------------ detail */
+
+.aw-detail {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    scroll-padding-block: 48px 56px; /* the tabs and the save bar stay in sight over the content */
+}
+
+.aw-head {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.aw-head-line {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-3);
+}
+
+.aw-title {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+}
+
+.aw-head .aw-back.btn {
+    display: none;
+}
+
+.aw-head .wf-key {
+    font-family: var(--font-mono);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+}
+
+/* The cycle: seven stages, who acts in each one under its name. */
+.aw-stepper {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: var(--space-1) var(--space-4) var(--space-4);
+}
+
+.aw-stage {
+    display: grid;
+    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    min-width: 0;
+    position: relative;
+    text-align: center;
+}
+
+    .aw-stage:not(:first-child)::before {
+        background: var(--line);
+        content: "";
+        height: 2px;
+        left: calc(-50% + 15px);
+        position: absolute;
+        right: calc(50% + 15px);
+        top: 11px;
+    }
+
+    .aw-stage.is-reached:not(:first-child)::before {
+        background: var(--success);
+    }
+
+.aw-stage-dot {
+    align-items: center;
+    background: var(--surface);
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    color: var(--muted);
+    display: inline-flex;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    height: 24px;
+    justify-content: center;
+    width: 24px;
+}
+
+.aw-stage.is-done .aw-stage-dot {
+    background: var(--success-tint);
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.aw-stage.is-run .aw-stage-dot {
+    background: var(--accent-tint);
+    border-color: var(--accent);
+    color: var(--accent-strong);
+}
+
+.aw-stage.is-you .aw-stage-dot {
+    background: var(--warning-tint);
+    border-color: var(--warning);
+    color: var(--warning);
+}
+
+.aw-stage.is-err .aw-stage-dot {
+    background: var(--danger-tint);
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.aw-stage.is-next .aw-stage-dot {
+    border-color: var(--line-strong);
+    color: var(--text);
+}
+
+.aw-stage-name {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.aw-stage.is-todo .aw-stage-name {
+    color: var(--muted);
+    font-weight: var(--weight-regular);
+}
+
+.aw-stage-by {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+/* One block says what the person does now. */
+.aw-now {
+    --aw-tone: var(--line-strong);
+    background: color-mix(in srgb, var(--aw-tone) 8%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--aw-tone) 35%, var(--line));
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin: 0 var(--space-4) var(--space-3);
+    padding: var(--space-3);
+}
+
+    .aw-now.is-warning {
+        --aw-tone: var(--warning);
+    }
+
+    .aw-now.is-danger {
+        --aw-tone: var(--danger);
+    }
+
+    .aw-now.is-accent {
+        --aw-tone: var(--accent);
+    }
+
+    .aw-now.is-success {
+        --aw-tone: var(--success);
+    }
+
+    .aw-now > .tbx-icon {
+        color: var(--aw-tone);
+        margin-top: 2px;
+    }
+
+.aw-now-main {
+    flex: 1 1 300px;
+    min-width: 0;
+}
+
+.aw-now-title {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+}
+
+.aw-now-text {
+    font-size: var(--text-sm);
+    margin: 2px 0 0;
+}
+
+.aw-now-actions {
+    align-items: center;
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .aw-now-actions .btn .tbx-icon,
+    .aw-pane .btn .tbx-icon,
+    .aw-setup .btn .tbx-icon,
+    .aw-back .tbx-icon {
+        margin-right: var(--space-1);
+    }
+
+.aw-command {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+    padding: var(--space-1) var(--space-2);
+}
+
+/* ------------------------------------------------------------------ tabs of the detail */
+
+.aw-tabs {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+    overflow-x: auto;
+    padding: 0 var(--space-3);
+    position: sticky;
+    scrollbar-width: none;
+    top: 0;
+    z-index: 2;
+}
+
+.aw-tab {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    display: inline-flex;
+    flex: none;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    padding: var(--space-2);
+}
+
+    .aw-tab:hover {
+        color: var(--text);
+    }
+
+    .aw-tab[aria-selected="true"] {
+        border-bottom-color: var(--accent);
+        color: var(--text);
+        font-weight: var(--weight-medium);
+    }
+
+    .aw-tab:focus-visible {
+        box-shadow: inset var(--focus-ring);
+        outline: none;
+    }
+
+.aw-tab-count {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+    .aw-tab-count.is-warning {
+        color: var(--warning);
+        font-weight: var(--weight-semibold);
+    }
+
+.aw-pane {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
+}
+
+.aw-pane-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.aw-h {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    margin: 0;
+}
+
+.aw-muted {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 0;
+}
+
+/* `Code` inside a dossier's own words. */
+.aw-inline {
+    background: var(--surface-2);
+    border-radius: var(--radius-pill);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+    padding: 1px 4px;
+}
+
+.aw-dec-proposal .aw-inline {
+    background: var(--surface);
+}
+
+.aw-h4 {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    margin: var(--space-1) 0 0;
+}
+
+.aw-loading {
+    padding: var(--space-4);
+}
+
+.aw-code {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ decisions */
+
+.aw-dec {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3);
+}
+
+    .aw-dec:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+/* The buttons of an answer, also under a failed test. */
+.aw-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    /* Two lines are enough to start with; as strong as the rule for every text box of a page. */
+    .content-area .aw-detail .aw-pane textarea.form-control:not(.k-input),
+    .aw-pane textarea.form-control {
+        min-height: 60px;
+    }
+
+    .aw-answers .tbx-chip:disabled {
+        cursor: default;
+        opacity: .6;
+    }
+
+.aw-savebar {
+    align-items: center;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: auto;
+    padding: var(--space-2) var(--space-4);
+    position: sticky;
+    z-index: 1;
+}
+
+    .aw-savebar .btn .tbx-icon {
+        margin-right: var(--space-1);
+    }
+
+.aw-dec-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-2);
+}
+
+    .aw-dec-pill {
+        margin-left: auto;
+    }
+
+.aw-dec-topic {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: var(--weight-semibold);
+}
+
+.aw-dec-q {
+    font-size: var(--text-md);
+    margin: 0;
+}
+
+.aw-dec-proposal {
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    font-size: var(--text-md);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-dec-proposal strong {
+        color: var(--muted);
+        display: block;
+        font-size: var(--text-xs);
+        font-weight: var(--weight-medium);
+    }
+
+.aw-dec-answer {
+    border-left: 3px solid var(--accent);
+    font-size: var(--text-md);
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+}
+
+.aw-more > summary {
+    color: var(--accent-strong);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    width: fit-content;
+}
+
+    .aw-more > summary:focus-visible {
+        border-radius: var(--radius-control);
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.aw-more > div {
+    font-size: var(--text-sm);
+    padding-top: var(--space-1);
+}
+
+.aw-map {
+    display: grid;
+    font-size: var(--text-sm);
+    gap: 2px var(--space-3);
+    grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+    margin: 0;
+}
+
+    .aw-map dt {
+        overflow-wrap: anywhere;
+        color: var(--muted);
+        font-weight: var(--weight-regular);
+    }
+
+    .aw-map dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+.aw-lines {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    margin: 0;
+    overflow-x: auto;
+    padding: var(--space-2) 0;
+}
+
+    .aw-lines > div {
+        min-width: max-content;
+        padding: 1px var(--space-3);
+        white-space: pre;
+    }
+
+        .aw-lines > div.is-add {
+            background: var(--success-tint);
+        }
+
+        .aw-lines > div.is-del {
+            background: var(--danger-tint);
+        }
+
+        .aw-lines > div.is-at {
+            color: var(--muted);
+        }
+
+/* ------------------------------------------------------------------ checks, tables */
+
+.aw-checks {
+    display: grid;
+    gap: var(--space-1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .aw-checks li {
+        align-items: flex-start;
+        display: flex;
+        font-size: var(--text-md);
+        gap: var(--space-2);
+    }
+
+        .aw-checks li .tbx-icon {
+            color: var(--success);
+            margin-top: 3px;
+        }
+
+        .aw-checks li.is-warning .tbx-icon {
+            color: var(--warning);
+        }
+
+        .aw-checks li.is-danger .tbx-icon {
+            color: var(--danger);
+        }
+
+        .aw-checks li.is-none .tbx-icon {
+            color: var(--muted);
+        }
+
+.aw-table-wrap {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    overflow-x: auto;
+}
+
+.aw-table {
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    margin: 0;
+    width: 100%;
+}
+
+    .aw-table th {
+        background: var(--surface-2);
+        border-bottom: 1px solid var(--line);
+        color: var(--muted);
+        font-weight: var(--weight-medium);
+        padding: var(--space-2) var(--space-3);
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .aw-table td {
+        border-bottom: 1px solid var(--line);
+        padding: var(--space-2) var(--space-3);
+        vertical-align: top;
+    }
+
+    .aw-table tr:last-child td {
+        border-bottom: 0;
+    }
+
+    .aw-table .is-mid {
+        text-align: center;
+        white-space: nowrap;
+    }
+
+.aw-file {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ changes, per repository */
+
+.aw-repo-head {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    padding-top: var(--space-1);
+}
+
+.aw-repo-name {
+    align-items: center;
+    display: inline-flex;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    gap: var(--space-1);
+}
+
+.aw-change {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+}
+
+    .aw-change > summary {
+        align-items: center;
+        background: var(--surface-2);
+        cursor: pointer;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-2);
+        list-style: none;
+        padding: var(--space-2) var(--space-3);
+    }
+
+        .aw-change > summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .aw-change > summary:focus-visible {
+            box-shadow: inset var(--focus-ring);
+            outline: none;
+        }
+
+    .aw-change[open] > summary .aw-turn {
+        transform: rotate(90deg);
+    }
+
+    .aw-change .aw-lines {
+        border: 0;
+        border-radius: 0;
+        border-top: 1px solid var(--line);
+    }
+
+.aw-change-note {
+    padding: var(--space-2) var(--space-3);
+}
+
+.aw-turn {
+    transition: transform var(--duration) var(--ease);
+}
+
+.aw-seen {
+    align-items: center;
+    display: inline-flex;
+    font-size: var(--text-sm);
+    gap: var(--space-1);
+    margin-left: auto;
+}
+
+.content-area .aw-page .form-check-input,
+.aw-drawer .aw-detail .form-check-input,
+.aw-dialog .aw-hook-body .form-check-input {
+    flex: none;
+    margin: 0;
+    border: 1.5px solid var(--line-strong);
+}
+
+:root[data-theme="dark"] .aw-drawer .btn-close,
+:root[data-theme="dark"] .aw-dialog .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+.aw-plus {
+    color: var(--success);
+}
+
+.aw-minus {
+    color: var(--danger);
+}
+
+.aw-num {
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-medium);
+}
+
+.aw-warn {
+    align-items: flex-start;
+    background: var(--warning-tint);
+    border-radius: var(--radius-control);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-warn .tbx-icon {
+        color: var(--warning);
+        margin-top: 2px;
+    }
+
+.aw-warn.aw-problems {
+    margin: 0 var(--space-4) var(--space-3);
+}
+
+/* ------------------------------------------------------------------ tests */
+
+.aw-ac {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+}
+
+.aw-ac-head {
+    align-items: baseline;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-ac-head .tbx-pill {
+        flex: none;
+        margin-left: auto;
+    }
+
+.aw-ac-text {
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    min-width: 0;
+}
+
+.aw-test {
+    align-items: start;
+    border-bottom: 1px solid var(--line);
+    display: grid;
+    gap: var(--space-1) var(--space-3);
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-test:last-child {
+        border-bottom: 0;
+    }
+
+.aw-test-note {
+    display: grid;
+    gap: var(--space-2);
+    grid-column: 1 / -1;
+}
+
+.aw-test-main {
+    display: grid;
+    font-size: var(--text-sm);
+    gap: 2px;
+    min-width: 0;
+}
+
+/* ------------------------------------------------------------------ what the AI did */
+
+.aw-run {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+}
+
+    .aw-run > .aw-muted {
+        padding: var(--space-2) var(--space-3);
+    }
+
+.aw-run-head {
+    align-items: center;
+    background: var(--surface-2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-run-head .aw-h4 {
+        margin: 0;
+    }
+
+    .aw-run-head > .aw-muted {
+        margin-left: auto;
+    }
+
+.aw-events {
+    list-style: none;
+    margin: 0;
+    padding: var(--space-1) 0;
+}
+
+.aw-event {
+    align-items: baseline;
+    display: grid;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    grid-template-columns: 14px minmax(0, 1fr) auto auto;
+    padding: 3px var(--space-3);
+}
+
+    .aw-event > .tbx-icon {
+        align-self: center;
+        color: var(--muted);
+    }
+
+    .aw-event.is-failed > .tbx-icon {
+        color: var(--danger);
+    }
+
+.aw-event-main {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.aw-event-group {
+    padding: 3px var(--space-3) 3px calc(var(--space-3) + 14px + var(--space-2));
+}
+
+    .aw-event-group .aw-event {
+        padding-inline: 0;
+    }
+
+.aw-run-body {
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.aw-ok {
+    align-items: center;
+    color: var(--success);
+    display: flex;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.aw-stray {
+    display: grid;
+    gap: var(--space-1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .aw-stray li {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+.aw-queue {
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-queue[hidden] {
+        display: none;
+    }
+
+    .aw-queue.is-paused {
+        background: var(--warning-tint);
+    }
+
+    .aw-queue .btn .tbx-icon {
+        margin-right: var(--space-1);
+    }
+
+/* A question of the AI with its choices. */
+.aw-ask {
+    border: 0;
+    display: grid;
+    gap: var(--space-1);
+    margin: 0 0 var(--space-3);
+    padding: 0;
+}
+
+    .aw-ask legend {
+        float: none;
+        font-size: var(--text-md);
+        font-weight: var(--weight-medium);
+        margin: 0;
+    }
+
+.aw-ask-option {
+    align-items: flex-start;
+    display: flex;
+    gap: var(--space-2);
+}
+
+    .aw-ask-option > span {
+        display: grid;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+.aw-repos {
+    display: grid;
+    gap: var(--space-1) var(--space-3);
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+
+.aw-tab-count.is-live {
+    color: var(--accent-strong);
+}
+
+/* ------------------------------------------------------------------ the connection to Claude Code */
+
+.aw-hook-dot {
+    background: var(--muted);
+    border-radius: 50%;
+    display: inline-block;
+    height: 8px;
+    margin-right: var(--space-2);
+    width: 8px;
+}
+
+.aw-hook.is-on .aw-hook-dot {
+    background: var(--success);
+}
+
+.aw-hook-body {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.aw-hook-state {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.aw-hook-facts {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: var(--space-5);
+}
+
+.aw-hook-notify {
+    align-items: center;
+    display: flex;
+    gap: var(--space-2);
+}
+
+.aw-snippet {
+    margin: 0;
+    max-height: 260px;
+    overflow: auto;
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-snippet:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+.aw-others {
+    display: grid;
+    gap: var(--space-1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .aw-others li {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+/* ------------------------------------------------------------------ documents */
+
+.aw-docs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+.aw-doc {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    font-size: var(--text-md);
+    padding: var(--space-4);
+}
+
+    .aw-doc > pre {
+        margin: 0;
+        overflow-x: auto;
+        white-space: pre;
+    }
+
+/* ------------------------------------------------------------------ board: seven columns */
+
+.aw-board {
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: repeat(7, minmax(148px, 1fr));
+    height: max(480px, calc(100dvh - var(--aw-above, 262px)));
+    overflow-x: auto;
+    padding: var(--space-3);
+}
+
+    .aw-board[hidden] {
+        display: none;
+    }
+
+.aw-col {
+    background: var(--surface-2);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+.aw-col-head {
+    display: grid;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-2) var(--space-3);
+    margin: 0;
+}
+
+    .aw-col-head small {
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: var(--weight-regular);
+        grid-column: 1 / -1;
+    }
+
+.aw-cards {
+    display: grid;
+    gap: var(--space-2);
+    overflow-y: auto;
+    padding: 2px var(--space-2) var(--space-2);
+}
+
+.aw-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-2);
+    text-align: left;
+}
+
+    .aw-card:hover {
+        border-color: var(--line-strong);
+    }
+
+    .aw-card:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .aw-card.is-selected {
+        border-color: var(--accent);
+    }
+
+.aw-card-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.aw-card-foot {
+    align-items: flex-start;
+    color: var(--muted);
+    display: flex;
+    font-size: var(--text-xs);
+    gap: var(--space-1);
+}
+
+    .aw-card-foot.is-warning {
+        color: var(--warning);
+    }
+
+    .aw-card-foot.is-danger {
+        color: var(--danger);
+    }
+
+    .aw-card-foot.is-accent {
+        color: var(--accent-strong);
+    }
+
+    .aw-card-foot.is-success {
+        color: var(--success);
+    }
+
+    .aw-card-foot .tbx-icon {
+        margin-top: 2px;
+    }
+
+    .aw-card-foot > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+.aw-card .aw-row-top {
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+}
+
+/* The detail of a card slides in beside the board. */
+.offcanvas.tbx-sidepanel.aw-drawer {
+    --bs-offcanvas-width: min(720px, 100vw);
+}
+
+.aw-drawer .offcanvas-body {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+}
+
+    .aw-drawer .offcanvas-body .aw-detail {
+        flex: 1 1 auto;
+    }
+
+/* ------------------------------------------------------------------ first use: pick the folder */
+
+.aw-setup {
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 auto;
+    max-width: 860px;
+    width: 100%;
+}
+
+.aw-setup-result {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.aw-setup-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.aw-path {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+    .aw-path .form-control {
+        flex: 1 1 260px;
+        width: auto;
+    }
+
+.aw-promise {
+    align-items: flex-start;
+    background: var(--success-tint);
+    border-radius: var(--radius-control);
+    display: flex;
+    font-size: var(--text-md);
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-3);
+}
+
+    .aw-promise .tbx-icon {
+        color: var(--success);
+        margin-top: 3px;
+    }
+
+/* ------------------------------------------------------------------ narrow windows */
+
+@media (max-width: 1199.98px) {
+    .aw-count-sub {
+        display: none;
+    }
+}
+
+@media (max-width: 899.98px) {
+    .aw-body {
+        display: block;
+        height: auto;
+    }
+
+    .aw-list {
+        overflow: visible;
+    }
+
+    .aw-detail {
+        overflow: visible;
+    }
+
+    .aw-tabs {
+        position: static;
+    }
+
+    .aw-page:not(.has-detail) .aw-body > .aw-detail,
+    .aw-page.has-detail .aw-list-panel,
+    .aw-page.has-detail .aw-toolbar,
+    .aw-page.has-detail .aw-counts {
+        display: none;
+    }
+
+    .aw-head .aw-back.btn {
+        display: inline-flex;
+        justify-self: start;
+    }
+
+    .aw-counts {
+        grid-template-columns: repeat(6, minmax(108px, 1fr));
+        overflow-x: auto;
+    }
+
+    .aw-count {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: var(--space-1);
+        padding: var(--space-2) var(--space-3);
+    }
+
+    .aw-board {
+        height: auto;
+    }
+}
+
+@media (max-width: 599.98px) {
+    /* Seven names do not fit: only the stage of now keeps its name. */
+    .aw-stepper {
+        padding-bottom: var(--space-3);
+    }
+
+    .aw-stage-by,
+    .aw-stage:not(.is-now) .aw-stage-name {
+        display: none;
+    }
+
+    .aw-stage.is-now .aw-stage-name {
+        margin-inline: -40px;
+        white-space: nowrap;
+    }
+
+    .aw-now-main {
+        flex-basis: 200px;
+    }
+
+    .aw-toolbar .aw-folder.btn > span {
+        display: none;
+    }
+
+    .aw-now {
+        margin-inline: var(--space-3);
+    }
+
+    .aw-pane,
+    .aw-head,
+    .aw-savebar {
+        padding-inline: var(--space-3);
+    }
+
+    .aw-answers .tbx-kbd {
+        display: none;
+    }
+
+    .aw-test {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -1,0 +1,346 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
+using ToolboxWeb.Web.Data;
+using ToolboxWeb.Web.Domain;
+using ToolboxWeb.Web.Infrastructure.Agents;
+using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Ai.Cli;
+using ToolboxWeb.Web.Infrastructure.Hosting;
+using ToolboxWeb.Web.Services;
+using ToolboxWeb.Web.Services.Agents;
+using ToolboxWeb.Web.Services.Ai;
+using ToolboxWeb.Web.ViewModels.Agents;
+using ToolboxWeb.Web.ViewModels.Ai;
+
+namespace ToolboxWeb.Tests;
+
+/// <summary>
+/// Runs of the AI from the order to the report: tests/FakeCli plays Claude Code and asks the guard
+/// over real HTTP, on the real migrations and a real git repository.
+/// </summary>
+public sealed class AgentRunTests : IAsyncLifetime
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("toolkit-run-").FullName;
+    private readonly Notices _notices = new();
+    private WebApplication _app = null!;
+
+    private string Work => Path.Combine(_root, "work");
+
+    public async Task InitializeAsync()
+    {
+        Write("app/Forms/A.cs", "1");
+        Write("app/Forms/B.cs", "1");
+        Write("AGENTS.md", "rules");
+        Write("TASK/prompts/05-verification.md", "check");
+        Issue("ABC-1", locked: false);
+        Issue("ABC-2", locked: true);
+        foreach (var args in new[] { new[] { "init", "-q", "-b", "main" }, ["add", "."], ["-c", "user.name=x", "-c", "user.email=x@example.local", "commit", "-q", "-m", "start"] })
+        {
+            using var git = Process.Start(new ProcessStartInfo("git", args) { WorkingDirectory = Path.Combine(Work, "app"), RedirectStandardError = true })!;
+            await git.WaitForExitAsync();
+        }
+
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["App:Mode"] = "Desktop", ["Desktop:DataRoot"] = Path.Combine(_root, "data"), ["Desktop:ClaudeFolder"] = Path.Combine(_root, "claude") });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var services = builder.Services;
+        // A file, as in the app: runs and requests work side by side, each with a connection of its own.
+        services.AddDbContext<ApplicationDbContext>(x => x.UseSqlite($"Data Source={Path.Combine(_root, "app.db")};Pooling=False"));
+        services.AddHttpContextAccessor();
+        services.AddSingleton<ICurrentUserService>(new TestAccess.JiraPerson());
+        services.AddSingleton(typeof(IStringLocalizer<>), typeof(TestTexts<>));
+        services.AddSingleton(TestAccess.Desktop());
+        services.AddSingleton(AppModeInfo.Create(builder.Configuration, _root));
+        services.AddScoped<IAiConnectionService>(x => new AiConnectionService(x.GetRequiredService<ApplicationDbContext>(), x.GetRequiredService<ICurrentUserService>(), new AiSecretProtector(new EphemeralDataProtectionProvider()), null!, new AiCliPrograms(_ => []), TestAccess.Desktop(), new NoOpActivityLogService(), new TestTexts<ToolboxWeb.Web.SharedResource>()));
+        services.AddSingleton<IAiCliPrograms>(new Programs());
+        services.AddSingleton<AgentWorkspace>().AddSingleton<DossierStore>().AddSingleton<IGitReader, GitReader>().AddSingleton<AgentHookSetup>().AddSingleton<AgentLive>().AddSingleton<IAgentNotifier>(_notices);
+        services.AddSingleton<AgentRunProgram>().AddSingleton<WorkspacePictures>().AddSingleton<AgentRunBackup>().AddSingleton<AgentRunWorker>().AddSingleton<IDeviceOwnerService>(new Owner());
+        services.AddScoped<IAgentSessionService, AgentSessionService>().AddScoped<IAgentRunService, AgentRunService>();
+        services.AddScoped<IAgentWorkService>(x => new AgentWorkService(x.GetRequiredService<IAiConnectionService>(), TestAccess.Desktop(), x.GetRequiredService<AgentWorkspace>(), x.GetRequiredService<DossierStore>(), x.GetRequiredService<AgentHookSetup>(), x.GetRequiredService<IGitReader>(), null!, new TestTexts<ToolboxWeb.Web.SharedResource>()));
+        _app = builder.Build();
+        _app.UseMiddleware<AgentRunGateMiddleware>();
+        await _app.StartAsync();
+        _app.Services.GetRequiredService<AgentHookSetup>().ListenAt(Address);
+        await InAsync(async x =>
+        {
+            var db = x.GetRequiredService<ApplicationDbContext>();
+            await db.Database.MigrateAsync();
+            await db.Database.ExecuteSqlAsync($"""INSERT INTO "AspNetUsers" ("Id", "UserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount") VALUES ('an', 'an', 0, 0, 0, 0, 0)""");
+            await x.GetRequiredService<IAiConnectionService>().SaveRulesAsync(new AiRules { AgentWorkspace = Work });
+            return 0;
+        });
+    }
+
+    public async Task DisposeAsync()
+    {
+        Environment.SetEnvironmentVariable("FAKE_RUN", null);
+        await Worker.StopAsync(CancellationToken.None);
+        await _app.DisposeAsync();
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private string Address => _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+
+    private AgentRunWorker Worker => _app.Services.GetRequiredService<AgentRunWorker>();
+
+    private async Task<T> InAsync<T>(Func<IServiceProvider, Task<T>> work)
+    {
+        using var scope = _app.Services.CreateScope();
+        return await work(scope.ServiceProvider);
+    }
+
+    private void Write(string path, string text)
+    {
+        var full = Path.Combine(Work, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text);
+    }
+
+    private void Issue(string key, bool locked)
+    {
+        Write($"TASK/issues/ABC/{key}/01-requirement.md", "## Metadata\n\n- Source scope: app\n");
+        Write($"TASK/issues/ABC/{key}/02-analysis-and-plan.md", "## Decision Record\n\n- Decision Record confirmation hash: " + new string('a', 64) + "\n" + (locked ? "\n## Scope Lock\n\n### Allowed Changes\n\n| Repository path | Symbol |\n|---|---|\n| `app\\Forms\\A.cs` | - |\n" : string.Empty));
+        Write($"TASK/issues/ABC/{key}/03-execution-log.md", "- Source scope: app\n\n| Step | Status |\n|---|---|\n| 1 - A | Done |\n| 2 - B | Done |\n| 3 - C | Ready for approval |\n| 4 - D | Pending |\n");
+    }
+
+    private static void Play(params object[] steps) => Environment.SetEnvironmentVariable("FAKE_RUN", JsonSerializer.Serialize(steps));
+
+    private object Writing(string tool, string path, string text = "2") => tool == "Bash"
+        ? new { tool, input = new { command = $"python change.py {Path.GetFileName(path)}" }, writes = Path.Combine(Work, path), text }
+        : new { tool, input = (object)new { file_path = Path.GetFullPath(Path.Combine(Work, path)), content = text }, writes = Path.Combine(Work, path), text };
+
+    private Task<int> StartAsync(string key, string steps, string? question = null, params string[] sources) =>
+        InAsync(x => x.GetRequiredService<IAgentRunService>().StartAsync(new AgentWorkRunRequest { Key = key, Steps = steps, Question = question, Sources = [.. sources] }));
+
+    private async Task<AgentWorkRun> RunAsync(int id) => (await InAsync(x => x.GetRequiredService<IAgentRunService>().GetRunsAsync())).Single(x => x.Id == id);
+
+    private async Task<AgentWorkRun> UntilAsync(int id, Func<AgentWorkRun, bool> isThere)
+    {
+        var limit = Stopwatch.StartNew();
+        while (true)
+        {
+            var run = await RunAsync(id);
+            if (isThere(run))
+            {
+                return run;
+            }
+
+            Assert.True(limit.Elapsed < TimeSpan.FromSeconds(40), $"The run stands at {run.State} {run.Reason} {run.Answer}");
+            await Task.Delay(40);
+        }
+    }
+
+    private Task<AgentWorkRun> OverAsync(int id) => UntilAsync(id, x => AgentRunStates.IsOver(x.State));
+
+    private Task<bool> ReplyAsync(AgentWorkRun run, bool allow, string? answer = null) => InAsync(x =>
+    {
+        x.GetRequiredService<IAgentRunService>().Reply(new AgentWorkReplyRequest { Run = run.Id, Id = run.Request!.Id, Allow = allow, Answers = run.Request.Questions.ToDictionary(y => y.Question, _ => answer ?? string.Empty) });
+        return Task.FromResult(true);
+    });
+
+    [Fact]
+    public async Task A_run_stays_in_the_issues_folder_and_what_slipped_through_is_told()
+    {
+        Play(
+            Writing("Write", "TASK/issues/ABC/ABC-1/05-handover.md"),
+            Writing("Edit", "app/Forms/A.cs"),
+            Writing("Bash", "app/Forms/B.cs"),
+            new { tool = "Bash", input = new { command = "git push" } },
+            new { tool = "AskUserQuestion", input = new { questions = new[] { new { question = "Chạy test nào?", header = "Test", multiSelect = false, options = new[] { new { label = "Tất cả", description = "Lâu" } } } } } },
+            new { tool = "PowerShell", input = new { command = "Remove-Item app/Forms/A.cs" }, writes = Path.Combine(Work, "app/Forms/A.cs"), text = "gone" });
+        var id = await StartAsync("abc-1", "5");
+        var asking = await UntilAsync(id, x => x.Request is not null);
+        Assert.Equal((AgentRunStates.Running, "Chạy test nào?", "Tất cả", string.Empty), (asking.State, asking.Request!.Questions.Single().Question, asking.Request.Questions.Single().Options.Single().Label, asking.Request.Tool));
+        await ReplyAsync(asking, true, "Chỉ test xuất Excel");
+
+        var wanting = await UntilAsync(id, x => x.Request?.Tool == "PowerShell");
+        Assert.Equal("Remove-Item app/Forms/A.cs", wanting.Request!.Text);
+        await ReplyAsync(wanting, false);
+
+        var run = await OverAsync(id);
+        Assert.Equal((AgentRunStates.Done, null, "app ABC-1 Bước 5"), (run.State, run.Reason, run.Command));
+        Assert.Equal(["app ABC-1 Bước 5", "Write: ", "Edit: deny", "Bash: ", "Bash: deny", "AskUserQuestion: allow {\"Chạy test nào?\":\"Chỉ test xuất Excel\"}", "PowerShell: deny"], JsonFree(run.Answer).Split('\n'));
+        Assert.Equal(("1", "2"), (File.ReadAllText(Path.Combine(Work, "app/Forms/A.cs")), File.ReadAllText(Path.Combine(Work, "app/Forms/B.cs"))));
+        Assert.Equal([new WorkspaceChange("app", "Forms/B.cs", "outside", "changed", true)], run.Report!.Changes);
+        Assert.Equal([@"Edit: app\Forms\A.cs", "Bash: git push", "PowerShell: Remove-Item app/Forms/A.cs"], run.Report.Denied);
+        Assert.Contains(_notices.Posted, x => x.Kind == "run.outside");
+        // The copies from before: the issue and the rules.
+        Assert.True(File.Exists(Path.Combine(run.Report.Backup, "issue", "02-analysis-and-plan.md")) && File.Exists(Path.Combine(run.Report.Backup, "rules", "AGENTS.md")));
+        Assert.False(File.Exists(Path.Combine(run.Report.Backup, "issue", "05-handover.md")));
+
+        // The timeline knows the run like any other session.
+        var timeline = await InAsync(x => x.GetRequiredService<IAgentSessionService>().GetTimelineAsync("ABC-1"));
+        Assert.Equal(["prompt", "edit", "run", "ask", "run", "stop"], timeline.Select(x => x.Kind));
+    }
+
+    private static string JsonFree(string text) => System.Text.RegularExpressions.Regex.Unescape(text);
+
+    [Fact]
+    public async Task The_question_of_Step_1_was_answered_when_the_run_was_started()
+    {
+        var ask = new { tool = "AskUserQuestion", input = new { questions = new[] { new { question = "Ngoài nội dung Jira ABC-9, anh/chị có câu hỏi nào cần kiểm tra thêm không?", header = "Câu hỏi", options = new[] { new { label = "Không có câu hỏi", description = "" }, new { label = "Có, nhập ở tin nhắn tiếp theo", description = "" } } } } } };
+        Play(ask);
+        // An issue without a folder yet: Step 1 makes it.
+        Assert.Contains("Không có câu hỏi\"}", JsonFree((await OverAsync(await StartAsync("ABC-9", "1,2,3", null, "app"))).Answer));
+        var run = await OverAsync(await StartAsync("ABC-9", "1,2,3", "Có đổi màn B không?", "app"));
+        Assert.Equal((AgentRunStates.Done, "app ABC-9 Bước 1,2,3"), (run.State, run.Command));
+        Assert.Contains("Có đổi màn B không?", JsonFree(run.Answer));
+        Assert.DoesNotContain("Có đổi màn B", JsonSerializer.Serialize(await InAsync(x => x.GetRequiredService<ApplicationDbContext>().AgentRuns.AsNoTracking().ToListAsync())));
+    }
+
+    [Fact]
+    public async Task Code_is_written_in_the_approved_files_only()
+    {
+        Assert.Equal("AgentWork.Error.Run.NotLocked(ABC-1)", (await Assert.ThrowsAsync<AiUserException>(() => StartAsync("ABC-1", "4 approve"))).Message);
+        Write("app/Forms/A.cs", "not committed yet");
+        Play(Writing("Edit", "app/Forms/A.cs"), Writing("Edit", "app/Forms/B.cs"));
+        var run = await OverAsync(await StartAsync("ABC-2", "4 approve"));
+        Assert.Equal("app ABC-2 Bước 4 approve\nEdit: \nEdit: deny", run.Answer);
+        Assert.Equal([new WorkspaceChange("app", "Forms/A.cs", "scope", "changed", false)], run.Report!.Changes);
+        Assert.Equal("not committed yet", File.ReadAllText(Path.Combine(run.Report.Backup, "source", "app", "Forms", "A.cs")));
+        Assert.DoesNotContain(_notices.Posted, x => x.Kind == "run.outside");
+    }
+
+    [Fact]
+    public async Task One_after_the_other_and_each_can_be_stopped()
+    {
+        Play(new { tool = "sleep" });
+        var first = await StartAsync("ABC-1", "5");
+        await UntilAsync(first, x => x.Answer == "sleeping");
+        Play();
+        var second = await StartAsync("ABC-2", "3 confirm");
+        var third = await StartAsync("ABC-9", "1");
+        Assert.Equal("AgentWork.Error.Run.Busy(ABC-1)", (await Assert.ThrowsAsync<AiUserException>(() => StartAsync("ABC-1", "5"))).Message);
+        Assert.Equal(AgentRunStates.Queued, (await RunAsync(second)).State);
+
+        await InAsync(async x => { await x.GetRequiredService<IAgentRunService>().StopAsync(third); return 0; });
+        Assert.Equal(AgentRunStates.Stopped, (await RunAsync(third)).State);
+        await InAsync(async x => { await x.GetRequiredService<IAgentRunService>().StopAsync(first); return 0; });
+        Assert.Equal((AgentRunStates.Stopped, true), (await OverAsync(first)) is var stopped ? (stopped.State, stopped.Report is not null) : default);
+        Assert.Equal(AgentStates.Stopped, await SessionStateAsync(first));
+        Assert.Equal(AgentRunStates.Done, (await OverAsync(second)).State);
+    }
+
+    [Fact]
+    public async Task A_usage_limit_holds_the_queue_until_the_person_goes_on()
+    {
+        Play(new { tool = "limit" });
+        var first = await StartAsync("ABC-1", "5");
+        var over = await OverAsync(first);
+        Assert.Equal((AgentRunStates.Failed, "rate_limit"), (over.State, over.Reason));
+        Play();
+        var second = await StartAsync("ABC-2", "3 confirm");
+        await Task.Delay(300);
+        Assert.Equal(("rate_limit", AgentRunStates.Queued), (Worker.Paused, (await RunAsync(second)).State));
+        Worker.Resume();
+        Assert.Equal(AgentRunStates.Done, (await OverAsync(second)).State);
+    }
+
+    [Fact]
+    public async Task Nobody_else_is_let_through_the_gate()
+    {
+        using var client = new HttpClient();
+        async Task<HttpStatusCode> PostAsync(string path, string? token, string? origin = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Address + path) { Content = JsonContent.Create(new { tool_name = "Write" }) };
+            if (token is not null)
+            {
+                request.Headers.Add(AgentRunProgram.TokenHeader, token);
+            }
+
+            if (origin is not null)
+            {
+                request.Headers.Add("Origin", origin);
+            }
+
+            return (await client.SendAsync(request)).StatusCode;
+        }
+
+        foreach (var path in new[] { AgentRunProgram.GuardPath, AgentRunProgram.SignalPath, AgentRunProgram.AskPath })
+        {
+            Assert.Equal((HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden), (await PostAsync(path, null), await PostAsync(path, new string('a', 64)), await PostAsync(path, null, "http://evil.example")));
+        }
+
+        // Anything but 200 stops the tool call in Claude Code, so an ended run can do nothing more.
+        Assert.Contains("\"onFailure\":\"block\"", AgentRunProgram.Settings(Address, "x"));
+    }
+
+    [Theory]
+    [InlineData("ABC-1", "4", "AgentWork.Error.Run.Input")]
+    [InlineData("ABC-1", "5; rm", "AgentWork.Error.Run.Input")]
+    [InlineData("ABC", "1", "AgentWork.Error.Run.Input")]
+    [InlineData("ISSUE-001", "1", "AgentWork.Error.Run.Input")]
+    [InlineData("ABC-77", "5", "AgentWork.Error.NotFound")]
+    public async Task Only_the_steps_of_the_workflow_are_run(string key, string steps, string message)
+    {
+        Assert.Equal(message, (await Assert.ThrowsAsync<AiUserException>(() => StartAsync(key, steps))).Message);
+        Assert.Equal("AgentWork.Error.Run.Repo(..)", (await Assert.ThrowsAsync<AiUserException>(() => StartAsync("ABC-1", "1", null, ".."))).Message);
+    }
+
+    [Fact]
+    public async Task What_ran_when_Toolkit_closed_is_told_as_stopped()
+    {
+        await InAsync(async x =>
+        {
+            var db = x.GetRequiredService<ApplicationDbContext>();
+            db.AgentRuns.Add(new AgentRun { UserId = "an", IssueKey = "ABC-1", Steps = "5", Command = "x", SessionId = "s", State = AgentRunStates.Running, QueuedAt = DateTime.UtcNow });
+            foreach (var id in new[] { "s", "another program's" })
+            {
+                db.AgentSessions.Add(new AgentSession { UserId = "an", SessionId = id, State = AgentStates.Running, LastAt = DateTime.UtcNow });
+            }
+
+            return await db.SaveChangesAsync();
+        });
+        await Worker.StartAsync(CancellationToken.None);
+        Assert.Equal((AgentRunStates.Stopped, "closed"), (await RunAsync(1)) is var run ? (run.State, run.Reason) : default);
+        Assert.Equal([("another program's", AgentStates.Running), ("s", AgentStates.Stopped)], (await InAsync(x => x.GetRequiredService<ApplicationDbContext>().AgentSessions.AsNoTracking().ToListAsync())).Select(x => (x.SessionId, x.State)).Order());
+    }
+
+    private Task<string> SessionStateAsync(int run) => InAsync(async x =>
+    {
+        var db = x.GetRequiredService<ApplicationDbContext>();
+        return await db.AgentSessions.Where(y => y.SessionId == db.AgentRuns.First(z => z.Id == run).SessionId).Select(y => y.State).SingleAsync();
+    });
+
+    private sealed class Programs : IAiCliPrograms
+    {
+        public Task<AiCliProgram?> FindAsync(string kind, CancellationToken cancellationToken) => Task.FromResult<AiCliProgram?>(new AiCliProgram(Path.Combine(AppContext.BaseDirectory, "FakeCli.exe"), new Version(2, 1, 358)));
+
+        public Task<IReadOnlyList<AiCliStatus>> GetStatusAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class Owner : IDeviceOwnerService
+    {
+        public string? OwnerId => "an";
+
+        public Task<ApplicationUser> GetOrCreateOwnerAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class Notices : IAgentNotifier
+    {
+        public System.Collections.Concurrent.ConcurrentBag<AgentNotice> Posted { get; } = [];
+
+        public void Post(AgentNotice notice, int session, long signal) => Posted.Add(notice);
+
+        public void Say(AgentNotice notice) => Posted.Add(notice);
+    }
+}

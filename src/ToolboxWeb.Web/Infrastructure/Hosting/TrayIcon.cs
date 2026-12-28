@@ -29,6 +29,7 @@ public sealed class TrayIcon : IDisposable
     private IntPtr _icon;
     private volatile IntPtr _window;
     private volatile bool _disposed;
+    private volatile Action? _clicked;
 
     public TrayIcon(string iconFile, string tooltip, Action open, Func<IReadOnlyList<TrayMenuItem>> menu, ILogger logger)
     {
@@ -58,6 +59,29 @@ public sealed class TrayIcon : IDisposable
         {
             Remove(window);
             PostMessage(window, WmEndTray, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+
+    /// <summary>A message beside the icon; Windows 10 and later show it like any other notification.</summary>
+    public void Notify(string title, string text, Action clicked)
+    {
+        var window = _window;
+        if (window == IntPtr.Zero || _disposed)
+        {
+            return;
+        }
+
+        _clicked = clicked;
+        var data = Data(window);
+        data.Flags = NifInfo;
+        data.InfoTitle = title.Length < 64 ? title : title[..63];
+        data.Info = text.Length < 256 ? text : text[..255];
+        // Toolkit's own icon; quiet while the person shows something to others or plays full screen.
+        data.InfoFlags = NiifUser | NiifRespectQuietTime;
+        data.BalloonIcon = _icon;
+        if (!ShellNotifyIcon(NimModify, ref data))
+        {
+            _logger.LogInformation("Windows did not take the message of the icon next to the clock.");
         }
     }
 
@@ -134,6 +158,9 @@ public sealed class TrayIcon : IDisposable
                         case NinSelect:
                         case NinKeySelect:
                             _open();
+                            break;
+                        case NinBalloonUserClick:
+                            _clicked?.Invoke();
                             break;
                         case WmContextMenu:
                             var at = wParam.ToInt64();
@@ -251,13 +278,18 @@ public sealed class TrayIcon : IDisposable
     private const uint WmEndTray = 0x8000 + 2;
     private const uint NinSelect = 0x0400;
     private const uint NinKeySelect = 0x0401;
+    private const uint NinBalloonUserClick = 0x0405;
     private const uint NimAdd = 0;
+    private const uint NimModify = 1;
     private const uint NimDelete = 2;
     private const uint NimSetVersion = 4;
     private const uint NifMessage = 0x01;
     private const uint NifIcon = 0x02;
     private const uint NifTip = 0x04;
+    private const uint NifInfo = 0x10;
     private const uint NifShowTip = 0x80;
+    private const uint NiifUser = 0x04;
+    private const uint NiifRespectQuietTime = 0x80;
     private const uint NotifyIconVersion4 = 4;
     private const uint MfString = 0x0000;
     private const uint MfSeparator = 0x0800;

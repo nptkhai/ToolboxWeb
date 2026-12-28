@@ -7,6 +7,8 @@ module.exports = {
   OUT,
   LOCAL_STATE: path.join(OUT, 'state-local.json'),
   JIRA_STATE: path.join(OUT, 'state-jira.json'),
+  // The made-up workspace of the AI work screen (desktop only), written by agent-work-sample.js.
+  AGENT_WORK: path.join(OUT, 'agent-work'),
   EMAIL: process.env.TBX_UI_EMAIL || 'ui.check@example.local',
   PASSWORD: process.env.TBX_UI_PASSWORD || 'UiCheck@12345',
   // Set TBX_UI_JIRA=1 when the app runs with Jira__UseFakeData=true (Development only).

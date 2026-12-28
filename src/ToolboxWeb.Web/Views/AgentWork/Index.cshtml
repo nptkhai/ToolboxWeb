@@ -1,0 +1,168 @@
+@using System.Text.Json
+@using ToolboxWeb.Web.Constants
+@using ToolboxWeb.Web.Infrastructure.Web
+@using ToolboxWeb.Web.Services
+@using ToolboxWeb.Web.ViewModels.Agents
+@model AgentWorkPage
+@inject ICurrentUserService CurrentUser
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@*
+    AI work (docs/AI_WORK_PLAN.md, stage 3; desktop only): the issues an AI agent works on, read from
+    the workflow's files. Drawn by Content/js/agent-work.js; what comes next is decided in
+    Content/js/agent-work-rules.js. What the person answers and the results of their tests are written
+    into those files when they press for it, nothing else; a step they start here is run by Claude Code.
+*@
+@{
+    ViewData["Title"] = T["AgentWork.Title"];
+    string[] keys =
+    [
+        "Group.you", "Group.ai", "Sub.ai", "Sub.noHook", "Group.check", "Group.ready", "Group.drift", "Group.closed", "Sub.you", "Sub.none", "Sub.check", "Sub.ready", "Sub.drift", "Sub.closed", "Sub.noJira",
+        "Stage.intake", "Stage.analysis", "Stage.direction", "Stage.code", "Stage.verify", "Stage.test", "Stage.handover", "By.ai", "By.you", "By.aiWork", "By.youWork", "By.codeWork",
+        "Need.ask", "Need.permission", "Need.outside", "Need.queued", "Need.error", "Need.testfail", "Need.decide", "Need.blocked", "Need.approve", "Need.unread", "Need.verify", "Need.test", "Need.handover", "Need.confirm", "Need.next", "Need.drift", "Need.closed", "Need.hidden",
+        "Now.Label", "Now.ask", "Now.askText", "Now.permission", "Now.permissionText", "Now.stopped", "Now.stoppedText", "Now.run", "Now.queued", "Now.queuedText", "Now.outside", "Now.outsideText", "Now.outsideShow", "Now.runFailed", "Now.error", "Now.errorText", "Now.testfail", "Now.testfailText", "Now.decide", "Now.decideText", "Now.blocked", "Now.approve", "Now.approveText", "Now.unread", "Now.unreadText",
+        "Now.verify", "Now.verifyText", "Now.test", "Now.testText", "Now.handover", "Now.handoverText", "Now.confirm", "Now.confirmText", "Now.next", "Now.nextText", "Now.drift", "Now.driftText", "Now.closed", "Now.closedText",
+        "Age.today", "Age.days", "Sources.All", "Sources.Many", "Sources.None", "Sync", "SyncHint", "Jira.At", "Jira.Never", "Jira.Unknown", "Jira.Syncing", "Jira.Done", "List.Empty", "List.NoMatch", "List.ShowClosed", "List.HideClosed", "List.Skipped",
+        "ClearFilters", "Retry", "Loading", "LoadFailed", "Pick", "Back", "Priority", "Stepper", "Tabs",
+        "Tab.decisions", "Tab.scope", "Tab.changes", "Tab.tests", "Tab.ai", "Tab.docs", "Close",
+        "Doing.think", "Doing.background", "Doing.read", "Doing.search", "Doing.edit", "Doing.run", "Doing.web", "Doing.agent", "Doing.tool",
+        "Event.read", "Event.search", "Event.edit", "Event.run", "Event.ask", "Event.permission", "Event.web", "Event.agent", "Event.tool", "Event.failed", "Event.running", "Event.Looked", "Time.seconds", "Time.minutes",
+        "Session.Step", "Session.NoStep", "Session.Message", "Session.Before", "Session.Since", "Session.Nothing", "Session.None", "Session.NotConnected", "Session.Off", "Session.Privacy", "State.unknown", "State.stopped", "State.done",
+        "Fail.rate_limit", "Fail.authentication_failed", "Fail.billing_error", "Fail.server_error", "Fail.max_output_tokens", "Fail.unknown", "Fail.program", "Fail.host", "Fail.files", "Fail.check", "Fail.closed",
+        "Run.Go", "Run.Stop", "Run.Drop", "Run.Again", "Run.Seen", "Run.Approve", "Run.Started", "Run.SaveFirst", "Run.Title", "Run.Answer", "Run.AnswerNow", "Run.Denied", "Run.Backup", "Run.Resume", "Run.ResumeCopied",
+        "RunState.queued", "RunState.preparing", "RunState.running", "RunState.checking", "RunState.done", "RunState.failed", "RunState.stopped",
+        "Stray.Warning", "Stray.None", "Stray.InScope", "Stray.ScopeList", "Stray.Others", "Stray.Unread", "Stray.Named", "Stray.changed", "Stray.added", "Stray.deleted", "Stray.undone", "Stray.git",
+        "Reply.Allow", "Reply.Refuse", "Reply.Words", "Reply.Send", "Queue.Now", "Queue.StopAll", "Queue.StopAllText", "Queue.Resume", "Queue.Paused.rate_limit", "Queue.Paused.authentication_failed", "Queue.Paused.billing_error", "Queue.Paused.program",
+        "Order.Title", "Order.Key", "Order.KeyWrong", "Order.Repos", "Order.ReposHint", "Order.Steps", "Order.StepsHint", "Order.Question", "Order.QuestionHint", "Order.Go",
+        "Approve.Title", "Approve.Files", "Approve.Lost", "Approve.Promise", "Approve.Blocked", "Program.Title", "Program.Old", "Program.Missing", "Program.How", "Program.Why", "Program.Again",
+        "Live.queued", "Live.outside", "Live.ask", "Live.permission", "Live.run", "Live.stopped", "Live.idle",
+        "Hook.Button", "Hook.On", "Hook.Off", "Hook.Title", "Hook.LastSignal", "Hook.NoSignal", "Hook.Explain", "Hook.Fact.Scope", "Hook.Fact.Kept", "Hook.Fact.Closed", "Hook.AllOff", "Hook.Broken", "Hook.NoCurl", "Hook.Snippet", "Hook.SnippetOn",
+        "Hook.Notify", "Hook.Others", "Hook.OthersHint", "Hook.Connect", "Hook.Again", "Hook.Disconnect", "Hook.Connected", "Hook.Disconnected", "HookState.on", "HookState.off", "HookState.old", "HookState.broken", "Copy", "Copied", "CopyFailed", "Open.Log", "Open.File", "Root.Title", "Root.Message", "Root.Ok", "Hide", "Unhide", "Hidden",
+        "Dec.Count", "Dec.None", "Dec.NotYet", "Dec.Proposal", "Dec.Why", "Dec.Optional", "Dec.Open", "Dec.Answered", "Dec.Confirmed", "Dec.NotApplicable", "Dec.Rejected", "Dec.Unreadable", "Dec.Agreed", "Dec.AgreedNote", "Dec.Other", "Dec.Draft", "Dec.NeedsNote", "Dec.SettledHint", "Dec.AgreeSeen", "Dec.AgreeSeenHint",
+        "Answer.Go", "Answer.Label", "Answer.yes", "Answer.add", "Answer.other", "Answer.na", "Answer.Hint.add", "Answer.Hint.other", "Answer.Hint.na",
+        "Save.None", "Save.Count", "Save.Incomplete", "Save.Lines", "Save.HideLines", "Save.LinesTitle", "Save.Line", "Save.Discard", "Save.Ok", "Save.Done", "Save.Dropped",
+        "Result.Go", "Result.Label", "Result.Why", "Result.Needed", "Result.Save", "Result.Cancel", "Result.Passed", "Result.Failed", "Result.NoColumn",
+        "Copies.Title", "Copies.Hint", "Copies.At", "Copies.File", "Copies.Same", "Copies.Restore", "Copies.Confirm.Title", "Copies.Confirm.Message", "Copies.Done",
+        "Scope.None", "Scope.Checks", "Scope.Will", "Scope.Conditional", "Scope.Rest", "Scope.Locked", "Scope.Draft", "Scope.Repo", "Scope.File", "Scope.Change", "Scope.Criteria",
+        "Check.decisions.ok", "Check.decisions.no", "Check.locked.ok", "Check.locked.no", "Check.busy.ok", "Check.busy.no", "Check.open.ok", "Check.open.no", "Check.shared.ok", "Check.shared.no", "Check.script.no",
+        "Changes.None", "Changes.Open", "Changes.Files", "Changes.InScope", "Changes.OutOfScope", "Changes.OutWarning", "Changes.Shared", "Changes.Seen", "Changes.NoRepo", "Changes.Branch",
+        "Changes.Binary", "Changes.Cut", "Changes.Clean", "Changes.Script", "Changes.added", "Changes.deleted", "Changes.renamed", "Changes.Reload",
+        "Tests.Criteria", "Tests.Empty", "Tests.ByYou", "Tests.ByAi", "Tests.Expected", "Tests.Before", "Tests.Evidence", "Tests.passed", "Tests.failed", "Tests.none", "Tests.skipped", "Tests.NoTest", "Tests.Progress", "Tests.Other",
+        "Tests.Commands", "Tests.NoCommands", "Tests.Stage", "Tests.Command", "Tests.Exit", "Tests.Result", "Docs.Unreadable", "Docs.Empty",
+        "Problem.noLog", "Problem.noSteps", "Problem.stepWords", "Problem.decision", "Problem.twoFolders",
+        "Setup.Step1", "Setup.Folder", "Setup.Hint", "Setup.PickButton", "Setup.Check", "Setup.Step2", "Setup.ReadOnly", "Setup.Item", "Setup.State", "Setup.Detail", "Setup.Promise", "Setup.Start", "Setup.StartAnyway", "Setup.Cancel", "Setup.Part",
+        "Check.agents", "Check.prompts", "Check.template", "Check.issues", "Check.repos", "State.ok", "State.part", "State.missing", "Detail.agents", "Detail.prompts", "Detail.template", "Detail.issues", "Detail.issuesPart", "Detail.repos", "Detail.missing",
+        "Keys.NextPrev", "Keys.Answer", "Cmd.List", "Cmd.Board", "Cmd.Sync", "Cmd.Hook", "Cmd.Folder"
+    ];
+    var markdown = new[] { "Md.TaskDone", "Md.TaskOpen", "Md.CopyCode", "Md.Copied", "Doc.CopyFailed", "Md.Callout.note", "Md.Callout.tip", "Md.Callout.important", "Md.Callout.warning", "Md.Callout.caution" };
+    var config = new
+    {
+        workspace = Model.Workspace,
+        jiraBase = Model.JiraBaseUrl?.TrimEnd('/'),
+        canPick = Model.HasWindowsDialog,
+        prefsKey = BrowserStorageKey.ForUser("toolbox.agentWork.prefs.v1", CurrentUser.UserId),
+        jiraKey = BrowserStorageKey.ForUser("toolbox.agentWork.jira.v1", CurrentUser.UserId),
+        filesUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.FilesHtml),
+        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        text = keys.ToDictionary(k => k, k => T["AgentWork." + k].Value),
+        markdown = markdown.ToDictionary(k => k, k => T["Files." + k].Value)
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/files.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/agent-work.css" asp-append-version="true" />
+}
+
+<div class="aw-setup" data-aw-setup hidden></div>
+
+<div class="aw-page" data-aw-page hidden>
+    <div class="tbx-toolbar tbx-list-toolbar aw-toolbar" role="toolbar" aria-label="@T["AgentWork.Toolbar"]">
+        <div class="tbx-search tbx-search--sm">
+            <label class="visually-hidden" for="aw-search">@T["AgentWork.Search"]</label>
+            <tbx-icon name="search" />
+            <input class="form-control form-control-sm" id="aw-search" type="search" autocomplete="off" placeholder="@T["AgentWork.SearchPlaceholder"]" data-aw-search />
+        </div>
+        <div class="dropdown aw-source">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="@T["AgentWork.Sources"]">
+                <span data-aw-source-text></span><tbx-icon name="chevron-down" />
+            </button>
+            <div class="dropdown-menu aw-source-menu" role="group" aria-label="@T["AgentWork.Sources"]" data-aw-sources></div>
+        </div>
+        <button type="button" class="btn btn-link btn-sm aw-folder" title="@T["AgentWork.Folder"]" aria-label="@T["AgentWork.Folder"]" data-aw-folder><tbx-icon name="folder" /><span data-aw-folder-text></span></button>
+        <span class="tbx-toolbar-spacer"></span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" aria-haspopup="dialog" data-aw-act="order"><tbx-icon name="plus" />@T["AgentWork.Order.Button"]</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm aw-hook" aria-haspopup="dialog" data-aw-hook><span class="aw-hook-dot" aria-hidden="true"></span><span data-aw-hook-text>@T["AgentWork.Hook.Button"]</span></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" title="@T["AgentWork.SyncHint"]" data-aw-sync><tbx-icon name="refresh-cw" /><span aria-live="polite" data-aw-jira>@T["AgentWork.Sync"]</span></button>
+        <div class="tbx-segmented" role="group" aria-label="@T["AgentWork.View"]">
+            <button type="button" data-aw-view="list" aria-pressed="true"><tbx-icon name="list" />@T["AgentWork.View.List"]</button>
+            <button type="button" data-aw-view="board" aria-pressed="false"><tbx-icon name="kanban" />@T["AgentWork.View.Board"]</button>
+        </div>
+    </div>
+
+    <div class="aw-queue" role="status" data-aw-queue hidden></div>
+
+    <div class="tbx-panel aw-workspace">
+        <div class="aw-counts" role="group" aria-label="@T["AgentWork.Counts"]" data-aw-counts></div>
+        <div class="aw-body" data-aw-body>
+            <section class="aw-list-panel" aria-label="@T["AgentWork.List"]">
+                <div class="aw-list" data-aw-list></div>
+                <div class="aw-list-foot" data-aw-foot></div>
+            </section>
+            <partial name="_Splitter" model="@null" />
+            <section class="aw-detail" aria-label="@T["AgentWork.Detail"]" data-aw-detail></section>
+        </div>
+        <div class="aw-board" data-aw-board hidden></div>
+    </div>
+
+    <p class="tbx-shortcuts" data-shortcuts-line></p>
+</div>
+
+@* The detail of a card slides in beside the board; the host gives it the app's buttons outside the page. *@
+<div class="tbx-modal-host">
+    <div class="offcanvas offcanvas-end tbx-sidepanel aw-drawer" tabindex="-1" id="aw-drawer" aria-labelledby="aw-drawer-title" data-bs-backdrop="false" data-bs-scroll="true">
+        <div class="offcanvas-header">
+            <h2 class="offcanvas-title" id="aw-drawer-title" data-aw-drawer-title></h2>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="@T["Action.Close"]"></button>
+        </div>
+        <div class="offcanvas-body"><section class="aw-detail" aria-label="@T["AgentWork.Detail"]" data-aw-drawer></section></div>
+    </div>
+
+    <div class="modal fade aw-dialog" tabindex="-1" id="aw-run-modal" aria-labelledby="aw-run-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="aw-run-title" data-aw-run-title></h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+                </div>
+                <div class="modal-body aw-hook-body" data-aw-run-body></div>
+                <div class="modal-footer" data-aw-run-foot></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade aw-dialog" tabindex="-1" id="aw-hook-modal" aria-labelledby="aw-hook-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="aw-hook-title">@T["AgentWork.Hook.Title"]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+                </div>
+                <div class="modal-body aw-hook-body" data-aw-hook-body></div>
+                <div class="modal-footer" data-aw-hook-foot></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="agent-work-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
+
+@section Scripts {
+    <script src="~/js/jira-common.js" asp-append-version="true"></script>
+    <script src="~/js/split-pane.js" asp-append-version="true"></script>
+    <script src="~/vendor/highlightjs/js/highlight.min.js" asp-append-version="true"></script>
+    <script src="~/vendor/markdown-it/markdown-it.min.js" asp-append-version="true"></script>
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    <script src="~/js/files/files-markdown.js" asp-append-version="true"></script>
+    <script src="~/js/agent-work-rules.js" asp-append-version="true"></script>
+    <script src="~/js/agent-work.js" asp-append-version="true"></script>
+}

@@ -131,6 +131,7 @@ public sealed class JiraWorkCountRequest
 /// <param name="HasResolution">The step's screen has the Resolution field.</param>
 /// <param name="NeedsResolution">…and Jira requires it.</param>
 /// <param name="OtherRequired">Names of other required fields Toolkit cannot fill: the step is done in Jira.</param>
+/// <param name="NeedsSummary">The step's screen insists on the title: the one the issue has is sent along, unchanged.</param>
 public sealed record JiraTransitionOption(
     string Id,
     string Name,
@@ -139,7 +140,8 @@ public sealed record JiraTransitionOption(
     string ToCategory,
     bool HasResolution,
     bool NeedsResolution,
-    List<string> OtherRequired);
+    List<string> OtherRequired,
+    bool NeedsSummary = false);
 
 /// <summary>One step of a requested change: the status it leads to and, when known, the step's name.</summary>
 public sealed class JiraTransitionStep

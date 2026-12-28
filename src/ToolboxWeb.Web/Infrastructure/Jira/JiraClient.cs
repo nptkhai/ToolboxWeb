@@ -835,6 +835,7 @@ public sealed partial class JiraClient : IJiraClient
             var category = to.ValueKind == JsonValueKind.Object && to.TryGetProperty("statusCategory", out var c) ? ReadString(c, "key") : null;
             var hasResolution = false;
             var needsResolution = false;
+            var needsSummary = false;
             var other = new List<string>();
             if (item.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Object)
             {
@@ -846,6 +847,11 @@ public sealed partial class JiraClient : IJiraClient
                     {
                         hasResolution = true;
                         needsResolution = required;
+                    }
+                    else if (field.Name == "summary")
+                    {
+                        // Every issue has a title: nothing to ask for.
+                        needsSummary = required;
                     }
                     else if (required && !hasDefault)
                     {
@@ -862,18 +868,32 @@ public sealed partial class JiraClient : IJiraClient
                 category ?? string.Empty,
                 hasResolution,
                 needsResolution,
-                other));
+                other,
+                needsSummary));
         }
 
         return options;
     }
 
-    public async Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default)
+    public async Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, bool withSummary = false, CancellationToken cancellationToken = default)
     {
+        var fields = new Dictionary<string, object>();
+        if (withSummary)
+        {
+            // Read right before it is sent back, so a title changed meanwhile is kept.
+            using var issue = JsonDocument.Parse(await GetStringAsync("/rest/api/2/issue/" + Uri.EscapeDataString(issueKey) + "?fields=summary", cancellationToken));
+            fields["summary"] = ReadString(issue.RootElement.GetProperty("fields"), "summary") ?? string.Empty;
+        }
+
         var body = new Dictionary<string, object> { ["transition"] = new Dictionary<string, string> { ["id"] = transitionId } };
         if (!string.IsNullOrEmpty(resolutionId))
         {
-            body["fields"] = new Dictionary<string, object> { ["resolution"] = new Dictionary<string, string> { ["id"] = resolutionId } };
+            fields["resolution"] = new Dictionary<string, string> { ["id"] = resolutionId };
+        }
+
+        if (fields.Count > 0)
+        {
+            body["fields"] = fields;
         }
 
         var json = JsonSerializer.Serialize(body);

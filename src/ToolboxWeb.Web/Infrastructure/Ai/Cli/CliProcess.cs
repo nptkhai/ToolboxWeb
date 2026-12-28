@@ -16,6 +16,7 @@ internal static class CliProcess
     private const int MaxOutput = 4_000_000;
     private const int MaxError = 16_000;
     private static readonly TimeSpan ReadersLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StoppedLimit = TimeSpan.FromMilliseconds(200);
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     // A key or an address left in the environment would silently change who pays and who receives.
@@ -76,7 +77,7 @@ internal static class CliProcess
             await process.WaitForExitAsync(CancellationToken.None);
             // Something it started may still hold the pipes; what was read by then has to do.
             var reading = Task.WhenAll(writing, output.Done, error.Done);
-            await Task.WhenAny(reading, Task.Delay(ReadersLimit, CancellationToken.None));
+            await Task.WhenAny(reading, Task.Delay(cancellationToken.IsCancellationRequested ? StoppedLimit : ReadersLimit, CancellationToken.None));
             cancellationToken.ThrowIfCancellationRequested();
             return new CliOutput(process.ExitCode, output.Text(), error.Text());
         }

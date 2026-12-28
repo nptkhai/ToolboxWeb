@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using ToolboxWeb.Web.Infrastructure.Agents;
 
 namespace ToolboxWeb.Web.Infrastructure.Hosting;
 
@@ -234,6 +235,7 @@ public static class DesktopHost
             WriteInstance(mode, new InstanceFile(Environment.ProcessId, url), app.Logger);
             app.Logger.LogInformation("Toolkit desktop is running at {Url}; data folder {DataRoot}.", url, mode.DataRoot);
             tray.Show(url);
+            app.Services.GetRequiredService<AgentHookSetup>().ListenAt(address);
             if (app.Configuration.GetValue("Desktop:OpenBrowser", false))
             {
                 AppWindow.Open(url.TrimEnd('/') + StartPath(app.Configuration), mode.DataRoot, app.Configuration, app.Logger);

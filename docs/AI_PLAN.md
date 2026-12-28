@@ -17,6 +17,8 @@ Chủ dự án duyệt ngày 24/12/2026. Làm từng giai đoạn; xong một gi
 4. **Chữ từ Jira là dữ liệu, không phải lệnh.** Model không được cấp công cụ; câu trả lời hiện bằng `textContent`.
 5. **Không lưu nội dung gửi và nhận**, kể cả trong log. Bảng `AiRuns` chỉ có số liệu.
 
+Các nguyên tắc này áp dụng cho mọi tính năng AI đi qua `IAiTaskService`. Màn **Điều phối AI** là vùng riêng, có kế hoạch và ranh giới riêng trong `docs/AI_WORK_PLAN.md`: nó đọc hồ sơ và git trên máy, ghi câu trả lời của người dùng vào hồ sơ, nghe Claude Code báo việc đang làm, và từ giai đoạn 3 chạy Claude Code với quyền sửa mã nguồn trong phạm vi người dùng đã duyệt.
+
 ## Các giai đoạn
 
 | GĐ | Việc | Trạng thái |

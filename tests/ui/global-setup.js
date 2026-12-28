@@ -2,8 +2,85 @@
 // - a local ToolboxWeb account (registered on first run), with a little sample data;
 // - optionally a Jira session, which needs the app to run with Jira__UseFakeData=true.
 const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
 const { chromium } = require('@playwright/test');
-const { OUT, LOCAL_STATE, JIRA_STATE, EMAIL, PASSWORD, INCLUDE_JIRA, WEB_MODE, DESKTOP_MODE, FILES_ROOT } = require('./settings');
+const { OUT, LOCAL_STATE, JIRA_STATE, EMAIL, PASSWORD, INCLUDE_JIRA, WEB_MODE, DESKTOP_MODE, FILES_ROOT, AGENT_WORK } = require('./settings');
+const writeAgentWorkSample = require('./agent-work-sample');
+
+// Reports of made-up AI sessions, as Claude Code's hooks send them. Only for a copy that was started
+// with a Claude folder of its own (Desktop__ClaudeFolder in the temp folder): a check never connects
+// the settings of the person who runs it. Without it the pages show "not connected".
+async function sendAgentSessions(page, root) {
+  const post = (url, body) => page.evaluate(async ({ url, body }) => {
+    const config = JSON.parse(document.getElementById('agent-work-config').textContent);
+    const options = body ? { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: config.token }, body: JSON.stringify(body) } : {};
+    return (await (await fetch(url, options)).json()).data;
+  }, { url, body });
+  let hook = await post('/AgentWork/Hook');
+  if (!hook.status.settingsPath.toLowerCase().startsWith(fs.realpathSync.native(os.tmpdir()).toLowerCase())) {
+    console.log('AI sessions are not checked: start the copy with Desktop__ClaudeFolder in the temp folder.');
+    return;
+  }
+  if (hook.status.state !== 'on') hook = await post('/AgentWork/Hook', { connect: true, version: hook.status.version });
+  const sender = fs.readFileSync(JSON.parse(hook.status.snippet).hooks.Stop[0].hooks[0].args[2], 'utf8');
+  const target = new URL(/^url = "(.+)"$/m.exec(sender)[1]);
+  const token = /X-Toolkit-Token: (\w+)/.exec(sender)[1];
+  const send = (session, name, more) => new Promise((resolve, reject) => {
+    const body = JSON.stringify({ session_id: `${session}-${run}`, cwd: root, hook_event_name: name, ...more });
+    const request = http.request(target, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-Toolkit-Token': token } }, (answer) => {
+      answer.resume();
+      answer.on('end', () => (answer.statusCode === 200 ? resolve() : reject(new Error(`The report was refused: ${answer.statusCode}`))));
+    });
+    request.on('error', reject);
+    request.end(body);
+  });
+  // Ids of their own for each run: the same data folder may be checked again.
+  const run = Date.now().toString(36);
+  let id = 0;
+  const tool = (session, name, input, happened = 'PostToolUse', ms = 40) => send(session, happened, { tool_name: name, tool_input: input, tool_use_id: `${run}-${++id}`, duration_ms: ms, error: 'Exit code 1' });
+  const at = (file) => path.join(root, file);
+
+  await send('run', 'UserPromptSubmit', { prompt: 'app DNTUM-112 Bước 5' });
+  for (const file of ['01-requirement.md', '02-analysis-and-plan.md', '03-execution-log.md']) await tool('run', 'Read', { file_path: at(`TASK/issues/DNTUM/DNTUM-112/${file}`) });
+  await tool('run', 'Grep', { pattern: 'ExportOwn', path: at('app') });
+  await tool('run', 'Bash', { command: 'dotnet build app.sln' }, 'PostToolUseFailure', 42000);
+  await tool('run', 'Edit', { file_path: at('app/Forms/ExportForm.cs') });
+  await tool('run', 'Bash', { command: 'dotnet build app.sln' }, 'PostToolUse', 38000);
+  await send('run', 'Stop', { background_tasks: [] });
+  await send('run', 'UserPromptSubmit', { prompt: 'kiểm lại trường khác giúp tôi' });
+  await tool('run', 'PowerShell', { command: 'dotnet test app.sln --filter Export' }, 'PreToolUse');
+  await send('ask', 'UserPromptSubmit', { prompt: 'web VLUM-103 Bước 2' });
+  await tool('ask', 'AskUserQuestion', { questions: [{ question: 'Có câu hỏi bổ sung nào cho bước phân tích không?' }] }, 'PreToolUse');
+  await send('other', 'UserPromptSubmit', { prompt: 'giải thích giúp đoạn này' });
+  await send('other', 'Stop', { background_tasks: [] });
+}
+
+// Runs that were started in Toolkit, played by tests/FakeCli: one that changed a file outside its
+// scope, and one that waits for an answer. Never with a real Claude Code: a check costs nobody's plan.
+async function startAgentRuns(page) {
+  const post = (url, body) => page.evaluate(async ({ url, body }) => {
+    const config = JSON.parse(document.getElementById('agent-work-config').textContent);
+    const options = body ? { method: 'POST', headers: { 'Content-Type': 'application/json', RequestVerificationToken: config.token }, body: JSON.stringify(body) } : {};
+    return (await (await fetch(url, options)).json()).data;
+  }, { url, body });
+  const program = (await post('/AgentWork/Runner')).program;
+  if (!/fakecli\.exe$/i.test(program.path || '') || !program.isReady) {
+    console.log('Runs of the AI are not checked: start the copy with Desktop__ClaudeProgram=…\\FakeCli.exe (tests/ui/README.md).');
+    return;
+  }
+  const until = async (id, isThere) => {
+    for (let tried = 0; tried < 100; tried++) {
+      const run = (await post('/AgentWork/Live')).runs.find((x) => x.id === id);
+      if (isThere(run)) return;
+      await page.waitForTimeout(300);
+    }
+    throw new Error('A run of the sample did not get where it should.');
+  };
+  await until(await post('/AgentWork/Run', { key: 'HUFI-121', steps: '1', sources: ['web'] }), (x) => x.state === 'done');
+  await until(await post('/AgentWork/Run', { key: 'VLUM-106', steps: '5' }), (x) => x.request);
+}
 
 async function signInLocal(page, baseURL) {
   await page.goto(`${baseURL}/Identity/Account/Login`);
@@ -127,6 +204,26 @@ async function prepareDesktop(page, baseURL) {
     await page.click('[data-wf-sync-now]');
     await page.waitForSelector('[data-wf-list] [data-wf-key]', { timeout: 60_000 });
   }
+  // AI work: a made-up workspace. The first visit reads the statuses from the sample Jira by itself.
+  writeAgentWorkSample(AGENT_WORK);
+  await page.goto(`${baseURL}/ai-work.html`, { waitUntil: 'networkidle' });
+  const refused = await page.evaluate(async (folder) => {
+    const config = JSON.parse(document.getElementById('agent-work-config')?.textContent || 'null');
+    if (!config) return 'no AI work page';
+    const answer = await (await fetch('/AgentWork/Folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', RequestVerificationToken: config.token },
+      body: JSON.stringify({ path: folder })
+    })).json();
+    return answer.success ? '' : answer.message;
+  }, AGENT_WORK);
+  if (refused) {
+    throw new Error(`The sample workspace of the AI work page was refused: ${refused}`);
+  }
+  await page.goto(`${baseURL}/ai-work.html`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('[data-aw-filter="closed"]:not(.is-zero)');
+  await sendAgentSessions(page, AGENT_WORK);
+  await startAgentRuns(page);
 }
 
 module.exports = async (config) => {

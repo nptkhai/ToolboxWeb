@@ -65,6 +65,22 @@ const DESKTOP_EXTRA_PAGES = [
   { name: 'jira-assistant', path: '/assistant.html' },
   { name: 'jira-assistant-step', path: '/assistant.html', click: ['[data-as-example]', '[data-as-open] .ai-preview-title'] },
   { name: 'jira-assistant-answer', path: '/assistant.html', click: ['[data-as-example]', '[data-as-open] button', '.as-answer'] },
+  // AI work, on the made-up workspace of agent-work-sample.js.
+  { name: 'ai-work', path: '/ai-work.html' },
+  { name: 'ai-work-decisions', path: '/ai-work.html?key=VLUM-118' },
+  { name: 'ai-work-answer', path: '/ai-work.html?key=VLUM-118', click: ['#aw-answer-DEC-02-yes', '#aw-answer-DEC-01-other'] },
+  { name: 'ai-work-result', path: '/ai-work.html?key=HUFI-109', click: '[data-aw-act^="fail:"]' },
+  { name: 'ai-work-scope', path: '/ai-work.html?key=GDUM-115' },
+  { name: 'ai-work-changes', path: '/ai-work.html?key=DNTUM-112', click: '[data-aw-tab="changes"]' },
+  { name: 'ai-work-files', path: '/ai-work.html?key=VLUM-103', click: '[data-aw-tab="docs"]' },
+  { name: 'ai-work-ai', path: '/ai-work.html?key=DNTUM-112', click: '[data-aw-tab="ai"]' },
+  { name: 'ai-work-run-asks', path: '/ai-work.html?key=VLUM-106' },
+  { name: 'ai-work-run-outside', path: '/ai-work.html?key=HUFI-121' },
+  { name: 'ai-work-order', path: '/ai-work.html', click: '[data-aw-act="order"]' },
+  { name: 'ai-work-approve', path: '/ai-work.html?key=GDUM-115', click: '[data-aw-act="approve"]' },
+  { name: 'ai-work-connect', path: '/ai-work.html', click: ['[data-aw-hook]', '[data-aw-hook-body] summary'] },
+  { name: 'ai-work-board', path: '/ai-work.html', click: '[data-aw-view="board"]' },
+  { name: 'ai-work-setup', path: '/ai-work.html', click: '[data-aw-folder]' },
   { name: 'jira-requests-ai', path: '/requests.html', click: ['[data-rq-id]', '[data-ai-summary-slot] .ai-only'] },
   { name: 'jira-workflow-ai', path: '/workflow.html', click: ['[data-wf-list] [data-wf-key]', '[data-ai-summary-slot] .ai-only'] }
 ];

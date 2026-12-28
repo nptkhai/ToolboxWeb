@@ -17,6 +17,7 @@ using ToolboxWeb.Web.Data;
 using ToolboxWeb.Web.Domain;
 using ToolboxWeb.Web.Extensions;
 using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Infrastructure.Agents;
 using ToolboxWeb.Web.Infrastructure.Ai.Mcp;
 using ToolboxWeb.Web.Infrastructure.DacFx;
 using ToolboxWeb.Web.Infrastructure.Hosting;
@@ -28,6 +29,7 @@ using ToolboxWeb.Web.Infrastructure.Time;
 using ToolboxWeb.Web.Infrastructure.Web;
 using ToolboxWeb.Web.Localization;
 using ToolboxWeb.Web.Services;
+using ToolboxWeb.Web.Services.Agents;
 using ToolboxWeb.Web.Services.Backup;
 using ToolboxWeb.Web.Services.Sync;
 using ToolboxWeb.Web.ViewModels.Jira;
@@ -310,6 +312,10 @@ using (var scope = app.Services.CreateScope())
 if (appMode.IsDesktop)
 {
     await app.Services.GetRequiredService<IDeviceOwnerService>().GetOrCreateOwnerAsync();
+    // Not a hosted service: only a desktop runs the AI, and it must not start before the database is ready.
+    var agentRuns = app.Services.GetRequiredService<AgentRunWorker>();
+    await agentRuns.StartAsync(CancellationToken.None);
+    app.Lifetime.ApplicationStopping.Register(() => agentRuns.StopAsync(CancellationToken.None).GetAwaiter().GetResult());
     // Connect to Jira in the background once the app is up, so the first Jira page opens quickly.
     var desktopJira = app.Services.GetRequiredService<IDesktopJiraService>();
     app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => desktopJira.GetSessionAsync()));
@@ -366,6 +372,8 @@ if (appMode.IsDesktop)
 {
     // First: the next one signs every request in as the owner, and MCP must ask for its token.
     app.UseMiddleware<McpGateMiddleware>();
+    app.UseMiddleware<AgentHookGateMiddleware>();
+    app.UseMiddleware<AgentRunGateMiddleware>();
     app.UseMiddleware<DesktopOwnerSignInMiddleware>();
     app.UseMiddleware<DesktopLicenseMiddleware>();
 }

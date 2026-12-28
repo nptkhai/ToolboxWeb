@@ -27,7 +27,7 @@ public interface IAiConnectionService
 
     Task SaveRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
 
-    /// <summary>Saves what the person changed in the form; the switches, the estimate check, the assistant and MCP are not in it.</summary>
+    /// <summary>Saves what the person changed in the form; the switches, the estimate check, the assistant, MCP and the AI work folder are not in it.</summary>
     Task ChangeRulesAsync(AiRules rules, CancellationToken cancellationToken = default);
 
     /// <summary>The agent CLIs on this computer, and how to sign in to them.</summary>
@@ -175,6 +175,8 @@ public sealed partial class AiConnectionService(
         rules.EstimateTrial = saved.EstimateTrial;
         rules.Mcp = saved.Mcp;
         rules.AssistantAuto = saved.AssistantAuto;
+        rules.AgentWorkspace = saved.AgentWorkspace;
+        rules.AgentNotify = saved.AgentNotify;
         await SaveRulesAsync(rules, cancellationToken);
     }
 
@@ -471,6 +473,8 @@ public sealed partial class AiConnectionService(
         SourceFolder = local ? rules.SourceFolder : null,
         EstimateTrial = rules.EstimateTrial,
         AssistantAuto = rules.AssistantAuto,
+        AgentWorkspace = local ? rules.AgentWorkspace : null,
+        AgentNotify = rules.AgentNotify,
         Mcp = new McpRules { Enabled = local && rules.Mcp?.Enabled == true, ToolsOff = (rules.Mcp?.ToolsOff ?? []).Where(McpTools.IsKnown).Distinct(StringComparer.Ordinal).ToList() }
     };
 

@@ -1,0 +1,168 @@
+using ToolboxWeb.Web.Infrastructure.Agents;
+
+namespace ToolboxWeb.Web.ViewModels.Agents;
+
+// The AI work screen (/ai-work.html, Controllers/AgentWorkController.cs, docs/AI_WORK_PLAN.md).
+
+/// <param name="Workspace">Null until the person picked the folder.</param>
+/// <param name="JiraBaseUrl">Null without a Jira connection: the screen then shows the dossiers alone.</param>
+public sealed record AgentWorkPage(string? Workspace, string? JiraBaseUrl, bool HasWindowsDialog);
+
+/// <summary>An issue as the list shows it. Content/js/agent-work-rules.js decides from this what comes next.</summary>
+/// <param name="Steps">State of the steps 0 to 5 (<see cref="DossierStates"/>).</param>
+/// <param name="Waiting">Decisions nobody answered yet.</param>
+/// <param name="Unsettled">Decisions the AI has not taken over yet, answered ones among them.</param>
+/// <param name="Mine">Tests the person runs.</param>
+/// <param name="LastFailed">The last command of the log failed.</param>
+/// <param name="Problems">What could not be read (AgentWork.Problem.*).</param>
+public sealed record AgentWorkRow(
+    string Key, string Title, IReadOnlyList<string> Sources, DateTime ChangedAt, IReadOnlyList<string> Steps,
+    int Decisions, int Waiting, int Unsettled, int Mine, int MinePassed, int MineFailed, int Criteria, int Scope, bool Locked, bool LastFailed, IReadOnlyList<string> Problems);
+
+/// <param name="Rows">Null when nothing changed since the stamp the page sent.</param>
+public sealed record AgentWorkList(string Stamp, IReadOnlyList<AgentWorkRow>? Rows, int Skipped);
+
+/// <param name="Size">In bytes.</param>
+/// <param name="Readable">Text the page can show.</param>
+public sealed record AgentWorkFile(string Name, long Size, DateTime ChangedAt, bool Readable);
+
+/// <param name="Keys">Other issues, not verified yet, whose scope has the same file.</param>
+public sealed record AgentWorkShared(string Repo, string Path, IReadOnlyList<string> Keys);
+
+/// <param name="Folder">The issue's folder in full.</param>
+/// <param name="Place">The same, shown from TASK on.</param>
+/// <param name="Versions">What the files are, by name; sent back with what the person writes.</param>
+/// <param name="Copies">The files as they were before Toolkit wrote into them.</param>
+public sealed record AgentWorkDetail(
+    AgentWorkRow Row, string Folder, string Place, Dossier Dossier, IReadOnlyList<AgentWorkFile> Files, IReadOnlyList<AgentWorkShared> Shared,
+    IReadOnlyDictionary<string, string> Versions, IReadOnlyList<DossierCopy> Copies);
+
+public sealed record AgentWorkText(string Name, string Text);
+
+/// <param name="InScope">Null when the issue has no scope to compare with.</param>
+public sealed record AgentWorkChange(GitFile File, bool? InScope, IReadOnlyList<string> Shared);
+
+public sealed record AgentWorkCommit(string Hash, DateTime At, string Subject, IReadOnlyList<AgentWorkChange> Files);
+
+/// <param name="Branch">Null when the repository is not in the workspace or git cannot read it.</param>
+public sealed record AgentWorkRepo(string Repo, string? Branch, IReadOnlyList<AgentWorkChange> Files, IReadOnlyList<AgentWorkCommit> Commits);
+
+public sealed record AgentWorkCheck(string Workspace, IReadOnlyList<WorkspaceCheckItem> Items);
+
+/// <summary>What Jira says of an issue; the page keeps it in the browser.</summary>
+public sealed record AgentWorkJira(string Key, string Summary, string Status, string StatusCategory, string IssueType, string Priority);
+
+public sealed class AgentWorkFolderRequest
+{
+    public string? Path { get; set; }
+}
+
+/// <summary>One thing an agent did (Domain/AgentEvent).</summary>
+public sealed record AgentWorkEvent(long Id, int Session, DateTime At, string Kind, string Text, bool? Ok, int? DurationMs);
+
+/// <param name="Said">What it asks the person, while it waits.</param>
+/// <param name="Last">The last thing it did, or does while <see cref="AgentWorkEvent.Ok"/> is null.</param>
+public sealed record AgentWorkSession(
+    int Id, string? Key, string LinkedBy, string Folder, string? Steps, string State, string? Reason, string? Said, DateTime StartedAt, DateTime TurnAt, DateTime LastAt, AgentWorkEvent? Last);
+
+/// <param name="LastSignalAt">When an agent last reported anything.</param>
+/// <param name="Sessions">Null when nothing happened since the version the page sent; the same for <paramref name="Runs"/>.</param>
+/// <param name="Runs">What the person started here, newest first.</param>
+/// <param name="Paused">Why the queue stands still.</param>
+public sealed record AgentWorkLive(string Version, DateTime? LastSignalAt, IReadOnlyList<AgentWorkSession>? Sessions, IReadOnlyList<AgentWorkRun>? Runs = null, string? Paused = null);
+
+/// <summary>A run of the AI that was started here (Domain/AgentRun).</summary>
+/// <param name="Request">What it waits for.</param>
+/// <param name="Answer">The AI's last words; empty after Toolkit was closed.</param>
+public sealed record AgentWorkRun(
+    int Id, string Key, string Steps, string Command, string State, string? Reason, string SessionId, DateTime QueuedAt, DateTime? StartedAt, DateTime? EndedAt,
+    AgentRunRequest? Request, string Answer, AgentRunReport? Report);
+
+/// <param name="Repos">The repositories of the work folder.</param>
+public sealed record AgentWorkRunner(AgentRunner Program, IReadOnlyList<string> Repos, string? Paused);
+
+public sealed class AgentWorkRunRequest
+{
+    public string? Key { get; set; }
+
+    /// <summary>Empty takes the ones of the issue's files.</summary>
+    public List<string>? Sources { get; set; }
+    public string? Steps { get; set; }
+    public string? Question { get; set; }
+}
+
+public sealed class AgentWorkReplyRequest
+{
+    public int Run { get; set; }
+    public string? Id { get; set; }
+    public bool Allow { get; set; }
+    public Dictionary<string, string>? Answers { get; set; }
+    public string? Note { get; set; }
+}
+
+/// <param name="Id">Null for all runs, where that is allowed.</param>
+public sealed record AgentWorkRunIdRequest(int? Id);
+
+/// <param name="Notify">Messages next to the clock are on.</param>
+public sealed record AgentWorkHook(AgentHookStatus Status, bool Notify);
+
+public sealed class AgentWorkHookRequest
+{
+    /// <summary>The settings file the person was shown (AgentHookStatus.Version).</summary>
+    public string? Version { get; set; }
+    public bool Connect { get; set; }
+}
+
+public sealed class AgentWorkNotifyRequest
+{
+    public bool On { get; set; }
+}
+
+/// <summary>The person's answer to a decision.</summary>
+public sealed class AgentWorkAnswer
+{
+    public string? Id { get; set; }
+    public int Line { get; set; }
+
+    /// <summary>"yes", "add" (yes, and the note too), "other" (the note instead), "na" (does not apply, the note says why); empty takes the answer back.</summary>
+    public string? Choice { get; set; }
+
+    public string? Note { get; set; }
+}
+
+public sealed class AgentWorkAnswersRequest
+{
+    public string? Key { get; set; }
+
+    /// <summary>The file the page showed (AgentWorkDetail.Versions).</summary>
+    public string? Version { get; set; }
+
+    public List<AgentWorkAnswer>? Answers { get; set; }
+}
+
+/// <summary>The result of a test the person ran.</summary>
+public sealed class AgentWorkResultRequest
+{
+    public string? Key { get; set; }
+    public string? Version { get; set; }
+    public string? Id { get; set; }
+    public int Line { get; set; }
+    public bool Passed { get; set; }
+
+    /// <summary>What went wrong; needed when the test failed.</summary>
+    public string? Note { get; set; }
+}
+
+public sealed class AgentWorkRestoreRequest
+{
+    public string? Key { get; set; }
+    public string? Version { get; set; }
+
+    /// <summary>The copy (DossierCopy.Name).</summary>
+    public string? Name { get; set; }
+}
+
+public sealed class AgentWorkJiraRequest
+{
+    public List<string>? Keys { get; set; }
+}

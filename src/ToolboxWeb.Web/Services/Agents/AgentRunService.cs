@@ -1,0 +1,162 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
+using ToolboxWeb.Web.Data;
+using ToolboxWeb.Web.Domain;
+using ToolboxWeb.Web.Infrastructure.Agents;
+using ToolboxWeb.Web.Infrastructure.Ai;
+using ToolboxWeb.Web.Services.Ai;
+using ToolboxWeb.Web.Services.Files;
+using ToolboxWeb.Web.ViewModels.Agents;
+
+namespace ToolboxWeb.Web.Services.Agents;
+
+/// <summary>What the person does with runs of the AI: start, answer, stop, and see what came of them.</summary>
+public interface IAgentRunService
+{
+    /// <summary>Whether Claude Code can be started, the repositories to pick from, and why the queue stands still.</summary>
+    Task<AgentWorkRunner> GetRunnerAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The runs of the last day and those that are not over.</summary>
+    Task<IReadOnlyList<AgentWorkRun>> GetRunsAsync(CancellationToken cancellationToken = default);
+
+    Task<int> StartAsync(AgentWorkRunRequest? request, CancellationToken cancellationToken = default);
+
+    void Reply(AgentWorkReplyRequest? request);
+
+    Task StopAsync(int? id);
+
+    void Resume();
+
+    /// <summary>Shows the folder with the files as they were before the run.</summary>
+    Task ShowBackupAsync(int id, CancellationToken cancellationToken = default);
+}
+
+public sealed partial class AgentRunService(
+    ApplicationDbContext db,
+    ICurrentUserService currentUser,
+    IAgentWorkService work,
+    AgentWorkspace workspace,
+    AgentRunWorker worker,
+    AgentRunProgram program,
+    IStringLocalizer<SharedResource> localizer) : IAgentRunService
+{
+    internal const string Approve = "4 approve";
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly TimeSpan Shown = TimeSpan.FromHours(24);
+    private const int MaxRuns = 40;
+    private const int MaxWaiting = 20;
+    private const int MaxQuestion = 4000;
+
+    public async Task<AgentWorkRunner> GetRunnerAsync(CancellationToken cancellationToken = default)
+    {
+        var root = await RootAsync(cancellationToken);
+        return new AgentWorkRunner(await program.FindAsync(cancellationToken), AgentWorkspace.PlacesOf(root).Repos.ToList(), worker.Paused);
+    }
+
+    public async Task<IReadOnlyList<AgentWorkRun>> GetRunsAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = currentUser.UserId;
+        var since = DateTime.UtcNow - Shown;
+        var rows = await db.AgentRuns.AsNoTracking()
+            .Where(x => x.UserId == userId && (x.QueuedAt >= since || (x.State != AgentRunStates.Done && x.State != AgentRunStates.Failed && x.State != AgentRunStates.Stopped)))
+            .OrderByDescending(x => x.Id).Take(MaxRuns).ToListAsync(cancellationToken);
+        // After the rows: the worker remembers the answer before it writes that a run is over.
+        var now = worker.Snapshot().GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First());
+        return rows.Select(x =>
+        {
+            var seen = now.GetValueOrDefault(x.Id);
+            var state = seen is not null && !AgentRunStates.IsOver(x.State) && !AgentRunStates.IsOver(seen.State) ? seen.State : x.State;
+            return new AgentWorkRun(x.Id, x.IssueKey, x.Steps, x.Command, state, x.Reason, x.SessionId, Utc(x.QueuedAt), x.StartedAt is { } from ? Utc(from) : null, x.EndedAt is { } to ? Utc(to) : null,
+                seen?.Request, seen?.Answer ?? string.Empty, x.Report is null ? null : JsonSerializer.Deserialize<AgentRunReport>(x.Report, Json));
+        }).ToList();
+    }
+
+    public async Task<int> StartAsync(AgentWorkRunRequest? request, CancellationToken cancellationToken = default)
+    {
+        var root = await RootAsync(cancellationToken);
+        var key = (request?.Key ?? string.Empty).Trim().ToUpperInvariant();
+        var steps = request?.Steps ?? string.Empty;
+        var question = (request?.Question ?? string.Empty).Trim();
+        if (!DossierReader.IsKey(key) || !Steps().IsMatch(steps) || question.Length > MaxQuestion)
+        {
+            throw Fail("AgentWork.Error.Run.Input");
+        }
+
+        if (!(await program.FindAsync(cancellationToken)).IsReady)
+        {
+            throw Fail("AgentWork.Error.Run.Program", AgentRunProgram.Needed);
+        }
+
+        if (worker.IsBusy(key) || worker.Snapshot().Count(x => x.State == AgentRunStates.Queued) >= MaxWaiting)
+        {
+            throw Fail("AgentWork.Error.Run.Busy", key);
+        }
+
+        var entry = workspace.Read(root).Entries.FirstOrDefault(x => x.Dossier.Key == key);
+        var repos = AgentWorkspace.PlacesOf(root).Repos;
+        var picked = (request?.Sources ?? []).Select(x => repos.FirstOrDefault(y => y.Equals(x, StringComparison.OrdinalIgnoreCase)) ?? throw Fail("AgentWork.Error.Run.Repo", x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (entry is null && !steps.StartsWith('1'))
+        {
+            throw Fail("AgentWork.Error.NotFound");
+        }
+
+        if (entry?.Dossier.Problems.Contains("twoFolders") == true)
+        {
+            throw Fail("AgentWork.Error.Write.TwoFolders");
+        }
+
+        var scope = steps == Approve ? ScopeOf(entry!.Dossier) : [];
+        var command = AgentRunProgram.Command(picked.Count > 0 ? picked : entry?.Dossier.Sources ?? [], key, steps);
+        var run = new AgentRun { UserId = currentUser.UserId, IssueKey = key, Steps = steps, Command = command, State = AgentRunStates.Queued, SessionId = Guid.NewGuid().ToString(), QueuedAt = DateTime.UtcNow };
+        db.AgentRuns.Add(run);
+        await db.SaveChangesAsync(cancellationToken);
+        var folder = entry?.Folder ?? Path.Combine(root, AgentWorkspace.TaskFolder, "issues", key[..key.LastIndexOf('-')], key);
+        worker.Enqueue(new AgentRunOrder(run.Id, run.UserId, key, steps, command, question, run.SessionId, root, folder, scope));
+        return run.Id;
+    }
+
+    /// <summary>The approval of code: what the workflow asks for must stand in the files, not only on the screen.</summary>
+    private List<DossierPath> ScopeOf(Dossier dossier)
+    {
+        var files = dossier.Scope.Where(x => x is { Kind: DossierPath.File, Repo.Length: > 0 }).ToList();
+        return !dossier.IsLocked || dossier.Decisions.Any(x => !x.IsSettled) || files.Count == 0 ? throw Fail("AgentWork.Error.Run.NotLocked", dossier.Key) : files;
+    }
+
+    public void Reply(AgentWorkReplyRequest? request)
+    {
+        var answers = (request?.Answers ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value.Trim(), StringComparer.Ordinal);
+        if (request?.Id is null || !worker.Reply(request.Run, request.Id, new AgentRunReply(request.Allow, answers, (request.Note ?? string.Empty).Trim())))
+        {
+            throw Fail("AgentWork.Error.Run.Gone");
+        }
+    }
+
+    public Task StopAsync(int? id) => worker.StopRunAsync(id);
+
+    public void Resume() => worker.Resume();
+
+    public async Task ShowBackupAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var userId = currentUser.UserId;
+        var text = await db.AgentRuns.AsNoTracking().Where(x => x.Id == id && x.UserId == userId).Select(x => x.Report).FirstOrDefaultAsync(cancellationToken);
+        var folder = text is null ? null : JsonSerializer.Deserialize<AgentRunReport>(text, Json)?.Backup;
+        if (folder is null || !Directory.Exists(folder) || !OperatingSystem.IsWindows())
+        {
+            throw Fail("AgentWork.Error.Run.NoBackup");
+        }
+
+        Infrastructure.Files.WindowsShell.RevealInExplorer(folder);
+    }
+
+    private async Task<string> RootAsync(CancellationToken cancellationToken) => await work.GetWorkspaceAsync(cancellationToken) ?? throw Fail("AgentWork.Error.NoFolder");
+
+    private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    private AiUserException Fail(string key, params object[] values) => new(values.Length == 0 ? localizer[key].Value : localizer[key, values].Value);
+
+    // What is offered: the steps before code in order, the two confirmations, the approval and the check.
+    [GeneratedRegex(@"^(?:1|2|3|1,2|2,3|1,2,3|2 confirm|3 confirm|4 approve|5)\z")]
+    private static partial Regex Steps();
+}

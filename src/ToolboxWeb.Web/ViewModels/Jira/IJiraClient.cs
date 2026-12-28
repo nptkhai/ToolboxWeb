@@ -72,7 +72,8 @@ public interface IJiraClient : IDisposable
     Task<List<JiraTransitionOption>> GetTransitionsAsync(string issueKey, CancellationToken cancellationToken = default);
 
     /// <summary>Takes one step; the resolution (id) is sent only when given.</summary>
-    Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default);
+    /// <param name="withSummary">Send the issue's own title too (<see cref="JiraTransitionOption.NeedsSummary"/>).</param>
+    Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, bool withSummary = false, CancellationToken cancellationToken = default);
 
     // Creating subtasks (Services/JiraSubtaskService.cs).
 

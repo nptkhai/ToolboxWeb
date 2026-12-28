@@ -1,0 +1,250 @@
+// Rules of the AI work screen. Run: node --test tests/js/agent-work-rules.test.js (Node 18 or newer; nothing to install).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const rules = require('../../src/ToolboxWeb.Web/Content/js/agent-work-rules.js');
+
+const P = 'pending', D = 'done';
+const row = (more = {}) => ({
+  key: 'ABC-1', title: 'Title', sources: ['edu'], changedAt: '2026-12-20T02:00:00Z', steps: [D, D, D, 'ready', P, P],
+  decisions: 2, waiting: 0, unsettled: 0, mine: 3, minePassed: 0, mineFailed: 0, criteria: 2, scope: 1, locked: true, lastFailed: false, problems: [], ...more
+});
+const DOING = { status: 'In Developing', statusCategory: 'indeterminate' };
+const TESTING = { status: 'In Testing', statusCategory: 'indeterminate' };
+const CLOSED = { status: 'Done', statusCategory: 'done' };
+
+test('what comes next, step by step', () => {
+  const cases = [
+    ['next', { steps: [D, P, P, P, P, P] }],
+    ['next', { steps: [D, D, P, P, P, P] }],
+    ['decide', { steps: [D, D, D, 'blocked', P, P], waiting: 1, unsettled: 2 }],
+    ['confirm', { steps: [D, D, D, 'blocked', P, P], unsettled: 2 }],
+    ['blocked', { steps: [D, D, D, 'blocked', P, P] }],
+    ['blocked', { steps: [D, D, 'blocked', P, P, P] }],
+    ['approve', {}],
+    ['approve', { steps: [D, D, D, D, P, P] }],
+    ['verify', { steps: [D, D, D, 'ready', D, P] }],
+    ['error', { steps: [D, D, D, 'ready', D, P], lastFailed: true }],
+    ['test', { steps: [D, D, D, 'ready', D, D], minePassed: 1 }],
+    ['testfail', { steps: [D, D, D, 'ready', D, D], minePassed: 1, mineFailed: 1 }],
+    ['handover', { steps: [D, D, D, 'ready', D, D], minePassed: 3 }],
+    ['handover', { steps: [D, D, D, 'ready', D, D], mine: 0 }],
+    ['verify', { steps: [D, D, D, 'ready', 'skipped', P] }],
+    ['unread', { problems: ['noSteps'], steps: Array(6).fill('unknown') }],
+    ['unread', { steps: [D, D, D, 'ready', 'unknown', P] }]
+  ];
+  cases.forEach(([reason, more]) => assert.equal(rules.reasonOf(row(more), DOING), reason, JSON.stringify(more)));
+});
+
+test('Jira closes an issue and shows where the files fell behind', () => {
+  assert.equal(rules.reasonOf(row({ waiting: 2, unsettled: 2 }), CLOSED), 'closed');
+  assert.equal(rules.groupOf(row({ waiting: 2, unsettled: 2 }), TESTING), 'drift');
+  // Written and only not verified: Jira being ahead is the usual case, not a mismatch.
+  assert.equal(rules.reasonOf(row({ steps: [D, D, D, 'ready', D, P] }), TESTING), 'verify');
+  assert.equal(rules.reasonOf(row(), null), 'approve');
+});
+
+test('a failed command before the code was written is part of the analysis', () => {
+  assert.equal(rules.reasonOf(row({ lastFailed: true }), DOING), 'approve');
+});
+
+test('every issue is in exactly one group and in one stage', () => {
+  const states = [D, 'ready', 'blocked', P, 'skipped', 'unknown'];
+  let count = 0;
+  states.forEach((a) => states.forEach((b) => states.forEach((c) => states.forEach((d) => [0, 2].forEach((waiting) => [0, 1].forEach((failed) => [null, DOING, TESTING, CLOSED].forEach((jira) => {
+    const x = row({ steps: [D, a, b, c, d, failed ? D : P], waiting, unsettled: waiting, mineFailed: failed });
+    assert.ok(rules.GROUPS.includes(rules.groupOf(x, jira)));
+    const stages = rules.stagesOf(x, jira);
+    const now = stages.filter((s) => s.now).length;
+    assert.equal(now, rules.stageAt(x, jira) === 7 ? 0 : 1);
+    assert.equal(stages.findIndex((s) => s.state !== 'done'), now ? stages.findIndex((s) => s.now) : -1);
+    count += 1;
+  })))))));
+  assert.equal(count, 6 ** 4 * 2 * 2 * 4);
+});
+
+test('stages follow the steps', () => {
+  const at = (more, jira) => rules.stageAt(row(more), jira || DOING);
+  assert.equal(at({ steps: [P, P, P, P, P, P] }), 0);
+  assert.equal(at({ steps: [D, D, P, P, P, P] }), 1);
+  assert.equal(at({ steps: [D, D, D, 'blocked', P, P], unsettled: 1 }), 2);
+  assert.equal(at({ unsettled: 1 }), 2);
+  assert.equal(at({}), 3);
+  assert.equal(at({ steps: [D, D, D, 'ready', D, P] }), 4);
+  assert.equal(at({ steps: [D, D, D, 'ready', D, D] }), 5);
+  assert.equal(at({ steps: [D, D, D, 'ready', D, D], minePassed: 3 }), 6);
+  assert.equal(at({ steps: [D, D, D, 'ready', D, P] }, CLOSED), 7);
+  assert.deepEqual(rules.stagesOf(row(), DOING).map((s) => s.state), ['done', 'done', 'done', 'you', 'todo', 'todo', 'todo']);
+});
+
+test('the command is the one the workflow knows', () => {
+  const command = (more) => rules.commandOf(row(more), DOING);
+  assert.equal(command({ steps: [D, P, P, P, P, P] }), 'edu ABC-1 Bước 1,2,3');
+  assert.equal(command({ steps: [D, D, P, P, P, P], sources: ['edu', 'web'] }), 'edu,web ABC-1 Bước 2,3');
+  assert.equal(command({ unsettled: 1 }), 'edu ABC-1 Bước 3 confirm');
+  assert.equal(command({}), 'edu ABC-1 Bước 4 approve');
+  assert.equal(command({ steps: [D, D, D, 'ready', D, P] }), 'edu ABC-1 Bước 5');
+  assert.equal(command({ sources: [], steps: [D, D, D, 'ready', D, P] }), 'ABC-1 Bước 5');
+  assert.equal(command({ steps: [D, D, D, 'ready', D, D] }), '');
+});
+
+test('the list starts with what needs the person, the longest wait first', () => {
+  const item = (key, more, jira) => ({ row: row({ key, ...more }), jira: { ...DOING, ...jira } });
+  const list = [
+    item('A-1', { steps: [D, P, P, P, P, P] }),
+    item('A-2', {}, { priority: 'Low' }),
+    item('A-3', { waiting: 1, unsettled: 1, changedAt: '2026-12-22T02:00:00Z' }),
+    item('A-4', { waiting: 1, unsettled: 1 }),
+    item('A-5', {}, { priority: 'High' })
+  ];
+  assert.deepEqual(list.sort(rules.compare).map((x) => x.row.key), ['A-4', 'A-3', 'A-5', 'A-2', 'A-1']);
+});
+
+test('days are counted by the calendar', () => {
+  assert.equal(rules.daysSince(new Date(2026, 11, 27, 23, 50), new Date(2026, 11, 28, 0, 10)), 1);
+  assert.equal(rules.daysSince(new Date(2026, 11, 28, 1, 0), new Date(2026, 11, 28, 23, 0)), 0);
+  assert.equal(rules.daysSince(new Date(2026, 11, 29), new Date(2026, 11, 28)), 0);
+});
+
+test('checks before the approval', () => {
+  const ids = (checks) => checks.filter((c) => !c.ok).map((c) => c.id);
+  assert.deepEqual(ids(rules.approvalChecks(row(), { open: [] })), []);
+  assert.deepEqual(ids(rules.approvalChecks(row({ unsettled: 1, locked: false }), { shared: ['ABC-2'], open: ['a.cs'], scripts: ['08.sql'] })), ['decisions', 'locked', 'open', 'shared', 'script']);
+  // git not read yet: nothing is said about open files.
+  assert.ok(!rules.approvalChecks(row()).some((c) => c.id === 'open'));
+});
+
+// ------------------------------------------------------------------ answers
+
+const decision = (more = {}) => ({ id: 'DEC-01', topic: 'Topic', question: 'Which?', proposal: 'This.', more: [], status: 'Open', ticked: false, note: '', line: 9, ...more });
+
+test('the row of a decision says which of the four answers was given', () => {
+  const cases = [
+    [{}, '', ''],
+    [{ ticked: true }, 'yes', ''],
+    [{ ticked: true, note: 'and more' }, 'add', 'and more'],
+    [{ note: 'the other column' }, 'other', 'the other column'],
+    [{ note: 'Không áp dụng: một nhóm' }, 'na', 'một nhóm'],
+    [{ note: 'Không áp dụng – chỉ một nhóm' }, 'na', 'chỉ một nhóm'],
+    [{ note: 'Not applicable' }, 'na', ''],
+    [{ status: 'Rejected', note: 'Missing replacement answer' }, '', ''],
+    [{ status: 'Rejected', note: 'the other column' }, 'other', 'the other column']
+  ];
+  cases.forEach(([more, choice, note]) => assert.deepEqual(rules.answerOf(decision(more)), { choice, note }, JSON.stringify(more)));
+});
+
+test('an answer that needs a text is not complete without one', () => {
+  assert.deepEqual(rules.CHOICES.map((choice) => rules.isComplete({ choice, note: '  ' })), [true, false, false, false]);
+  assert.ok(rules.CHOICES.every((choice) => rules.isComplete({ choice, note: 'x' })));
+  assert.ok(rules.isComplete({ choice: '', note: '' }), 'taking an answer back needs no text');
+});
+
+test('only a different answer counts as a change', () => {
+  assert.ok(rules.isSameAnswer({ choice: 'yes', note: 'typed, then not used' }, { choice: 'yes', note: '' }));
+  assert.ok(rules.isSameAnswer({ choice: 'other', note: ' b ' }, { choice: 'other', note: 'b' }));
+  assert.ok(!rules.isSameAnswer({ choice: 'other', note: 'b' }, { choice: 'add', note: 'b' }));
+  assert.ok(!rules.isSameAnswer({ choice: '', note: '' }, { choice: 'yes', note: '' }));
+});
+
+test('an answer belongs to the question that was read', () => {
+  const mark = rules.questionMark(decision());
+  assert.equal(rules.questionMark(decision({ status: 'Proposed', ticked: true, note: 'x', line: 40, evidence: 'more' })), mark);
+  ['topic', 'question', 'proposal'].forEach((name) => assert.notEqual(rules.questionMark(decision({ [name]: 'new' })), mark, name));
+  assert.notEqual(rules.questionMark(decision({ more: [{ name: 'Proposed target', value: 'B' }] })), mark);
+});
+
+// ------------------------------------------------------------------ sessions of the AI
+
+const NOW = new Date('2026-12-28T10:00:00Z');
+const ago = (minutes) => new Date(NOW - minutes * 60000).toISOString();
+const session = (state, minutes = 0, more = {}) => ({ id: 1, key: 'ABC-1', state, steps: '1,2,3', lastAt: ago(minutes), last: null, ...more });
+
+test('a session is shown as long as its silence can mean work', () => {
+  const cases = [
+    ['ask', session('asking', 300)], ['permission', session('permission', 5)], ['stopped', session('failed', 60)],
+    ['run', session('running', 14)], [null, session('running', 16)],
+    ['run', session('running', 90, { last: { kind: 'run', ok: null } })], [null, session('running', 90, { last: { kind: 'run', ok: true } })],
+    [null, session('running', 121, { last: { kind: 'run', ok: null } })], ['run', session('background', 90)],
+    [null, session('asking', 13 * 60)], [null, session('idle')], [null, session('ended')], [null, session('stopped')]
+  ];
+  cases.forEach(([expected, x]) => assert.equal(rules.liveReason(x, NOW), expected, JSON.stringify(x)));
+});
+
+test('of several sessions the one that needs the person counts', () => {
+  const list = [session('running', 0, { id: 1 }), session('asking', 9, { id: 2 }), session('failed', 1, { id: 3 }), session('asking', 0, { id: 4, key: 'ABC-2' })];
+  assert.equal(rules.liveOf(list, 'ABC-1', NOW).id, 2);
+  assert.equal(rules.liveOf([session('failed', 1, { id: 3 }), session('running', 5, { id: 5 }), session('running', 2, { id: 6 })], 'ABC-1', NOW).id, 6);
+  assert.equal(rules.liveOf(list, 'ABC-3', NOW), null);
+  assert.equal(rules.liveOf([session('idle')], 'ABC-1', NOW), null);
+});
+
+test('what a session does goes before what the files say', () => {
+  const waiting = row({ steps: [D, D, D, 'blocked', P, P], waiting: 1, unsettled: 1 });
+  assert.equal(rules.groupOf(waiting, DOING, session('running'), NOW), 'ai');
+  assert.equal(rules.reasonOf(waiting, DOING, session('asking'), NOW), 'ask');
+  assert.equal(rules.reasonOf(waiting, DOING, session('failed'), NOW), 'stopped');
+  assert.equal(rules.reasonOf(waiting, DOING, session('idle'), NOW), 'decide');
+  assert.equal(rules.reasonOf(waiting, DOING, null, NOW), 'decide');
+  assert.equal(rules.commandOf(waiting, DOING, { ...session('running'), lastAt: new Date().toISOString() }), '', 'no command while the AI works on it');
+  const ask = { row: row(), jira: DOING, live: { ...session('asking'), lastAt: new Date().toISOString() } };
+  assert.ok(rules.compare(ask, { row: row({ key: 'ABC-2', mineFailed: 1, steps: [D, D, D, D, D, D] }), jira: DOING, live: null }) < 0);
+});
+
+test('two issues do not write code in one repository at once', () => {
+  const rows = [row(), row({ key: 'ABC-2', sources: ['web', 'edu'] }), row({ key: 'ABC-3', sources: ['web'] })];
+  const coding = (key, more) => session('running', 0, { key, steps: '4 approve', ...more });
+  assert.deepEqual(rules.busyWith(rows[0], rows, [coding('ABC-2'), coding('ABC-3')], NOW), ['ABC-2']);
+  assert.deepEqual(rules.busyWith(rows[0], rows, [coding('ABC-1'), coding('ABC-2', { steps: '1,2,3' }), coding('ABC-2', { state: 'idle' })], NOW), []);
+  const checks = (busy) => rules.approvalChecks(row(), { busy }).find((x) => x.id === 'busy');
+  assert.equal(checks(null), undefined);
+  assert.deepEqual([checks([]).ok, checks(['ABC-2']).ok, checks(['ABC-2']).keys], [true, false, ['ABC-2']]);
+});
+
+test('events become turns, the newest first, and looking around is one line', () => {
+  let id = 0;
+  const event = (kind, text = '', at = 1) => ({ id: ++id, session: at, at: ago(100 - id), kind, text, ok: null, durationMs: null });
+  const turns = rules.turnsOf([
+    event('read', 'before.md'), event('prompt', '1,2,3'), event('read', 'a'), event('search', 'b'), event('read', 'c'), event('edit', 'd'), event('read', 'e'), event('stop'), event('end'),
+    event('prompt', '', 2), event('prompt', '3 confirm'), event('run', 'x'), event('failed', 'rate_limit')
+  ]);
+  assert.deepEqual(turns.map((x) => [x.session, x.steps, x.asked, x.end?.kind ?? null, x.items.map((y) => y.events.length)]), [
+    [1, '3 confirm', true, 'failed', [1]], [2, '', true, null, []], [1, '1,2,3', true, 'stop', [3, 1, 1]], [1, '', false, null, [1]]
+  ]);
+  assert.deepEqual(rules.turnsOf([]), []);
+});
+
+// ------------------------------------------------------------------ runs that were started here
+
+const run = (state, more = {}) => ({ id: 1, key: 'ABC-1', steps: '5', state, reason: null, queuedAt: ago(5), startedAt: ago(4), request: null, report: null, ...more });
+const stray = (place) => ({ changes: [{ repo: 'edu', path: 'a.cs', place, change: 'changed' }], denied: [], unread: [] });
+
+test('a run of Toolkit says how an issue stands until the person saw how it ended', () => {
+  const reason = (x, seen = false) => { const live = rules.liveOf([], 'ABC-1', NOW, [x], () => seen); return live ? rules.reasonOf(row(), DOING, live, NOW) : null; };
+  const cases = [
+    ['queued', run('queued')], ['run', run('preparing')], ['run', run('running')], ['run', run('checking')],
+    ['ask', run('running', { request: { id: 'q', questions: [{}] } })], ['permission', run('running', { request: { id: 'p', questions: [] } })],
+    ['stopped', run('failed')], [null, run('stopped')], [null, run('done')], [null, run('done', { report: stray('scope') })], [null, run('done', { report: stray('other') })],
+    ['outside', run('done', { report: stray('outside') })], ['outside', run('stopped', { report: stray('rules') })], ['outside', run('failed', { report: stray('outside') })]
+  ];
+  cases.forEach(([expected, x]) => assert.equal(reason(x), expected, JSON.stringify(x)));
+  assert.equal(reason(run('done', { report: stray('outside') }), true), null, 'seen');
+  assert.equal(reason(run('running'), true), 'run', 'a run that goes on is not hidden');
+  assert.deepEqual(['queued', 'run', 'outside'].map((x) => rules.groupOf(row(), DOING, rules.liveOf([], 'ABC-1', NOW, [{ queued: run('queued'), run: run('running'), outside: run('done', { report: stray('outside') }) }[x]]), NOW)), ['ai', 'ai', 'you']);
+});
+
+test('only the last run of an issue counts, with what its session did last', () => {
+  const runs = [run('done', { id: 2 }), run('failed', { id: 1 })];
+  assert.equal(rules.liveOf([], 'ABC-1', NOW, runs), null);
+  const live = rules.liveOf([session('running', 0, { id: 7, last: { kind: 'read', text: 'a.cs', ok: true } })], 'ABC-1', NOW, [run('running', { id: 3, steps: '3 confirm' })]);
+  assert.deepEqual([live.id, live.run.id, live.steps, live.last.text], [7, 3, '3 confirm', 'a.cs']);
+  assert.equal(rules.liveOf([session('asking')], 'ABC-1', NOW, runs).run, undefined, 'a session in Claude Code after the run');
+});
+
+test('Toolkit runs what the command says', () => {
+  const steps = (more) => rules.runSteps(row(more), DOING);
+  assert.equal(steps({ steps: [D, P, P, P, P, P] }), '1,2,3');
+  assert.equal(steps({ steps: [D, D, D, 'blocked', P, P], unsettled: 1 }), '3 confirm');
+  assert.equal(steps({}), '4 approve');
+  assert.equal(steps({ steps: [D, D, D, 'ready', D, P] }), '5');
+  assert.equal(steps({ steps: [D, D, D, 'ready', D, D], minePassed: 3 }), '');
+  assert.deepEqual(rules.busyWith(row(), [row(), row({ key: 'ABC-2' })], [], NOW, [run('queued', { key: 'ABC-2', steps: '4 approve' })]), ['ABC-2']);
+});

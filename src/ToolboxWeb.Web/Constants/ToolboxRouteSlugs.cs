@@ -24,6 +24,7 @@ public static class ToolboxRouteSlugs
         public const string JiraTree = "project-tree";
         public const string JiraSearch = "search";
         public const string Assistant = "assistant";
+        public const string AgentWork = "ai-work";
         public const string TextCompare = "text-compare";
         public const string CodePlayground = "code-playground";
         public const string CodePlaygroundRun = "code-playground/run.html";
@@ -59,6 +60,7 @@ public static class ToolboxRouteSlugs
         public const string JiraTree = "project-tree.html";
         public const string JiraSearch = "search.html";
         public const string Assistant = "assistant.html";
+        public const string AgentWork = "ai-work.html";
         public const string TextCompare = "text-compare.html";
         public const string CodePlayground = "code-playground.html";
         public const string Files = "files.html";
@@ -124,6 +126,7 @@ public static class ToolboxRouteSlugs
         public const string JiraTreeHtml = "jira-tree-html";
         public const string JiraSearchHtml = "jira-search-html";
         public const string AssistantHtml = "assistant-html";
+        public const string AgentWorkHtml = "ai-work-html";
 
         /// <summary>The first screen of a Jira account: after signing in, "/" and the logo. Task management (owner decision 2026-12-25; Requests before that).</summary>
         public const string JiraHomeHtml = JiraWorklistHtml;

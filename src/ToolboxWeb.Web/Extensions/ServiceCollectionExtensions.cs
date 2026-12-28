@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using ToolboxWeb.Web.Infrastructure.Agents;
 using ToolboxWeb.Web.Infrastructure.Ai;
 using ToolboxWeb.Web.Infrastructure.Ai.Cli;
 using ToolboxWeb.Web.Infrastructure.Ai.Mcp;
@@ -10,6 +11,7 @@ using ToolboxWeb.Web.Infrastructure.SqlProfiler;
 using ToolboxWeb.Web.Infrastructure.SqlSchema;
 using ToolboxWeb.Web.Infrastructure.Sync;
 using ToolboxWeb.Web.Services;
+using ToolboxWeb.Web.Services.Agents;
 using ToolboxWeb.Web.Services.Ai;
 using ToolboxWeb.Web.Services.Ai.Mcp;
 using ToolboxWeb.Web.Services.Backup;
@@ -92,6 +94,21 @@ public static class ServiceCollectionExtensions
         services.AddScoped<McpCaller>();
         services.AddScoped<IMcpAccessService, McpAccessService>();
         services.AddScoped<IMcpToolHost, McpJiraTools>();
+
+        // The AI work screen (docs/AI_WORK_PLAN.md, desktop only): what was read from the workspace outlives a page request.
+        services.AddSingleton<AgentWorkspace>();
+        services.AddSingleton<DossierStore>();
+        services.AddSingleton<IGitReader, GitReader>();
+        services.AddScoped<IAgentWorkService, AgentWorkService>();
+        services.AddSingleton<AgentHookSetup>();
+        services.AddSingleton<AgentLive>();
+        services.AddSingleton<IAgentNotifier, AgentNotifier>();
+        services.AddScoped<IAgentSessionService, AgentSessionService>();
+        services.AddSingleton<AgentRunProgram>();
+        services.AddSingleton<WorkspacePictures>();
+        services.AddSingleton<AgentRunBackup>();
+        services.AddSingleton<AgentRunWorker>();
+        services.AddScoped<IAgentRunService, AgentRunService>();
 
         services.AddOptions<SqlSchemaOptions>().BindConfiguration("SchemaCompare");
         services.AddOptions<ToolboxWeb.Web.Infrastructure.Files.FilesOptions>().BindConfiguration("Files");

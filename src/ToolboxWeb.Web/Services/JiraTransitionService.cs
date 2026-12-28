@@ -136,7 +136,7 @@ public sealed partial class JiraTransitionService : IJiraTransitionService
                         break;
                     }
 
-                    await session.Client.TransitionAsync(key, option.Id, option.HasResolution ? request.ResolutionId : null, cancellationToken);
+                    await session.Client.TransitionAsync(key, option.Id, option.HasResolution ? request.ResolutionId : null, option.NeedsSummary, cancellationToken);
                     statusNames[option.ToStatusId] = option.ToStatus;
                     path.Add(option.ToStatus);
                     done++;

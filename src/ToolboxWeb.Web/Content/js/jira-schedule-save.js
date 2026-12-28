@@ -42,6 +42,8 @@
         const unknown = new Map();   // task id → what was sent and never answered, for the next time the dialog opens
 
         const made = (row) => row.state === 'created';
+        /** Its subtask is there, but the parent did not get to work yet. */
+        const stuck = (row) => made(row) && Boolean(row.move) && row.move.state !== 'running' && !row.move.ok;
         const stopped = () => now.creates.some((row) => row.state === 'unknown');
 
         // -------------------------------------------------------------- open
@@ -134,12 +136,21 @@
             else unknown.delete(task.id);
             // Looked for and not there: it can be sent again.
             if (row.state === 'missing') row.sent = null;
-            if (!made(row)) return;
-            const route = form && form.parentStatus !== row.parent.status ? null : routeOf(row);
-            if (!route) return;
+            if (made(row) && !(form && form.parentStatus !== row.parent.status)) await moveParent(row);
+        }
+
+        async function moveParent(row) {
+            const route = routeOf(row);
+            if (!route) {
+                // Tried before, and it is there by now.
+                if (row.move && lower(row.parent.status) === lower(row.move.name)) row.move = { name: row.move.name, ok: true };
+                return;
+            }
             row.move = { state: 'running', name: route.to.name };
             render();
-            row.move = Object.assign({ name: route.to.name }, await mover.write({ issue: row.parent, route }));
+            const result = await mover.write({ issue: row.parent, route });
+            if (result.issue) row.parent = Object.assign({}, row.parent, result.issue);
+            row.move = Object.assign({ name: route.to.name }, result);
         }
 
         async function saveAll(rows, changeFor) {
@@ -168,6 +179,7 @@
             current.phase = 'running';
             render();
             const ready = (row) => row.status === 'ready' && !made(row);
+            for (const row of current.creates.filter(stuck)) await moveParent(row);
             for (const row of current.creates.filter(ready)) {
                 await createOne(row);
                 if (row.state === 'unknown') break;
@@ -245,7 +257,7 @@
         const total = () => usable().length + now.changes.length + now.parents.filter((x) => !now.skip.has(x.parent.key)).length;
         const finished = () => now.creates.filter(made).length + now.changes.concat(now.parents.filter((x) => !now.skip.has(x.parent.key))).filter((x) => x.state === 'saved').length;
         /** Something that another press of the button could still write. */
-        const again = () => usable().some((row) => !made(row)) || now.changes.concat(now.parents.filter((x) => !now.skip.has(x.parent.key))).some((x) => x.state === 'failed');
+        const again = () => usable().some((row) => !made(row) || stuck(row)) || now.changes.concat(now.parents.filter((x) => !now.skip.has(x.parent.key))).some((x) => x.state === 'failed');
 
         function render() {
             if (!now) return;

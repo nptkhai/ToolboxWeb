@@ -109,13 +109,15 @@ public sealed partial class FakeJiraClient
             // One sample step asks for a field Toolkit cannot fill, to show the "do it in Jira" case.
             var other = workflow == "Us Ongoing Workflow v1.0" && to.Name == "Done" ? new List<string> { "Fix Version/s" } : [];
             options.Add(new JiraTransitionOption(
-                (index * 100 + i + 11).ToString(CultureInfo.InvariantCulture), step[(colon + 1)..], to.Id, to.Name, to.Category, done, done, other));
+                (index * 100 + i + 11).ToString(CultureInfo.InvariantCulture), step[(colon + 1)..], to.Id, to.Name, to.Category, done, done, other,
+                // As the company's Jira does: the screen of this step insists on the title.
+                NeedsSummary: to.Name == "In Developing"));
         }
 
         return options;
     }
 
-    public Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, CancellationToken cancellationToken = default)
+    public Task TransitionAsync(string issueKey, string transitionId, string? resolutionId, bool withSummary = false, CancellationToken cancellationToken = default)
     {
         lock (_workLock)
         {
@@ -131,6 +133,11 @@ public sealed partial class FakeJiraClient
             if (option.OtherRequired.Count > 0)
             {
                 throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[],\"errors\":{\"fixVersions\":\"Fix Version/s is required.\"}}");
+            }
+
+            if (option.NeedsSummary && !withSummary)
+            {
+                throw new InvalidOperationException("Jira API lỗi 400: {\"errorMessages\":[],\"errors\":{\"summary\":\"You must specify a summary of the issue.\"}}");
             }
 
             if (option.NeedsResolution && string.IsNullOrEmpty(resolutionId))

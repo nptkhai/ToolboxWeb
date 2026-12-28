@@ -30,6 +30,12 @@ public sealed class AiRules
 
     /// <summary>What AI apps may ask Toolkit; changed by McpAccessService only.</summary>
     public McpRules Mcp { get; set; } = new();
+
+    /// <summary>The folder of the AI work screen (docs/AI_WORK_PLAN.md); changed by AgentWorkService only.</summary>
+    public string? AgentWorkspace { get; set; }
+
+    /// <summary>A message next to the clock when an agent asks, is done or fails; changed by AgentWorkService only.</summary>
+    public bool AgentNotify { get; set; } = true;
 }
 
 /// <summary>Toolkit's MCP server (Services/Ai/Mcp). It also needs <see cref="AiRules.Enabled"/>: one switch stops everything.</summary>

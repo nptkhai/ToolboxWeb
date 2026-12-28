@@ -59,6 +59,16 @@ public sealed class DesktopTray(
         }
     }
 
+    /// <summary>A message of Windows from this icon; a click on it brings the window to the front, or opens one on <paramref name="path"/>.</summary>
+    /// <param name="key">Text key of the message, with ".Title" for its first line.</param>
+    public void Notify(string key, string argument, string path)
+    {
+        if (OperatingSystem.IsWindows() && _icon is TrayIcon icon)
+        {
+            icon.Notify(string.Format(CultureInfo.InvariantCulture, Text(key + ".Title"), argument), Text(key), () => Open(path));
+        }
+    }
+
     public void Dispose() => Interlocked.Exchange(ref _icon, null)?.Dispose();
 
     private static string LanguageFor(string culture) =>
@@ -74,7 +84,9 @@ public sealed class DesktopTray(
         new(Text("Desktop.Exit"), () => _ = Task.Run(QuitAsync))
     ];
 
-    private void Open()
+    private void Open() => Open(string.Empty);
+
+    private void Open(string path)
     {
         if (AppWindow.TryBringToFront(mode.DataRoot))
         {
@@ -88,7 +100,7 @@ public sealed class DesktopTray(
         }
 
         _openedAt = now;
-        AppWindow.Open(_url, mode.DataRoot, configuration, logger);
+        AppWindow.Open(_url.TrimEnd('/') + path, mode.DataRoot, configuration, logger);
         _ = Task.Run(() => AppWindow.JoinTaskbarIconAsync(mode.DataRoot, logger));
     }
 

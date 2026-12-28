@@ -67,6 +67,8 @@ npx playwright install chromium
 | `TBX_UI_JIRA` | (trống) | Đặt `1` để kiểm tra cả các trang Jira (cần `Jira__UseFakeData=true`) |
 | `TBX_UI_MODE` | (trống) | Đặt `web` khi app chạy `App__Mode=Web`: chỉ đăng nhập Jira, kiểm tra trang đăng nhập, các trang Jira và Hẹn giờ. Dùng một `TBX_UI_OUT` riêng để ảnh mốc không lẫn với bản Server |
 | `TBX_UI_MODE=desktop` | | Khi app chạy `--desktop` với `Jira__UseFakeData=true` và `Ai__UseFakeData=true`: không đăng nhập, kiểm tra các trang Jira, trang Cài đặt và tab Kết nối AI của Danh mục. Dùng một `TBX_UI_OUT` riêng, và `--Desktop:DataRoot` trỏ tới một thư mục tạm để không đụng dữ liệu thật |
+| `Desktop__ClaudeFolder` (đặt cho app, không phải cho bộ kiểm) | | Thư mục tạm thay cho `~/.claude`. Có nó thì bộ kiểm nối hook và gửi phiên AI giả để xem tab AI của màn Điều phối AI; không có thì các trang đó hiện trạng thái chưa nối. Đừng trỏ vào thiết lập thật |
+| `Desktop__ClaudeProgram`, `FAKE_VERSION`, `FAKE_RUN` (đặt cho app) | | `FakeCli.exe` của `tests/FakeCli`, phiên bản giả (từ `2.1.295`) và kịch bản JSON theo mã issue (`HUFI-121` đổi một tệp ngoài phạm vi, `VLUM-106` hỏi một câu). Có chúng thì bộ kiểm xem được lượt chạy AI trên màn Điều phối AI. Bộ kiểm không bao giờ chạy Claude Code thật |
 | `TBX_UI_FILES_ROOT` | (trống) | Đường dẫn một thư mục mẫu để kiểm tra trang **Tệp & Thư mục**. App phải cho tài khoản thử dùng màn hình này (`Files__AllowedUsers__0=ui.check@example.local`, `Files__AllowedFolders__0=<thư mục chứa nó>`); bộ kiểm tra tự thêm thư mục làm gốc và mở tệp `.md` đầu tiên. Để trống thì bỏ qua trang này |
 | `TBX_UI_TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ của trình duyệt khi kiểm tra |
 

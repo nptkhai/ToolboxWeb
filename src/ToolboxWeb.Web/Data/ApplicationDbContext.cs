@@ -26,6 +26,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<AiSettings> AiSettings => Set<AiSettings>();
     public DbSet<AiRun> AiRuns => Set<AiRun>();
     public DbSet<AiMcpClient> AiMcpClients => Set<AiMcpClient>();
+    public DbSet<AgentSession> AgentSessions => Set<AgentSession>();
+    public DbSet<AgentEvent> AgentEvents => Set<AgentEvent>();
+    public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
     public DbSet<SyncDevice> SyncDevices => Set<SyncDevice>();
     public DbSet<SyncRequest> SyncRequests => Set<SyncRequest>();
     public DbSet<SyncBaseItem> SyncBaseItems => Set<SyncBaseItem>();
@@ -185,6 +188,43 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(x => x.LastTool).HasMaxLength(40);
             entity.HasIndex(x => x.TokenHash).IsUnique();
             entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AgentSession>(entity =>
+        {
+            entity.Property(x => x.SessionId).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Folder).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.IssueKey).HasMaxLength(60);
+            entity.Property(x => x.LinkedBy).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Steps).HasMaxLength(40);
+            entity.Property(x => x.State).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(80);
+            entity.HasIndex(x => new { x.UserId, x.SessionId }).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.LastAt });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AgentEvent>(entity =>
+        {
+            entity.Property(x => x.IssueKey).HasMaxLength(60);
+            entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Text).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.ToolUseId).HasMaxLength(80);
+            entity.HasIndex(x => new { x.AgentSessionId, x.Id });
+            entity.HasIndex(x => new { x.IssueKey, x.Id });
+            entity.HasOne(x => x.Session).WithMany().HasForeignKey(x => x.AgentSessionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AgentRun>(entity =>
+        {
+            entity.Property(x => x.IssueKey).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.Steps).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Command).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.State).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(80);
+            entity.Property(x => x.SessionId).HasMaxLength(80).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.QueuedAt });
             entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

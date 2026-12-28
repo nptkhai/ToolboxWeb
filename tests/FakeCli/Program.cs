@@ -7,10 +7,15 @@ using System.Text.Json;
 Console.OutputEncoding = new UTF8Encoding(false);
 Console.InputEncoding = new UTF8Encoding(false);
 var isCodex = args[0] == "exec";
+if (args.Contains("--permission-prompt-tool"))
+{
+    return await PlayRunAsync(args);
+}
+
 switch (args[0])
 {
     case "--version":
-        Console.WriteLine("fake-cli 1.20.3 (test)");
+        Console.WriteLine($"fake-cli {Environment.GetEnvironmentVariable("FAKE_VERSION") ?? "1.20.3"} (test)");
         return 0;
     case "login" or "auth":
         return Environment.GetEnvironmentVariable("FAKE_SIGNED_OUT") == "1" ? 1 : 0;
@@ -92,3 +97,97 @@ Say(new { type = "result", is_error = false, result = "text", structured_output 
 return 0;
 
 static void Say(object value) => Console.WriteLine(JsonSerializer.Serialize(value));
+
+// A run that Toolkit started (AgentRunProgram): does what FAKE_RUN lists, and asks before each step
+// as Claude Code does: the guard first, then the tool that answers for the person. A step is
+// { "tool": …, "input": {…}, "writes": path, "text": … }; "sleep" waits, "limit" ends with a usage limit.
+// FAKE_RUN is the list, or an object with a list per issue key (the UI checks run several).
+static async Task<int> PlayRunAsync(string[] args)
+{
+    string After(string name) => args[Array.IndexOf(args, name) + 1];
+    using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+    var settings = JsonDocument.Parse(File.ReadAllText(After("--settings"))).RootElement;
+    var server = JsonDocument.Parse(File.ReadAllText(After("--mcp-config"))).RootElement.GetProperty("mcpServers").EnumerateObject().Single();
+    var session = After("--session-id");
+    var prompt = Console.In.ReadToEnd();
+    async Task<(int Status, JsonElement Body)> PostAsync(JsonElement target, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, target.GetProperty("url").GetString()) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+        foreach (var header in target.GetProperty("headers").EnumerateObject())
+        {
+            request.Headers.Add(header.Name, header.Value.GetString());
+        }
+
+        try
+        {
+            using var answer = await client.SendAsync(request);
+            var text = await answer.Content.ReadAsStringAsync();
+            return ((int)answer.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement);
+        }
+        catch (HttpRequestException)
+        {
+            return (0, default);
+        }
+    }
+
+    JsonElement Hook(string name) => settings.GetProperty("hooks").GetProperty(name)[0].GetProperty("hooks")[0];
+    Task<(int Status, JsonElement Body)> TellAsync(string name, object more) => PostAsync(Hook(name), more);
+    var status = (await PostAsync(server.Value, new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-06-18" } })).Status;
+    Say(new { type = "system", subtype = "init", mcp_servers = new[] { new { name = server.Name, status = status == 200 ? "connected" : "failed" } } });
+    var folder = Environment.CurrentDirectory;
+    await TellAsync("UserPromptSubmit", new { session_id = session, cwd = folder, hook_event_name = "UserPromptSubmit", prompt });
+    var said = new List<string> { prompt };
+    var number = 0;
+    var play = JsonDocument.Parse(Environment.GetEnvironmentVariable("FAKE_RUN") ?? "[]").RootElement;
+    if (play.ValueKind == JsonValueKind.Object)
+    {
+        play = play.EnumerateObject().Where(x => prompt.Contains(x.Name + " ", StringComparison.Ordinal)).Select(x => x.Value).FirstOrDefault(JsonDocument.Parse("[]").RootElement);
+    }
+
+    foreach (var step in play.EnumerateArray())
+    {
+        var tool = step.GetProperty("tool").GetString()!;
+        if (tool == "sleep")
+        {
+            Say(new { type = "assistant", message = new { content = new[] { new { type = "text", text = "sleeping" } } } });
+            Thread.Sleep(60000);
+        }
+
+        if (tool == "limit")
+        {
+            Say(new { type = "result", subtype = "success", is_error = true, result = "You've hit your session limit · resets 7pm" });
+            return 1;
+        }
+
+        var input = step.GetProperty("input");
+        var id = $"t{++number}";
+        var guard = await PostAsync(Hook("PreToolUse"), new { session_id = session, cwd = folder, hook_event_name = "PreToolUse", tool_name = tool, tool_input = input, tool_use_id = id });
+        var decision = guard.Status != 200 ? "block" : guard.Body.ValueKind == JsonValueKind.Object ? guard.Body.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString()! : "";
+        if (decision == "ask" || tool == "AskUserQuestion")
+        {
+            var answer = await PostAsync(server.Value, new { jsonrpc = "2.0", id = 2, method = "tools/call", @params = new { name = After("--permission-prompt-tool").Split("__")[^1], arguments = new { tool_name = tool, input, tool_use_id = id } } });
+            var given = JsonDocument.Parse(answer.Body.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!).RootElement;
+            decision = given.GetProperty("behavior").GetString()!;
+            if (decision == "allow" && given.GetProperty("updatedInput").TryGetProperty("answers", out var answers))
+            {
+                decision += " " + answers.GetRawText();
+            }
+        }
+
+        said.Add($"{tool}: {decision}");
+        if (decision is not ("deny" or "block"))
+        {
+            if (step.TryGetProperty("writes", out var path))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path.GetString()!)!);
+                File.WriteAllText(path.GetString()!, step.GetProperty("text").GetString());
+            }
+
+            await TellAsync("PostToolUse", new { session_id = session, cwd = folder, hook_event_name = "PostToolUse", tool_name = tool, tool_input = input, tool_use_id = id, duration_ms = 5 });
+        }
+    }
+
+    await TellAsync("Stop", new { session_id = session, cwd = folder, hook_event_name = "Stop", background_tasks = Array.Empty<object>() });
+    Say(new { type = "result", subtype = "success", is_error = false, result = string.Join('\n', said) });
+    return 0;
+}

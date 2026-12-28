@@ -89,6 +89,32 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Source code | Mã nguồn, source |
 | On your plan | Theo gói của bạn |
 
+## Điều phối AI
+
+| Tiếng Anh | Tiếng Việt |
+|---|---|
+| AI work | Điều phối AI |
+| Work folder | Thư mục làm việc |
+| Issue files (dossier trong code) | Hồ sơ |
+| Decision (`DEC`, `MAP`) | Quyết định |
+| Scope | Phạm vi |
+| In scope / Out of scope | Trong phạm vi / Ngoài phạm vi |
+| Changes | Thay đổi |
+| Checks, Verify | Kiểm chứng |
+| Manual test | Test tay |
+| Behind Jira | Lệch với Jira |
+| Ready to go on | Sẵn sàng bước tiếp |
+| Agree / Agree and add / Another way / Not applicable | Đồng ý / Đồng ý, bổ sung / Làm khác / Không áp dụng |
+| Settled (decision) | Đã chốt |
+| Copy from before a write, Restore | Bản cũ trước khi ghi, Khôi phục |
+| Connect / Disconnect Claude Code (hook trong code) | Nối / Ngắt kết nối Claude Code |
+| Session, Turn | Phiên, Lượt |
+| Signal | Tín hiệu |
+| Give the AI work, Run (một bước) | Giao việc cho AI, Lượt chạy |
+| Queue | Hàng đợi |
+| Approve, write code | Duyệt, viết code |
+| Allow / Refuse | Cho phép / Từ chối |
+
 ## Tệp & Thư mục
 
 | Tiếng Anh | Tiếng Việt |

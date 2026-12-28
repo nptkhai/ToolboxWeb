@@ -88,14 +88,21 @@ public static class TextFileCodec
             _ => normalized
         };
 
+        return EncodeExact(withEndings, format);
+    }
+
+    /// <summary>Bytes for <paramref name="text"/> with the line endings it has, for a change of a few lines in a file that mixes them.</summary>
+    public static byte[] EncodeExact(string text, TextFormat format)
+    {
         var encoding = Resolve(format.Encoding);
-        var body = encoding.GetBytes(withEndings);
+        var body = encoding.GetBytes(text);
         if (!format.Bom)
         {
             return body;
         }
 
-        var preamble = encoding.GetPreamble();
+        // Resolve gives a UTF-8 without a mark, so its preamble is empty.
+        var preamble = encoding is UTF8Encoding ? Encoding.UTF8.GetPreamble() : encoding.GetPreamble();
         if (preamble.Length == 0)
         {
             return body;

@@ -56,6 +56,8 @@ public static class AppNavigation
                 new("jira-worklist", Href(ToolboxRouteSlugs.RouteNames.JiraWorklistHtml, "/tasks.html"), "kanban", L("Nav.JiraWorklist"), "w", true, On("JiraToday"), daily),
                 new("jira-requests", Href(ToolboxRouteSlugs.RouteNames.JiraRequestsHtml, "/requests.html"), "inbox", L("Nav.JiraRequests"), "y", true, On("JiraRequests"), daily),
                 new("jira-schedule", Href(ToolboxRouteSlugs.RouteNames.JiraScheduleHtml, "/schedule.html"), "calendar", L("Nav.JiraSchedule"), "k", true, On("JiraSchedule"), daily),
+                // Reads the folders of this computer, so only a desktop has it (docs/AI_WORK_PLAN.md).
+                .. mode == AppMode.Desktop ? new[] { new AppNavItem("ai-work", Href(ToolboxRouteSlugs.RouteNames.AgentWorkHtml, "/ai-work.html"), "zap", L("Nav.AgentWork"), "v", true, On("AgentWork"), daily) } : [],
                 new("jira-workflow", Href(ToolboxRouteSlugs.RouteNames.JiraWorkflowHtml, "/workflow.html"), "workflow", L("Nav.JiraWorkflow"), "r", true, On("JiraWorkflow"), follow),
                 new("jira-tree", Href(ToolboxRouteSlugs.RouteNames.JiraTreeHtml, "/project-tree.html"), "list-tree", L("Nav.JiraTree"), "b", true, On("JiraTree"), follow),
                 new("jira-dashboard", Href(ToolboxRouteSlugs.RouteNames.JiraDashboardHtml, "/statistics.html"), "gauge", L("Nav.JiraDashboard"), "j", true, On("Jira"), follow),
