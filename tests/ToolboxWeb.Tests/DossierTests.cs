@@ -175,8 +175,78 @@ public sealed class DossierReaderTests
     [InlineData("Pending approval", "pending")]
     [InlineData("Not requested", "pending")]
     [InlineData("Not applicable", "skipped")]
-    [InlineData("Previous implementation superseded", "unknown")]
+    [InlineData("Previous implementation superseded", "pending")]
+    [InlineData("CUM-01 Done (chờ duyệt `PrintExcel`); CUM-02..CUM-08 Pending approval", "pending")]
+    [InlineData("CUM-01 Done; CUM-02, CUM-03 Done", "done")]
+    [InlineData("CUM-01 Done; CUM-02 Ready for approval", "ready")]
+    [InlineData("CUM-01 Done; CUM-02 Blocked", "blocked")]
+    [InlineData("CUM-01 Done; CUM-02 xem lại", "unknown")]
+    [InlineData("Ready for approval (CUM-01..CUM-07); Blocked (CUM-08)", "ready")]
+    [InlineData("Đã triển khai phương án A", "done")]
+    [InlineData("Đã triển khai một phần", "unknown")]
+    [InlineData("Implementation superseded?", "unknown")]
     public void Words_of_a_step(string text, string state) => Assert.Equal(state, DossierReader.StepState(text));
+
+    // Free lines instead of the table: a first round up to the code, then new wishes and a second round.
+    private const string Lines = """
+        # ABC-101 – Nhật ký
+
+        SOURCE_SCOPE = web | ALLOWED_SOURCE_ROOTS = D:\Work\web
+
+        ## Timeline
+        - 2026-01-02 14:38:22 Step 0 Created compact | D:\Work\TASK\ABC-101 | web
+        - 2026-01-02 14:38:30 Step 1 – Jira REST, 0 bình luận. UQ-01 Open.
+        - 2026-01-02 14:47:41 Step 2 – Completed. UQ-01 Answered.
+
+        ## Step 3 – Dự thảo
+        - 2026-01-02 14:52:48 +07:00 Step 3 – Blocked by Human Gate. Chờ DEC-01.
+        """;
+
+    private const string FirstRound = Lines + """
+
+
+        ## Step 3 confirm – 2026-01-02 15:16:20 +07:00
+        - Lệnh web ABC-101 Bước 3 confirm.
+        - Step 3 – Ready for approval. Approved Scope Lock: A. Bước 4 chờ duyệt.
+
+        ~~~powershell
+        Step 5 – Done
+        ~~~
+
+        ## Bước 4 – ABC-101 · 2026-01-02 15:55:02 +07:00
+        """;
+
+    private static string States(Dossier d) => string.Join(' ', Enumerable.Range(0, 6).Select(d.StateOf));
+
+    [Fact]
+    public void Without_the_table_the_steps_come_from_the_lines()
+    {
+        var d = Read(requirement: "# ABC-101", log: Lines);
+        Assert.Equal("done unknown done blocked pending pending", States(d));
+        Assert.Equal(("Blocked by Human Gate", "2026-01-02 14:52:48 +07:00", "Chờ DEC-01."), (d.Steps[3].Text, d.Steps[3].CompletedAt, d.Steps[3].Result));
+        Assert.Equal(["web"], d.Sources);
+        // Said to the person, who should check; Toolkit does not go on by itself with it.
+        Assert.Equal(["stepLines", "stepWords"], d.Problems);
+        Assert.Null(AgentWorkflow.Docs.Next(d, "1,2"));
+    }
+
+    [Fact]
+    public void The_last_word_on_a_step_counts_and_a_new_round_starts_the_later_ones_again()
+    {
+        Assert.Equal("done unknown done ready pending pending", States(Read(log: FirstRound)));
+        var coded = FirstRound + "\n- Giữ nguyên Decision Record. Bước 4 đã triển khai phương án A. Chưa thực hiện Bước 5.\n";
+        Assert.Equal("done unknown done ready done pending", States(Read(log: coded)));
+        var again = coded + "\n## R2 · 2026-01-03\n- Bước 2 R2 Completed. Thêm SP.\n- 2026-01-03 23:41:59 +07:00 Bước 3 R2 – Blocked by Human Gate. DEC-03.\n";
+        Assert.Equal("done unknown done blocked pending pending", States(Read(log: again)));
+        Assert.Equal("done unknown done ready pending pending", States(Read(log: again + "- Step 3 – Ready for approval. Selected option: C.\n")));
+    }
+
+    [Fact]
+    public void A_step_only_named_is_not_clear_and_orders_say_nothing()
+    {
+        Assert.Equal("unknown", Read(log: Lines + "\n- Step 3 – Ready for approval.\n\n## Bước 4 – bắt đầu\n").StateOf(4));
+        Assert.Equal(["noSteps"], Read(log: "# ABC-101\n\n- Bước 1,2,3 xong\n- Step 3-5 Done\n- Step 12 Done\n- Step 3 – Approved Scope Lock: None\n").Problems.Take(1));
+    }
 
     [Fact]
     public void Decisions_carry_the_question_the_proposal_and_the_answer_with_its_line()
@@ -396,6 +466,17 @@ public sealed class AgentWorkspaceTests : IDisposable
         Assert.Equal(("missing", "part", "part", "missing", "ok", "ok"), (items["agents"].State, items["prompts"].State, items["template"].State, items["eight"].State, items["issues"].State, items["repos"].State));
         Assert.Equal(5, items["prompts"].Names.Count);
         Assert.Equal(["edu"], items["repos"].Names);
+    }
+
+    [Fact]
+    public void The_check_says_why_an_issue_is_not_read_in_full()
+    {
+        Issue("ABC-2", "Đang chờ");
+        var issues = _workspace.Check(_root).Single(x => x.Name == "issues");
+        Assert.Equal(("part", 2), (issues.State, issues.Count));
+        var unread = Assert.Single(issues.Unread!);
+        Assert.Equal(("ABC-2", "stepWords"), (unread.Key, Assert.Single(unread.Problems)));
+        Assert.Equal(new UnreadStep(5, "Đang chờ"), Assert.Single(unread.Steps));
     }
 
     [Fact]

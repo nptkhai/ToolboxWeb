@@ -954,6 +954,21 @@
         white-space: nowrap;
     }
 
+/* Issues that are not read in full, each with its reasons. */
+.aw-unread {
+    display: grid;
+    gap: var(--space-2);
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+}
+
+    .aw-unread > li > span {
+        color: var(--muted);
+        display: block;
+        overflow-wrap: anywhere;
+    }
+
 .aw-file {
     font-family: var(--font-mono);
     font-size: var(--text-sm);

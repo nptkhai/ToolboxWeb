@@ -16,7 +16,14 @@ public sealed record AgentWorkspaceContent(string Stamp, IReadOnlyList<DossierEn
 
 /// <param name="State">"ok", "part" or "missing".</param>
 /// <param name="Names">What is missing or cannot be read; for repositories, the ones found.</param>
-public sealed record WorkspaceCheckItem(string Name, string State, int Count, IReadOnlyList<string> Names);
+/// <param name="Unread">For the issues: why each of those names is there.</param>
+public sealed record WorkspaceCheckItem(string Name, string State, int Count, IReadOnlyList<string> Names, IReadOnlyList<UnreadDossier>? Unread = null);
+
+/// <param name="Problems">AgentWork.Problem.*</param>
+/// <param name="Steps">The steps whose status is not clear, with what the log says of them.</param>
+public sealed record UnreadDossier(string Key, IReadOnlyList<string> Problems, IReadOnlyList<UnreadStep> Steps);
+
+public sealed record UnreadStep(int Number, string Text);
 
 /// <summary>
 /// The folder the person works in with an AI agent (D:\Gitlab): repositories next to each other and
@@ -67,7 +74,7 @@ public sealed class AgentWorkspace
     public IReadOnlyList<WorkspaceCheckItem> Check(string root)
     {
         var content = Read(root);
-        var unread = content.Entries.Where(x => x.Dossier.Problems.Count > 0).Select(x => x.Dossier.Key).ToList();
+        var unread = content.Entries.Where(x => x.Dossier.Problems.Count > 0).Select(x => Unread(x.Dossier)).ToList();
         var repos = Repositories(root);
         var gone = AgentTemplates.Missing(root);
         // A folder made for issues that has none yet is ready for the first one.
@@ -78,7 +85,7 @@ public sealed class AgentWorkspace
             Item("prompts"),
             Item("template"),
             Item("eight"),
-            new WorkspaceCheckItem("issues", isEmpty ? "missing" : unread.Count > 0 ? "part" : "ok", content.Entries.Count, unread),
+            new WorkspaceCheckItem("issues", isEmpty ? "missing" : unread.Count > 0 ? "part" : "ok", content.Entries.Count, unread.Select(x => x.Key).ToList(), unread),
             new WorkspaceCheckItem("repos", repos.Count == 0 ? "missing" : "ok", repos.Count, repos)
         ];
 
@@ -89,6 +96,9 @@ public sealed class AgentWorkspace
             return new WorkspaceCheckItem(group, missing.Count == 0 ? "ok" : missing.Count == all ? "missing" : "part", all - missing.Count, missing);
         }
     }
+
+    private static UnreadDossier Unread(Dossier dossier) =>
+        new(dossier.Key, dossier.Problems, dossier.Steps.Where(x => x.State == DossierStates.Unknown).Select(x => new UnreadStep(x.Number, x.Text)).ToList());
 
     public AgentWorkspaceContent Read(string root)
     {

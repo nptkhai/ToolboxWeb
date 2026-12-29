@@ -62,6 +62,14 @@ test('every issue is in exactly one group and in one stage', () => {
   assert.equal(count, 6 ** 4 * 2 * 2 * 4);
 });
 
+test('a log without the table: a step that is not clear is behind when a later one is done', () => {
+  const read = (steps) => row({ steps, problems: ['stepLines', 'stepWords'] });
+  assert.equal(rules.reasonOf(read([D, 'unknown', D, 'ready', P, P]), DOING), 'approve');
+  assert.deepEqual(rules.nextSteps(read([D, 'unknown', D, P, P, P])), [3]);
+  assert.deepEqual(rules.nextSteps(read([D, 'unknown', P, P, P, P])), [1, 2, 3]);
+  assert.equal(rules.reasonOf(read([D, 'unknown', D, 'ready', 'unknown', P]), DOING), 'unread');
+});
+
 test('stages follow the steps', () => {
   const at = (more, jira) => rules.stageAt(row(more), jira || DOING);
   assert.equal(at({ steps: [P, P, P, P, P, P] }), 0);

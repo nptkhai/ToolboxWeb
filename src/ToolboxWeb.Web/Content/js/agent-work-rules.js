@@ -185,8 +185,11 @@
         return STAGES.map((stage, index) => ({ ...stage, now: index === at, state: index < at ? 'done' : index === at ? tone : 'todo' }));
     }
 
-    /** The steps before the approval that are left. */
-    const nextSteps = (row) => flowOf(row).before.filter((n) => !over(row.steps[n]));
+    /** The steps before the approval that are left. One whose status is not clear is behind when a later one is done. */
+    const nextSteps = (row) => {
+        const before = flowOf(row).before;
+        return before.filter((n) => !over(row.steps[n]) && !(row.steps[n] === 'unknown' && before.some((later) => later > n && over(row.steps[later]))));
+    };
 
     /** What Toolkit runs for what comes next ("2,3", "3 confirm", "4 approve", "5"); empty when the AI has nothing to do. */
     function runSteps(row, jira, live) {

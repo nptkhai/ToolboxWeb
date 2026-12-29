@@ -1416,12 +1416,19 @@
         if (setup.path) checkFolder();
     }
 
+    const UNREAD_SHOWN = 20;
+
+    /** Why a dossier is not read in full; for a status Toolkit does not know, which step and what the log says there. */
+    const unreadReason = (problem, steps) => problem === 'stepWords' && steps.length
+        ? t('Problem.stepWordsAt', steps.map((x) => (x.text ? fmt(text['Problem.StepText'], x.number, x.text.length > 120 ? x.text.slice(0, 120) + '…' : x.text) : fmt(text['Session.Step'], x.number))).join('; '))
+        : t('Problem.' + problem);
+
     function detailOf(item) {
         const names = item.names.join(', ');
         if (item.name === 'eight' && item.state === 'missing') return t('Detail.eightNone');
         if (item.name === 'issues' && item.state === 'ok' && !item.count) return t('Detail.issuesNone');
         if (item.state === 'ok' || item.name === 'repos') return item.state === 'missing' ? t('Detail.missing') : t('Detail.' + item.name, item.count, names);
-        if (item.name === 'issues' && item.state === 'part') return t('Detail.issuesPart', item.count, names);
+        if (item.name === 'issues' && item.state === 'part') return `${t('Detail.issuesPart', item.count, item.names.length)}<ul class="aw-unread">${item.unread.slice(0, UNREAD_SHOWN).map((x) => `<li><strong>${esc(x.key)}</strong>${x.problems.map((p) => `<span>${unreadReason(p, x.steps)}</span>`).join('')}</li>`).join('')}</ul>${item.unread.length > UNREAD_SHOWN ? `<span class="aw-muted">${t('Detail.issuesMore', item.unread.length - UNREAD_SHOWN)}</span>` : ''}`;
         return names ? `${t('Detail.missing')}: ${esc(names)}` : t('Detail.missing');
     }
 
@@ -1433,7 +1440,7 @@
         setup.box.innerHTML = `<section class="tbx-step"><div class="tbx-step-head"><span class="tbx-step-no">1</span><h2 class="tbx-step-title">${t('Setup.Step1')}</h2></div>
                 <div class="tbx-field"><label class="tbx-field-label" for="aw-path">${t('Setup.Folder')}</label><div class="aw-path"><input class="form-control" id="aw-path" value="${esc(setup.path)}" placeholder="D:\\Gitlab" spellcheck="false" autocomplete="off" data-aw-path>${config.canPick ? button('setup-pick', t('Setup.PickButton'), 'folder-open') : ''}${button('setup-check', t('Setup.Check'), 'refresh-cw')}</div><p class="${setup.error ? 'tbx-field-error' : 'tbx-field-hint'}" role="${setup.error ? 'alert' : 'note'}">${setup.error ? esc(setup.error) : t('Setup.Hint')}</p></div></section>
             ${setup.busy ? `<section class="tbx-step">${skeleton(5)}</section>` : setup.check ? `<section class="tbx-step"><div class="tbx-step-head"><span class="tbx-step-no">2</span><h2 class="tbx-step-title">${t('Setup.Step2')}</h2><span class="tbx-step-hint">${t('Setup.ReadOnly')}</span></div>
-                <div class="aw-setup-result"><div class="aw-table-wrap"><table class="aw-table"><thead><tr><th>${t('Setup.Item')}</th><th>${t('Setup.State')}</th><th>${t('Setup.Detail')}</th></tr></thead><tbody>${items.map((x) => `<tr><td>${t('Check.' + x.name)}</td><td class="is-mid">${pill(x.name === 'eight' && x.state === 'missing' ? 'neutral' : tone[x.state], t(x.name === 'eight' && x.state === 'missing' ? 'State.none' : 'State.' + x.state))}</td><td>${detailOf(x)}</td></tr>`).join('')}</tbody></table></div>
+                <div class="aw-setup-result"><div class="aw-table-wrap"><table class="aw-table"><thead><tr><th>${t('Setup.Item')}</th><th>${t('Setup.State')}</th><th>${t('Setup.Detail')}</th></tr></thead><tbody>${items.map((x) => `<tr><td>${t('Check.' + x.name)}</td><td class="is-mid">${pill(x.name === 'eight' && x.state === 'missing' ? 'neutral' : tone[x.state], t(x.name === 'eight' && x.state === 'missing' ? 'State.none' : x.name === 'issues' && x.state === 'part' ? 'State.partRead' : 'State.' + x.state))}</td><td>${detailOf(x)}</td></tr>`).join('')}</tbody></table></div>
                 <p class="aw-promise">${icon('shield-check')}<span>${t('Setup.Promise')}</span></p>${usable && !whole ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Setup.Part')}</span></p>` : ''}</div></section>${createHtml()}` : ''}
             <div class="aw-setup-actions">${usable && !setup.busy ? button('setup-start', t(whole ? 'Setup.Start' : 'Setup.StartAnyway'), null, 'primary') : ''}${config.workspace ? button('setup-cancel', t('Setup.Cancel')) : ''}</div>`;
     }

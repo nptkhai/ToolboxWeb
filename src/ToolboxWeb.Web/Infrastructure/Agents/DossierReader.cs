@@ -37,22 +37,30 @@ public static partial class DossierReader
         var sources = Sources(Value(place, "Source scope"));
         if (sources.Count == 0)
         {
-            sources = Sources(Value(metadata, "Source scope"));
+            sources = Sources(Value(metadata, "Source scope") ?? SourceScope(log) ?? SourceScope(requirement));
         }
 
         var steps = Steps(log);
         // The log says which workflow it is; older ones say nothing and count to five.
         var workflow = Value(place, "Workflow") is { } name ? name.StartsWith('8') ? AgentWorkflow.Eight : AgentWorkflow.Docs
             : steps.Any(x => x.Number > AgentWorkflow.Docs.Last) ? AgentWorkflow.Eight : AgentWorkflow.Docs;
+        var hasTable = steps.Count > 0;
+        if (!hasTable)
+        {
+            steps = DossierStepLines.Read(log, workflow);
+        }
+
         if (files.Log is null)
         {
             problems.Add("noLog");
         }
-        else if (steps.Count == 0)
+        else if (!hasTable)
         {
-            problems.Add("noSteps");
+            // Read from its lines or not at all: either way the person should know.
+            problems.Add(steps.Count > 0 ? "stepLines" : "noSteps");
         }
-        else if (steps.Any(x => x.State == DossierStates.Unknown))
+
+        if (steps.Any(x => x.State == DossierStates.Unknown))
         {
             problems.Add("stepWords");
         }
@@ -115,6 +123,10 @@ public static partial class DossierReader
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <summary>"SOURCE_SCOPE = web | ALLOWED_SOURCE_ROOTS = …", the way the prompts name it, for files without the field.</summary>
+    private static string? SourceScope(MarkdownOutline outline) =>
+        outline.Prose.Select(x => ScopeName().Match(x)).FirstOrDefault(x => x.Success)?.Groups[1].Value;
 
     private static List<DossierCriterion> Criteria(MarkdownOutline requirement)
     {
@@ -288,6 +300,19 @@ public static partial class DossierReader
     internal static string StepState(string text)
     {
         var words = text.Trim().ToLowerInvariant();
+        // Work in parts: "CUM-01 Done (…); CUM-02..CUM-08 Pending approval". The step is over when all of them are.
+        var parts = words.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length > 1 && parts.All(x => PartName().IsMatch(x)))
+        {
+            var states = parts.Select(x => StepState(PartName().Replace(x, string.Empty))).Distinct().ToList();
+            return states.Count == 1 ? states[0]
+                : states.Contains(DossierStates.Unknown) ? DossierStates.Unknown
+                : states.Contains(DossierStates.Blocked) ? DossierStates.Blocked
+                : states.All(x => x is DossierStates.Done or DossierStates.Skipped) ? DossierStates.Done
+                : states.All(x => x is DossierStates.Done or DossierStates.Skipped or DossierStates.Ready) ? DossierStates.Ready
+                : DossierStates.Pending;
+        }
+
         return words switch
         {
             // "Done - Ready for approval": the plan is written, the person has not approved it.
@@ -299,6 +324,9 @@ public static partial class DossierReader
             _ when words.StartsWith("pending", StringComparison.Ordinal) || words.StartsWith("not run", StringComparison.Ordinal) || words.StartsWith("not requested", StringComparison.Ordinal)
                 || words.StartsWith("not started", StringComparison.Ordinal) || words.StartsWith("in progress", StringComparison.Ordinal) || words.Length == 0 => DossierStates.Pending,
             _ when words.StartsWith("not applicable", StringComparison.Ordinal) || words.StartsWith("skipped", StringComparison.Ordinal) => DossierStates.Skipped,
+            // "Previous implementation superseded": what was done no longer counts, the step is to be done again.
+            _ when words.StartsWith("superseded", StringComparison.Ordinal) || (words.StartsWith("previous", StringComparison.Ordinal) && words.Contains("superseded", StringComparison.Ordinal)) => DossierStates.Pending,
+            _ when VietnameseDone().IsMatch(words) => DossierStates.Done,
             _ => DossierStates.Unknown
         };
     }
@@ -471,6 +499,17 @@ public static partial class DossierReader
 
     [GeneratedRegex(@"^([0-8])\s*[-–—.:]\s*\S")]
     private static partial Regex StepName();
+
+    // "cum-01", "cum-02..cum-08", "cum-01, cum-03" in front of what is said of them.
+    [GeneratedRegex(@"^[a-z]+-\d+(?:\s*(?:\.\.|…|,|-|–)\s*(?:[a-z]+-)?\d+)*\s*:?\s+")]
+    private static partial Regex PartName();
+
+    // "đã triển khai phương án A", but not "đã triển khai một phần".
+    [GeneratedRegex(@"^(?:(?:đã )?hoàn thành|đã (?:triển khai|xong))\b(?!.*(?:một phần|chưa|dự thảo))")]
+    private static partial Regex VietnameseDone();
+
+    [GeneratedRegex(@"\bSOURCE_SCOPE\s*=\s*`?(\w[\w.-]*(?:\s*,\s*\w[\w.-]*)*)")]
+    private static partial Regex ScopeName();
 
     [GeneratedRegex(@"^AC-\d+[A-Za-z]?")]
     private static partial Regex CriterionId();

@@ -57,6 +57,9 @@ internal sealed partial class MarkdownOutline
 
     public MarkdownSection Whole => new(0, string.Empty, 0, _lines.Length);
 
+    /// <summary>The lines that are neither code nor a row of a table.</summary>
+    public IEnumerable<string> Prose => _lines.Where((x, n) => !_code[n] && !IsRow(x));
+
     /// <summary>
     /// The first section with one of the names, a remark after the name allowed ("Scope Lock — part 2").
     /// A result that was replaced stays in the file under "Previous … (Superseded …)"; it does not count.

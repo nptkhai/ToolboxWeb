@@ -422,7 +422,9 @@ dotnet run --project src\ToolboxWeb.Web\ToolboxWeb.Web.csproj -- --desktop --env
 
 - Chưa thử hook HTTP trên máy này: độ trễ mỗi lần gọi công cụ, và Claude Code báo gì khi Toolkit đóng. Đây là việc đầu tiên của GĐ 2.
 - Chưa chạy `claude -p` với quy trình của bạn. Luồng hai lượt ở mục 8 là suy ra từ `AGENTS.md` và tài liệu.
-- AI đổi mẫu hồ sơ thì bộ đọc có thể hụt. Màn hình báo số hồ sơ không đọc được để biết sớm.
+- AI đổi mẫu hồ sơ thì bộ đọc có thể hụt. Mục 1 (chọn thư mục) liệt kê từng hồ sơ chưa đọc hết kèm lý do, và bước nào ghi chữ gì (2026-12-29).
+- Nhật ký không có bảng `Workflow Status` (gặp ở DNTUM-1182): `DossierStepLines` đọc từ các dòng "Step 3 – …", "Bước 2 R2 Completed". Lời ghi sau cùng của mỗi bước được tính; làm lại một bước thì các bước sau về "chưa làm"; bước chỉ được nhắc tên thì để "chưa rõ". Hồ sơ như vậy luôn có ghi chú và Toolkit không tự chạy bước kế cho nó. Bảng này chỉ có trong mẫu `ISSUE-001`, `AGENTS.md` và prompt không nhắc, nên có thể gặp lại.
+- Việc chia cụm ("CUM-01 Done; CUM-02 Pending approval"): bước chỉ xong khi mọi cụm xong. "Previous implementation superseded" là phải làm lại.
 - Diff trong checkout dùng chung không tách tuyệt đối theo issue khi hai issue sửa cùng một file; màn hình chỉ cảnh báo được.
 - Bạn cần phát hành bản Desktop mới để dùng hằng ngày.
 - Repo đang có 9 file sửa dở của việc khác (lập lịch, `JiraClient`): không đụng vào. Làm trên `khainpt_dev`, chỉ commit khi bạn bảo.
