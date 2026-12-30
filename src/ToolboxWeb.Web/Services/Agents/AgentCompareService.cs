@@ -8,10 +8,10 @@ using ToolboxWeb.Web.ViewModels.Agents;
 
 namespace ToolboxWeb.Web.Services.Agents;
 
-/// <summary>The two workflows side by side, from the issues' files, the runs of Toolkit and the sessions of Claude Code.</summary>
+/// <summary>The workflows side by side, from the issues' files, the runs of Toolkit and the sessions of Claude Code.</summary>
 public interface IAgentCompareService
 {
-    /// <param name="period">"same": since the first issue of the eight steps, "90": the last 90 days, "all".</param>
+    /// <param name="period">"same": since the first issue of a newer workflow, "90": the last 90 days, "all".</param>
     Task<AgentWorkCompare> GetAsync(string? period, CancellationToken cancellationToken = default);
 }
 
@@ -33,11 +33,11 @@ public sealed class AgentCompareService(
             "all" => (DateTime?)null,
             "90" => DateTime.UtcNow.AddDays(-90),
             // Before the trial began there is nothing to hold the old workflow against but its last month.
-            _ => entries.Where(x => x.Dossier.Flow == AgentWorkflow.Eight).Select(x => (DateTime?)x.StartedAt).Min()?.Date ?? DateTime.UtcNow.AddDays(-30)
+            _ => entries.Where(x => x.Dossier.Flow != AgentWorkflow.Docs).Select(x => (DateTime?)x.StartedAt).Min()?.Date ?? DateTime.UtcNow.AddDays(-30)
         };
         var turns = await TurnsAsync(cancellationToken);
         var issues = entries.Where(x => from is null || x.StartedAt >= from).Select(x => AgentComparison.Issue(x, turns)).OrderByDescending(x => x.StartedAt).ToList();
-        return new AgentWorkCompare(from, AgentComparison.Enough, [AgentComparison.Sum(AgentWorkflow.DocsId, issues), AgentComparison.Sum(AgentWorkflow.EightId, issues)], issues);
+        return new AgentWorkCompare(from, AgentComparison.Enough, AgentWorkflow.All.Select(x => AgentComparison.Sum(x.Id, issues)).ToList(), issues);
     }
 
     private async Task<List<AgentTurn>> TurnsAsync(CancellationToken cancellationToken)

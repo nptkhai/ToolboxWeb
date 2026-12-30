@@ -36,7 +36,7 @@ public sealed class AgentWorkspace
     public const string TaskFolder = "TASK";
     public const string IssuesFolder = "issues";
 
-    private static readonly string[] Files = [DossierReader.RequirementFile, DossierReader.PlanFile, DossierReader.LogFile, DossierReader.TestsFile];
+    private static readonly string[] Files = [DossierReader.RequirementFile, DossierReader.PlanFile, DossierReader.LogFile, DossierReader.TestsFile, DossierReader.SubtasksFile];
     private static readonly string[] Watched = [.. Files, DossierReader.HandoverFile];
     private const int MaxFileBytes = 4_000_000;
 
@@ -67,7 +67,7 @@ public sealed class AgentWorkspace
     public static IReadOnlyList<string> WorkflowsOf(string root)
     {
         var missing = AgentTemplates.Missing(root).Select(x => x.Group).ToHashSet(StringComparer.Ordinal);
-        return new[] { (Id: AgentWorkflow.DocsId, Needs: new[] { "agents", "prompts", "template" }), (Id: AgentWorkflow.EightId, Needs: ["eight"]) }.Where(x => !x.Needs.Any(missing.Contains)).Select(x => x.Id).ToList();
+        return new[] { (Id: AgentWorkflow.DocsId, Needs: new[] { "agents", "prompts", "template" }), (Id: AgentWorkflow.SixId, Needs: ["six", "roles"]), (Id: AgentWorkflow.ThreeId, Needs: ["three", "six", "roles"]) }.Where(x => !x.Needs.Any(missing.Contains)).Select(x => x.Id).ToList();
     }
 
     /// <summary>What the workflows need and what is there. Nothing is written.</summary>
@@ -84,7 +84,9 @@ public sealed class AgentWorkspace
             Item("agents"),
             Item("prompts"),
             Item("template"),
-            Item("eight"),
+            Item("six"),
+            Item("three"),
+            Item("roles"),
             new WorkspaceCheckItem("issues", isEmpty ? "missing" : unread.Count > 0 ? "part" : "ok", content.Entries.Count, unread.Select(x => x.Key).ToList(), unread),
             new WorkspaceCheckItem("repos", repos.Count == 0 ? "missing" : "ok", repos.Count, repos)
         ];
@@ -158,7 +160,7 @@ public sealed class AgentWorkspace
 
         var texts = Files.Select(x => Text(Path.Combine(folder, x))).ToList();
         var versions = Files.Zip(texts).Where(x => x.Second is not null).ToDictionary(x => x.First, x => x.Second!.Value.Version, StringComparer.Ordinal);
-        var dossier = DossierReader.Read(Path.GetFileName(folder), new DossierFiles(texts[0]?.Text, texts[1]?.Text, texts[2]?.Text, texts[3]?.Text), places);
+        var dossier = DossierReader.Read(Path.GetFileName(folder), new DossierFiles(texts[0]?.Text, texts[1]?.Text, texts[2]?.Text, texts[3]?.Text, texts[4]?.Text), places);
         var entry = new DossierEntry(folder, Directory.GetCreationTimeUtc(folder), files.Max(x => x.LastWriteTimeUtc), stamp, dossier, versions);
         return _read[folder] = entry;
     }

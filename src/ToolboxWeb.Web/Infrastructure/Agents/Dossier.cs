@@ -17,7 +17,7 @@ public static class DossierStates
 }
 
 /// <summary>The files of one issue as text; null for a file that is not there.</summary>
-public sealed record DossierFiles(string? Requirement, string? Plan, string? Log, string? Tests);
+public sealed record DossierFiles(string? Requirement, string? Plan, string? Log, string? Tests, string? Subtasks = null);
 
 /// <summary>Where paths in a dossier are resolved: the workspace folder and the names of the repositories in it.</summary>
 public sealed record DossierPlaces(string Root, IReadOnlyCollection<string> Repos);
@@ -65,13 +65,18 @@ public sealed record DossierTest(string Id, string Criteria, string Priority, st
 
 public sealed record DossierCommand(string Stage, string Command, string ExitCode, string State, string Status, string Notes);
 
+/// <summary>A subtask the AI proposes (06-subtasks.md); only the person makes it in Jira.</summary>
+/// <param name="Points">How hard it is, 1 to 5; null when the file does not say it.</param>
+/// <param name="Hours">Null when it cannot be read.</param>
+public sealed record DossierSubtask(string Title, string Work, int? Points, decimal? Hours, string Reason);
+
 /// <summary>One issue of a workflow, read from its files (docs/AI_WORK_PLAN.md).</summary>
 public sealed record Dossier
 {
     public required string Key { get; init; }
     public string Title { get; init; } = string.Empty;
 
-    /// <summary>How its steps are counted: "docs" or "eight".</summary>
+    /// <summary>How its steps are counted (<see cref="AgentWorkflow"/>).</summary>
     public string Workflow { get; init; } = AgentWorkflow.DocsId;
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -99,6 +104,8 @@ public sealed record Dossier
 
     public IReadOnlyList<DossierTest> Tests { get; init; } = [];
     public IReadOnlyList<DossierCommand> Commands { get; init; } = [];
+
+    public IReadOnlyList<DossierSubtask> Proposed { get; init; } = [];
 
     /// <summary>What could not be read: codes the page has words for (AgentWork.Problem.*).</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];

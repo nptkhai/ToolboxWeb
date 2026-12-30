@@ -78,6 +78,30 @@ public sealed class AgentWorkServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_of_the_person_get_a_name_of_their_own_and_programs_are_refused()
+    {
+        var service = Service(TestAccess.Desktop());
+        await service.SaveWorkspaceAsync(_root);
+        static Microsoft.AspNetCore.Http.IFormFile File(string name, string text = "a,b") => new Microsoft.AspNetCore.Http.FormFile(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)), 0, System.Text.Encoding.UTF8.GetByteCount(text), "files", name);
+        Assert.Equal(["kq.csv"], await service.AttachAsync("ABC-1", [File("kq.csv", "one")]));
+        Assert.Equal(["kq (2).csv", "anh.png"], await service.AttachAsync("ABC-1", [File("kq.csv", "two"), File(@"C:\Users\an\anh.png")]));
+        var folder = Path.Combine(_root, "TASK", "issues", "ABC", "ABC-1", "attachments");
+        Assert.Equal("one", System.IO.File.ReadAllText(Path.Combine(folder, "kq.csv")));
+        foreach (var files in new Microsoft.AspNetCore.Http.IFormFile[][] { [], [File("run.EXE")], [File("a.csv"), File("b.ps1")], [File("empty.csv", "")] })
+        {
+            await Assert.ThrowsAsync<AiUserException>(() => service.AttachAsync("ABC-1", files));
+        }
+
+        Assert.Equal(3, Directory.GetFiles(folder).Length);
+        Assert.Equal(3, (await service.GetAsync("ABC-1")).Attachments.Count);
+        Assert.Equal(Path.Combine(folder, "anh.png"), await service.PictureAsync("ABC-1", "anh.png"));
+        foreach (var name in new[] { "kq.csv", @"..\picture.png", "none.png" })
+        {
+            await Assert.ThrowsAsync<AiUserException>(() => service.PictureAsync("ABC-1", name));
+        }
+    }
+
+    [Fact]
     public async Task A_folder_without_issues_is_not_taken()
     {
         var service = Service(TestAccess.Desktop());

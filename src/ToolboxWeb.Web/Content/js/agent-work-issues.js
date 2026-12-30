@@ -2,8 +2,9 @@
 // (the person's own, or those a query finds), the choices kept for each (workflow, repositories, prompt,
 // done; /AgentWork/Choice), the bar that starts the next steps, everybody's subtasks and the shared
 // issue view. The page (agent-work.js) draws the list and the rest of the detail and calls this:
-//   const issues = ToolboxAgentWorkIssues.create({ config, prefs, savePrefs, request, runner, jiraOf, startRun, onChange, onFrom })
-//   issues.load()                choices and prompts; issues.choices: key → { workflow, sources, promptId, closedAt }
+//   const issues = ToolboxAgentWorkIssues.create({ config, prefs, savePrefs, request, runner, jiraOf, liveOf, canRun, startRun, onChange, onFrom })
+//   issues.load()                choices and prompts; issues.choices: key → { workflow, sources, promptId, target, closedAt }
+//   issues.setTargets(targets)   where the batches go now (they change while runs go on)
 //   issues.barHtml(row), issues.subtasksHtml(row), issues.rowHtml(row), issues.mount(host, row), issues.hold()
 //   issues.from(), issues.fromLabel(), issues.openFrom()      which issues are listed
 // Nothing here writes to Jira.
@@ -12,7 +13,7 @@
 
     const MAX_SAVED = 20;
 
-    function create({ config, prefs, savePrefs, request, runner, jiraOf, startRun, onChange, onFrom }) {
+    function create({ config, prefs, savePrefs, request, runner, jiraOf, liveOf, canRun, startRun, onChange, onFrom }) {
         const rules = window.ToolboxAgentWorkRules;
         const J = window.ToolboxJira;
         const Toolbox = window.Toolbox;
@@ -23,10 +24,11 @@
         const icon = (name, size) => Toolbox.icon(name, size || 16);
         const choices = {};
         let prompts = [];
-        const drafts = new Map();       // issue key → { steps, note }: only until the next run
+        const drafts = new Map();       // issue key → { steps (0: not picked), note }: only until the next run
 
-        const draftOf = (key) => { if (!drafts.has(key)) drafts.set(key, { steps: 1, note: '' }); return drafts.get(key); };
-        const flowName = (id) => text[id === 'eight' ? 'Flow.eightFull' : 'Flow.docs'];
+        const draftOf = (key) => { if (!drafts.has(key)) drafts.set(key, { steps: 0, note: '' }); return drafts.get(key); };
+        const flowName = (id) => text[`Flow.${id}Full`] || text['Flow.docs'];
+        const targetOf = (row) => choices[row.key]?.target || 0;
 
         // -------------------------------------------------------------- what was chosen for an issue
 
@@ -38,12 +40,12 @@
         }
 
         async function choose(row, change) {
-            const now = choices[row.key] || { key: row.key, workflow: '', sources: row.isNew ? row.sources : [], promptId: null, closedAt: null };
+            const now = choices[row.key] || { key: row.key, workflow: '', sources: row.isNew ? row.sources : [], promptId: null, target: null, closedAt: null };
             const next = { ...now, ...change };
             choices[row.key] = next;
             onChange();
             try {
-                await request('Choice', { key: row.key, workflow: next.workflow, sources: next.sources, promptId: next.promptId, closed: Boolean(next.closedAt) });
+                await request('Choice', { key: row.key, workflow: next.workflow, sources: next.sources, promptId: next.promptId, closed: Boolean(next.closedAt), endBatch: !next.target });
             } catch (error) {
                 if (choices[row.key] === next) choices[row.key] = now;
                 onChange();
@@ -51,22 +53,36 @@
             }
         }
 
+        function setTargets(targets) {
+            Object.values(choices).forEach((x) => { x.target = targets[x.key] || null; });
+            Object.keys(targets).filter((key) => !choices[key]).forEach((key) => { choices[key] = { key, workflow: '', sources: [], promptId: null, target: targets[key], closedAt: null }; });
+        }
+
+        /** Says that a batch waits, where the bar does not: answers and the approval come first. */
+        function batchHtml(row) {
+            const target = targetOf(row);
+            if (!target) return '';
+            const label = rules.flowOf(row).labels[target - 1];
+            return `<p class="aw-batch">${icon('list-ordered')}<span>${t('Batch.To', label)}</span><button type="button" class="btn btn-link btn-sm p-0" data-aw-bar-end>${t('Batch.End')}</button></p>`;
+        }
+
         const promptOf = (row) => (prompts.some((x) => x.id === choices[row.key]?.promptId) ? choices[row.key].promptId : null);
 
         // -------------------------------------------------------------- the bar that starts the next steps
 
-        /** What the person typed or picked for the run only goes to the AI with Step 1; the eight steps always take it. */
-        const takesWords = (row, steps) => row.workflow === 'eight' || steps.split(',').includes('1');
+        /** Docs-as-State takes a bare command: words only go along with Step 1, which asks for them. */
+        const takesWords = (row, order) => row.workflow !== 'docs' || order === '1';
+        const barOf = (row) => rules.barOf(row, jiraOf(row), liveOf(row), targetOf(row));
+        const countOf = (row, bar) => Math.min(draftOf(row.key).steps || bar.left || 1, bar.max);
 
         function barHtml(row) {
-            const left = rules.nextSteps(row);
-            if (!left.length) return '';
+            const bar = barOf(row);
+            if (!bar) return batchHtml(row);
             const draft = draftOf(row.key);
-            const count = Math.min(draft.steps, left.length);
-            const steps = rules.stepsFor(row, count);
+            const count = countOf(row, bar);
             const have = runner()?.workflows;
             const repos = runner()?.repos || [];
-            const begins = left[0] === 1;
+            const begins = bar.step === 1;
             const needsRepo = begins && row.workflow === 'docs' && !row.sources.length;
             const flows = row.isNew
                 ? `<select class="form-select form-select-sm" id="aw-bar-flow" data-aw-bar="flow">${Object.keys(rules.WORKFLOWS).map((id) => `<option value="${id}"${id === row.workflow ? ' selected' : ''}${have && !have.includes(id) && id !== row.workflow ? ' disabled' : ''}>${esc(have && !have.includes(id) ? fmt(text['Bar.FlowMissing'], flowName(id)) : flowName(id))}</option>`).join('')}</select>`
@@ -74,29 +90,30 @@
             const sources = begins
                 ? `<div class="dropdown aw-source"><button type="button" class="btn btn-outline-secondary btn-sm" id="aw-bar-repos" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-describedby="aw-bar-repos-label"><span data-aw-bar-repos>${esc(row.sources.join(', ') || text['Bar.ReposNone'])}</span>${icon('chevron-down')}</button><div class="dropdown-menu aw-source-menu" role="group" aria-labelledby="aw-bar-repos-label">${repos.map((x) => `<label><input class="form-check-input" type="checkbox" value="${esc(x)}" data-aw-bar="repo"${row.sources.some((s) => s.toLowerCase() === x.toLowerCase()) ? ' checked' : ''}>${esc(x)}</label>`).join('') || `<span class="aw-muted">${t('Loading')}</span>`}</div></div>`
                 : `<span class="aw-bar-fixed">${esc(row.sources.join(', ') || text['Sources.None'])}</span>`;
-            const words = takesWords(row, steps);
+            const words = takesWords(row, bar.order);
             const missing = have && !have.includes(row.workflow) && row.isNew;
             const field = (id, label, control) => `<div class="aw-bar-field">${/<select|<input|<textarea/.test(control) && id !== 'repos' ? `<label for="aw-bar-${id}">${label}</label>` : `<span class="aw-bar-label" id="aw-bar-${id}-label">${label}</span>`}${control}</div>`;
             return `<section class="aw-bar" aria-label="${t('Bar.Label')}"><div class="aw-bar-fields">
                     ${field('flow', t('Order.Flow'), flows)}
                     ${field('repos', t('Bar.Repos'), sources)}
                     ${words ? field('prompt', t('Bar.Prompt'), `<select class="form-select form-select-sm" id="aw-bar-prompt" data-aw-bar="prompt"><option value="">${t('Bar.PromptNone')}</option>${prompts.map((x) => `<option value="${x.id}"${x.id === promptOf(row) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`) : ''}
-                    ${field('steps', t('Bar.Steps'), `<select class="form-select form-select-sm" id="aw-bar-steps" data-aw-bar="steps">${left.map((_, n) => `<option value="${n + 1}"${n + 1 === count ? ' selected' : ''}>${n + 1}</option>`).join('')}</select>`)}
-                    <button type="button" class="btn btn-primary btn-sm" id="aw-bar-go" data-aw-bar-go${needsRepo || missing ? ' disabled' : ''}>${icon('play')}${t('Bar.Go', steps.replace(/,/g, ', '))}</button>
+                    ${field('steps', t('Bar.Steps'), `<select class="form-select form-select-sm" id="aw-bar-steps" data-aw-bar="steps">${Array.from({ length: bar.max }, (_, n) => `<option value="${n + 1}"${n + 1 === count ? ' selected' : ''}>${n ? t('Bar.UpTo', n + 1, rules.flowOf(row).labels[bar.step + n - 1]) : 1}</option>`).join('')}</select>`)}
+                    <button type="button" class="btn btn-primary btn-sm" id="aw-bar-go" data-aw-bar-go${needsRepo || missing ? ' disabled' : ''}>${icon('play')}${t(bar.left > 1 && count === bar.left ? 'Bar.GoOn' : 'Bar.Go', bar.order)}</button>
                 </div>
                 ${words ? `<div class="aw-bar-field"><label for="aw-bar-note">${t('Bar.Note')}</label><textarea class="form-control form-control-sm" id="aw-bar-note" rows="1" maxlength="4000" placeholder="${t('Bar.NoteHint')}" data-aw-bar-note>${esc(draft.note)}</textarea></div>` : ''}
-                ${begins && !missing ? `<p class="aw-muted" data-aw-bar-hint>${t(needsRepo ? 'Bar.NeedRepo' : 'Now.startText')}</p>` : missing ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Order.FlowMissing')} <button type="button" class="btn btn-link btn-sm p-0" data-aw-act="createflow">${t('Order.FlowCreate')}</button></span></p>` : ''}</section>`;
+                ${begins && !missing ? `<p class="aw-muted" data-aw-bar-hint>${t(needsRepo ? 'Bar.NeedRepo' : 'Now.startText')}</p>` : missing ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Order.FlowMissing')} <button type="button" class="btn btn-link btn-sm p-0" data-aw-act="createflow">${t('Order.FlowCreate')}</button></span></p>` : ''}${count > 1 ? `<p class="aw-muted">${t('Bar.Stops')}</p>` : ''}${batchHtml(row)}</section>`;
         }
 
         async function go(row) {
+            const bar = barOf(row);
+            if (!bar || !canRun(row)) return;
             const draft = draftOf(row.key);
-            const steps = rules.stepsFor(row, draft.steps);
-            const words = takesWords(row, steps);
+            const words = takesWords(row, bar.order);
             const button = document.querySelector('[data-aw-bar-go]');
             if (button) button.disabled = true;
             // The detail is drawn again from now on, also when the message still had the caret.
             document.activeElement?.blur?.();
-            const started = await startRun({ key: row.key, steps, sources: row.sources, workflow: row.workflow, question: words ? draft.note.trim() : '', promptId: words ? promptOf(row) : null, follow: false });
+            const started = await startRun({ key: row.key, steps: bar.order, sources: row.sources, workflow: row.workflow, question: words ? draft.note.trim() : '', promptId: words ? promptOf(row) : null, count: countOf(row, bar) });
             // One step again for the next time (owner, 2026-12-30).
             if (started) drafts.delete(row.key);
             onChange(true);
@@ -125,7 +142,7 @@
                 }
             });
             document.addEventListener('input', (event) => { if (event.target.matches('[data-aw-bar-note]')) draftOf(rowNow().key).note = event.target.value; });
-            document.addEventListener('click', (event) => { if (event.target.closest('[data-aw-bar-go]')) go(rowNow()); });
+            document.addEventListener('click', (event) => { if (event.target.closest('[data-aw-bar-go]')) go(rowNow()); else if (event.target.closest('[data-aw-bar-end]')) { const row = rowNow(); draftOf(row.key).steps = 0; choose(row, { target: null }); } });
             // The list was kept from being drawn while it was open.
             document.addEventListener('hidden.bs.dropdown', (event) => { if (event.target.closest?.('.aw-bar')) onChange(true); });
         }
@@ -143,7 +160,23 @@
             return `<span>${subtasks.length ? t('Row.Subtasks', subtasks.length, subtasks.filter((x) => x.mine).length, subtasks.filter((x) => x.statusCategory === 'done').length) : t('Row.NoSubtasks')}</span>`;
         }
 
-        function subtasksHtml(row) {
+        /** What the AI proposes: only looked at here, the person makes them in Jira. */
+        function proposedHtml(dossier) {
+            const list = dossier?.proposed || [];
+            if (!list.length) return '';
+            const long = list.filter(rules.isTooLong).length;
+            return `<h3 class="aw-h">${t('Proposed.Title', list.length)}</h3><p class="aw-muted m-0">${t('Proposed.Hint')}</p>
+                ${long ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Proposed.TooLong', long)}</span></p>` : ''}
+                <div class="aw-table-wrap"><table class="aw-table aw-subtasks"><thead><tr><th>${t('Subtasks.Name')}</th><th>${t('Proposed.Work')}</th><th>${t('Proposed.Points')}</th><th>${t('Subtasks.Estimate')}</th><th>${t('Proposed.Reason')}</th></tr></thead><tbody>
+                ${list.map((x) => `<tr><td>${esc(x.title)}</td><td>${esc(x.work)}</td><td class="is-mid">${esc(x.points ?? '–')}</td><td class="is-number${rules.isTooLong(x) ? ' aw-late' : ''}">${esc(x.hours == null ? '–' : hours(x.hours))}</td><td>${esc(x.reason)}</td></tr>`).join('')}
+                </tbody></table></div>`;
+        }
+
+        function subtasksHtml(row, dossier) {
+            return ownSubtasksHtml(row) + proposedHtml(dossier);
+        }
+
+        function ownSubtasksHtml(row) {
             const at = jiraOf(row);
             if (!at?.subtasks) return `<p class="aw-muted">${t(at?.gone ? 'Now.goneText' : 'Subtasks.NotRead')}</p>`;
             const list = at.subtasks;
@@ -258,7 +291,7 @@
             }
         });
 
-        return { choices, load, choose, barHtml, bind, isBusy, rowHtml, subtasksHtml, mount, hold, forget, from, fromLabel, openFrom };
+        return { choices, load, setTargets, targetOf, choose, barHtml, bind, isBusy, rowHtml, subtasksHtml, mount, hold, forget, from, fromLabel, openFrom };
     }
 
     window.ToolboxAgentWorkIssues = { create };

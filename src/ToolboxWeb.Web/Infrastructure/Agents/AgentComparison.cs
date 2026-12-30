@@ -27,7 +27,7 @@ public sealed record AgentWorkflowFigures(
     double? Questions, int Settled, int Agreed, int Coded, int Verified, int Tests, int TestsDone);
 
 /// <summary>
-/// Holds the two workflows against each other (docs/AI_WORK_PLAN.md, stage 4). Pure: files and turns
+/// Holds the workflows against each other (docs/AI_WORK_PLAN.md, stage 4). Pure: files and turns
 /// in, figures out. A figure nobody measured is null, never zero.
 /// </summary>
 public static class AgentComparison
@@ -47,7 +47,7 @@ public static class AgentComparison
             d.Key, d.Title, d.Workflow, entry.StartedAt, own.Count, own.Count == 0 ? null : Waits(own).TotalHours, own.Count == 0 ? null : own.Sum(x => x.To is { } to ? Math.Max(0, (to - x.From - x.Waited).TotalMinutes) : 0),
             Repeats(own), own.Sum(x => x.Stray), costs.Count == 0 ? null : costs.Sum(),
             d.Decisions.Count, d.Decisions.Count(x => x.IsSettled), d.Decisions.Count(x => x.IsSettled && x is { Ticked: true, Note.Length: 0 }),
-            coded, coded && IsOver(d, d.Flow.Verify), tests.Count, tests.Count(x => x.State is DossierStates.Passed or DossierStates.Failed));
+            coded, coded && IsOver(d, d.Flow.Checked), tests.Count, tests.Count(x => x.State is DossierStates.Passed or DossierStates.Failed));
     }
 
     public static AgentWorkflowFigures Sum(string workflow, IEnumerable<AgentIssueFigures> issues)

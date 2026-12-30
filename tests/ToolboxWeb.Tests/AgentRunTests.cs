@@ -220,8 +220,8 @@ public sealed class AgentRunTests : IAsyncLifetime
         Assert.DoesNotContain(_notices.Posted, x => x.Kind == "run.outside");
     }
 
-    private Task<int> FollowAsync(string key, string steps, string? workflow = null, string? question = null) =>
-        InAsync(x => x.GetRequiredService<IAgentRunService>().StartAsync(new AgentWorkRunRequest { Key = key, Steps = steps, Workflow = workflow, Question = question, Follow = true, Sources = ["app"] }));
+    private Task<int> FollowAsync(string key, string steps, string? workflow = null, string? question = null, int count = 9) =>
+        InAsync(x => x.GetRequiredService<IAgentRunService>().StartAsync(new AgentWorkRunRequest { Key = key, Steps = steps, Workflow = workflow, Question = question, Count = count, Sources = ["app"] }));
 
     private object Logging(string key, string steps) => Writing("Write", $"TASK/issues/ABC/{key}/03-execution-log.md", "- Source scope: app\n\n| Step | Status |\n|---|---|\n" + string.Concat(steps.Select((x, n) => $"| {n + 1} - X | {(x == 'd' ? "Done" : x == 'r' ? "Ready for approval" : "Pending")} |\n")));
 
@@ -254,27 +254,78 @@ public sealed class AgentRunTests : IAsyncLifetime
         Assert.Single(await InAsync(x => x.GetRequiredService<IAgentRunService>().GetRunsAsync()));
     }
 
+    private Task<int?> TargetAsync(string key) => InAsync(async x => (await x.GetRequiredService<ApplicationDbContext>().AgentIssues.AsNoTracking().SingleOrDefaultAsync(y => y.IssueKey == key))?.TargetStep);
+
+    private object Six(string key, string steps) => Writing("Write", $"TASK/issues/ABC/{key}/03-execution-log.md", "## Source Scope\n\n- Workflow: 6-step\n- Source scope: app\n\n| Step | Status |\n|---|---|\n" + string.Concat(steps.Select((x, n) => $"| {n + 1} - X | {(x == 'd' ? "Done" : x == 'r' ? "Ready for approval" : x == 'b' ? "Blocked" : "Pending")} |\n")));
+
     [Fact]
-    public async Task The_eight_steps_run_with_their_own_command_and_keep_the_issue()
+    public async Task A_batch_runs_step_by_step_waits_for_the_person_and_goes_on_from_there()
     {
-        Assert.Equal("AgentWork.Error.Run.NoPrompts", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-9", "1", "eight"))).Message);
-        AgentTemplates.Create(Work, ["eight"]);
+        AgentTemplates.Create(Work, ["six", "roles"]);
+        // Every run writes the same log here: Step 1 and 2 are over after the first, so Step 3 is next.
+        Play(Six("ABC-9", "ddpppp"));
+        await OverAsync(await FollowAsync("ABC-9", "1", "six", count: 5));
+        await Task.Delay(500);
+        await UntilIdleAsync();
+        var runs = await InAsync(x => x.GetRequiredService<IAgentRunService>().GetRunsAsync());
+        // Step 3 did not get done: the batch stops, is kept, and the person hears of it.
+        Assert.Equal(["1", "3"], runs.Select(x => x.Steps).Reverse());
+        Assert.Equal((true, true), (runs[0].Follow, runs[0].ByItself));
+        Assert.Equal(5, await TargetAsync("ABC-9"));
+        Assert.Contains(_notices.Posted, x => x.Kind == "run.paused");
+
+        // Again, without saying how far: it goes on to where it was to go. The approval is the person's.
+        Play(Six("ABC-9", "ddrppp"));
+        await OverAsync(await FollowAsync("ABC-9", "3", count: 0));
+        await UntilIdleAsync();
+        Assert.Equal(5, await TargetAsync("ABC-9"));
+        Assert.Equal(3, (await InAsync(x => x.GetRequiredService<IAgentRunService>().GetRunsAsync())).Count);
+
+        // A single step ends the batch.
+        Play(Six("ABC-9", "ddrppp"));
+        await OverAsync(await FollowAsync("ABC-9", "3", count: 1));
+        Assert.Null(await TargetAsync("ABC-9"));
+    }
+
+    private async Task UntilIdleAsync()
+    {
+        for (var n = 0; n < 100 && Worker.Snapshot().Any(x => !AgentRunStates.IsOver(x.State)); n++)
+        {
+            await Task.Delay(100);
+        }
+    }
+
+    [Fact]
+    public async Task The_six_steps_run_with_their_own_command_and_keep_the_issue()
+    {
+        Assert.Equal("AgentWork.Error.Run.NoPrompts(AgentWork.Flow.six)", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-9", "1", "six"))).Message);
+        AgentTemplates.Create(Work, ["six", "roles"]);
         Play();
-        var first = await OverAsync(await FollowAsync("ABC-9", "1,2,3", "eight", "Có đổi màn B không?"));
-        Assert.Equal((@"Làm theo TASK\prompts-8-buoc: ABC-9, repo app, bước 1,2,3", "eight"), (first.Command, first.Workflow));
-        Assert.Equal(first.Command + "\n\nCâu hỏi bổ sung của người dùng:\nCó đổi màn B không?", first.Answer);
+        var first = await OverAsync(await FollowAsync("ABC-9", "1", "six", "Có đổi màn B không?", count: 1));
+        Assert.Equal((@"Làm theo TASK\prompts-6-buoc: ABC-9, repo app, bước 1", "six"), (first.Command, first.Workflow));
+        Assert.Equal(first.Command + "\n\nLời nhắn của người dùng:\nCó đổi màn B không?", first.Answer);
         Assert.Equal("ABC-9", (await InAsync(x => x.GetRequiredService<ApplicationDbContext>().AgentSessions.AsNoTracking().SingleAsync())).IssueKey);
+        // Toolkit made the files before the AI began.
+        Assert.Contains("- Source scope: app", File.ReadAllText(Path.Combine(Work, "TASK", "issues", "ABC", "ABC-9", "03-execution-log.md")));
+        Assert.Empty(first.Report!.Changes);
 
-        // An issue that began with the other workflow is not carried over, and steps are not mixed up.
-        Assert.Equal("AgentWork.Error.Run.Workflow(ABC-1)", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-1", "1", "eight"))).Message);
-        Assert.Equal("AgentWork.Error.Run.Input", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-9", "3 confirm", "eight"))).Message);
+        // An issue that began with another workflow is not carried over, and orders are not mixed up.
+        Assert.Equal("AgentWork.Error.Run.Workflow(ABC-1)", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-1", "1", "six"))).Message);
+        Assert.Equal("AgentWork.Error.Run.Input", (await Assert.ThrowsAsync<AiUserException>(() => FollowAsync("ABC-9", "3 confirm", "six"))).Message);
+    }
 
+    [Fact]
+    public async Task Only_the_dev_role_writes_the_approved_files()
+    {
+        AgentTemplates.Create(Work, ["six", "roles"]);
         Write("TASK/issues/ABC/ABC-9/02-analysis-and-plan.md", "## Scope Lock\n\n### Allowed Changes\n\n| Repository path | Symbol |\n|---|---|\n| `app\\Forms\\A.cs` | - |\n");
-        Write("TASK/issues/ABC/ABC-9/03-execution-log.md", "## Source Scope\n\n- Workflow: 8-step\n- Source scope: app\n\n| Step | Status |\n|---|---|\n| 1 - A | Done |\n| 2 - B | Done |\n| 3 - C | Done |\n| 4 - D | Ready for approval |\n| 5 - E | Pending |\n| 6 - F | Pending |\n");
-        Play(Writing("Edit", "app/Forms/A.cs"), Writing("Edit", "app/Forms/B.cs"));
-        var code = await OverAsync(await StartAsync("ABC-9", "5 approve"));
-        Assert.Equal((@"Làm theo TASK\prompts-8-buoc: ABC-9, repo app, bước 5 approve" + "\nEdit: \nEdit: deny", "eight"), (code.Answer, code.Workflow));
-        Assert.True(File.Exists(Path.Combine(code.Report!.Backup, "rules", "TASK", "prompts-8-buoc", "README.md")));
+        Write("TASK/issues/ABC/ABC-9/03-execution-log.md", "## Source Scope\n\n- Workflow: 6-step\n- Source scope: app\n\n| Step | Status |\n|---|---|\n| 1 - A | Done |\n| 2 - B | Done |\n| 3 - C | Ready for approval |\n| 4 - D | Pending |\n");
+        object As(string? role, string path) => new { tool = "Edit", role, input = new { file_path = Path.GetFullPath(Path.Combine(Work, path)) }, writes = Path.GetFullPath(Path.Combine(Work, path)), text = "x" };
+        Play(As(null, "app/Forms/A.cs"), As("qa", "app/Forms/A.cs"), As("dev", "app/Forms/A.cs"), As("dev", "app/Forms/B.cs"), As(null, "TASK/issues/ABC/ABC-9/04-test-cases.md"));
+        var code = await OverAsync(await StartAsync("ABC-9", "4 approve", "Nút chưa sáng"));
+        Assert.Equal(@"Làm theo TASK\prompts-6-buoc: ABC-9, repo app, bước 4 approve" + "\n\nGóp ý của người dùng sau khi kiểm tra:\nNút chưa sáng\nEdit: deny\nEdit: deny\nEdit: \nEdit: deny\nEdit:", code.Answer);
+        Assert.True(File.Exists(Path.Combine(code.Report!.Backup, "rules", "TASK", "prompts-6-buoc", "README.md")));
+        Assert.True(File.Exists(Path.Combine(code.Report.Backup, "rules", "TASK", "vai-tro", "dev.md")));
     }
 
     [Fact]

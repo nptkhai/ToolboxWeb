@@ -23,7 +23,7 @@ public sealed class AgentRunBackup(DossierStore store)
         var tasks = Path.Combine(order.Root, AgentWorkspace.TaskFolder);
         CopyFiles(order.Root, Path.Combine(target, "rules"), "*.md");
         CopyFiles(tasks, Path.Combine(target, "rules", AgentWorkspace.TaskFolder), "*.md");
-        foreach (var name in new[] { "prompts", AgentWorkflow.EightFolder, DossierReader.TemplateKey })
+        foreach (var name in AgentWorkflow.All.Select(x => x.Folder).Where(x => x.Length > 0).Concat(["prompts", AgentRoles.Folder, DossierReader.TemplateKey]))
         {
             CopyFolder(Path.Combine(tasks, name), Path.Combine(target, "rules", AgentWorkspace.TaskFolder, name));
         }

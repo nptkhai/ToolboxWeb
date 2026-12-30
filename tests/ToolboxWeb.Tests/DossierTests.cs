@@ -227,7 +227,7 @@ public sealed class DossierReaderTests
         Assert.Equal(["web"], d.Sources);
         // Said to the person, who should check; Toolkit does not go on by itself with it.
         Assert.Equal(["stepLines", "stepWords"], d.Problems);
-        Assert.Null(AgentWorkflow.Docs.Next(d, "1,2"));
+        Assert.Null(AgentWorkflow.Docs.Next(d, "2", 5));
     }
 
     [Fact]
@@ -463,7 +463,7 @@ public sealed class AgentWorkspaceTests : IDisposable
     {
         Write(@"TASK\prompts\01-intake.md", "x");
         var items = _workspace.Check(_root).ToDictionary(x => x.Name);
-        Assert.Equal(("missing", "part", "part", "missing", "ok", "ok"), (items["agents"].State, items["prompts"].State, items["template"].State, items["eight"].State, items["issues"].State, items["repos"].State));
+        Assert.Equal(("missing", "part", "part", "missing", "ok", "ok"), (items["agents"].State, items["prompts"].State, items["template"].State, items["six"].State, items["issues"].State, items["repos"].State));
         Assert.Equal(5, items["prompts"].Names.Count);
         Assert.Equal(["edu"], items["repos"].Names);
     }

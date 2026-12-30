@@ -437,10 +437,25 @@ Phần này thay các phần trước ở những chỗ khác nhau.
 
 | GĐ | Trạng thái |
 |---|---|
-| 1. Danh sách theo Jira, thanh chạy trên issue | Code xong ngày 30/12/2026, chờ chủ dự án thử |
-| 2. Quy trình 6 và 3 bước, vai trò, chạy cụm | Chưa làm |
+| 1. Danh sách theo Jira, thanh chạy trên issue | Xong ngày 30/12/2026 |
+| 2. Quy trình 6 và 3 bước, vai trò, chạy cụm | Code xong ngày 30/12/2026, chờ chủ dự án thử |
 | 3. Subtask và chốt xong lên Jira | Chưa làm |
 | 4. Chạy song song và chia nhánh | Chưa làm |
+
+Khác với kế hoạch ở GĐ 2:
+
+- Trong quy trình 3 bước, Bước 2 chia thành `2a` (kiểm tra, đề xuất) và `2b approve` (xử lý), vì phải dừng cho chủ dự án duyệt ở giữa.
+- Mỗi lượt chạy đúng một bước, cụm nối các lượt lại. Trước đây 1, 2, 3 chạy chung một phiên.
+- Hộp Giao việc bỏ hẳn; thanh chạy trên issue thay nó.
+- Mức dùng từng lượt chưa hiện trên màn hình, chỉ có ở bảng So sánh.
+
+Kết quả kiểm GĐ 2 với Claude Code thật (2.1.358, model nhỏ, thư mục mẫu, không vào Jira):
+
+- 6 bước, chạy tới Bước 5: AI hỏi đúng hai câu nghiệp vụ, trả lời được khi hỏi lại, sửa đúng hai tệp đã duyệt qua vai `dev`, vai `qa` tìm thêm được rủi ro về kiểu dữ liệu. Bước 6 chưa chạy riêng, nhưng là phần 3 bước dùng lại.
+- 3 bước, chạy trọn: AI viết script chỉ đọc rồi dừng, đọc tệp kết quả, đề xuất đúng nguyên nhân, sửa lại theo góp ý, soạn bàn giao. Không có commit nào.
+- Yêu cầu mơ hồ bị hỏi lại đúng ba ý M1, M2, M3.
+- Mỗi lượt mất 20 giây đến gần 2 phút với model nhỏ. Model lớn và repo thật sẽ lâu và tốn hơn; chưa đo.
+- Chưa kiểm: repo thật của công ty, issue nhiều repo, chụp ảnh ở Bước 5.
 
 Kết quả kiểm GĐ 1 với Jira thật (chỉ đọc, chạy bằng chính `AgentIssueService`): 155 issue của chủ dự án, khớp với cách đếm độc lập; gồm cả issue còn mở mà subtask của chủ dự án đã xong trong 90 ngày. Một số issue có hàng trăm subtask, nên phần đọc subtask tự chia nhỏ khi Jira không trả hết trong một lần.
 

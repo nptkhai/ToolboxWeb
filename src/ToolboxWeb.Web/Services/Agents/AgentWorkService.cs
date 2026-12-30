@@ -43,6 +43,13 @@ public interface IAgentWorkService
     /// <summary>What git has of the issue in each of its repositories: open changes in its files and its commits.</summary>
     Task<IReadOnlyList<AgentWorkRepo>> GetChangesAsync(string? key, CancellationToken cancellationToken = default);
 
+    /// <summary>Puts files of the person (results of a script, pictures) into the issue's attachments folder.</summary>
+    /// <returns>The names they got.</returns>
+    Task<IReadOnlyList<string>> AttachAsync(string? key, IReadOnlyList<IFormFile> files, CancellationToken cancellationToken = default);
+
+    /// <summary>The full path of a picture in the attachments folder.</summary>
+    Task<string> PictureAsync(string? key, string? name, CancellationToken cancellationToken = default);
+
     /// <summary>Writes the answers into the decisions of an issue, all or none.</summary>
     /// <param name="write">False only tells which lines would change.</param>
     Task<IReadOnlyList<DossierEdit>> AnswerAsync(AgentWorkAnswersRequest? request, bool write, CancellationToken cancellationToken = default);
@@ -69,6 +76,13 @@ public sealed class AgentWorkService(
     IGitReader git,
     IStringLocalizer<SharedResource> localizer) : IAgentWorkService
 {
+    public const string AttachmentsFolder = "attachments";
+    public const int MaxAttachment = 25_000_000;
+    public const int MaxAttachments = 10;
+
+    // Nothing that runs with a double click: the folder is for results and pictures.
+    private static readonly HashSet<string> Programs = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".dll", ".com", ".scr", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".hta", ".lnk", ".reg", ".jar" };
+
     /// <summary>The most issues asked from Jira in one query.</summary>
     internal const int JiraPage = 100;
 
@@ -129,7 +143,10 @@ public sealed class AgentWorkService(
             .OrderBy(x => x.Name, NaturalComparer.Instance)
             .Select(x => new AgentWorkFile(x.Name, x.Length, x.LastWriteTimeUtc, x.Length <= MaxTextBytes && IsText(x.Name)))
             .ToList();
-        return new AgentWorkDetail(Row(entry), entry.Folder, Path.GetRelativePath(root, entry.Folder), entry.Dossier, files, Shared(entry, content), entry.Versions, store.List(entry.Folder, entry.Versions));
+        var attachments = new DirectoryInfo(Path.Combine(entry.Folder, AttachmentsFolder));
+        var checks = files.Where(x => x.Readable && SqlScriptCheck.IsCheck(x.Name)).Select(x => new AgentWorkScript(x.Name, SqlScriptCheck.Writes(TextFileCodec.Decode(File.ReadAllBytes(Path.Combine(entry.Folder, x.Name))).Text))).ToList();
+        return new AgentWorkDetail(Row(entry), entry.Folder, Path.GetRelativePath(root, entry.Folder), entry.Dossier, files, Shared(entry, content), entry.Versions, store.List(entry.Folder, entry.Versions),
+            attachments.Exists ? attachments.EnumerateFiles().OrderByDescending(x => x.LastWriteTimeUtc).Select(x => new AgentWorkFile(x.Name, x.Length, x.LastWriteTimeUtc, IsPicture(x.Name))).ToList() : [], checks);
     }
 
     public async Task<AgentWorkText> ReadFileAsync(string? key, string? name, CancellationToken cancellationToken = default)
@@ -145,6 +162,39 @@ public sealed class AgentWorkService(
         using var memory = new MemoryStream();
         await stream.CopyToAsync(memory, cancellationToken);
         return new AgentWorkText(name!, TextFileCodec.Decode(memory.ToArray()).Text);
+    }
+
+    public async Task<IReadOnlyList<string>> AttachAsync(string? key, IReadOnlyList<IFormFile> files, CancellationToken cancellationToken = default)
+    {
+        var entry = await WritableAsync(key, cancellationToken);
+        if (files.Count is 0 or > MaxAttachments || files.Any(x => x.Length is 0 or > MaxAttachment || !FilePathGuard.IsValidName(Path.GetFileName(x.FileName)) || Programs.Contains(Path.GetExtension(x.FileName))))
+        {
+            throw Fail("AgentWork.Error.Attach", MaxAttachments, MaxAttachment / 1_000_000);
+        }
+
+        var folder = Directory.CreateDirectory(Path.Combine(entry.Folder, AttachmentsFolder)).FullName;
+        var written = new List<string>();
+        foreach (var file in files)
+        {
+            var name = Path.GetFileName(file.FileName);
+            for (var n = 2; File.Exists(Path.Combine(folder, name)); n++)
+            {
+                name = $"{Path.GetFileNameWithoutExtension(file.FileName)} ({n}){Path.GetExtension(file.FileName)}";
+            }
+
+            // What is there stays, also when two arrive at once.
+            await using var target = new FileStream(Path.Combine(folder, name), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await file.CopyToAsync(target, cancellationToken);
+            written.Add(name);
+        }
+
+        return written;
+    }
+
+    public async Task<string> PictureAsync(string? key, string? name, CancellationToken cancellationToken = default)
+    {
+        var (_, entry, _) = await FindAsync(key, cancellationToken);
+        return FilePathGuard.IsValidName(name) && IsPicture(name!) && FilePathGuard.Resolve(Path.Combine(entry.Folder, AttachmentsFolder), name) is { } path && File.Exists(path) ? path : throw Fail("AgentWork.Error.File");
     }
 
     public async Task<IReadOnlyList<AgentWorkRepo>> GetChangesAsync(string? key, CancellationToken cancellationToken = default)
@@ -296,7 +346,7 @@ public sealed class AgentWorkService(
     // Two issues with the same file in their scope end up in one working copy: worth saying before a commit.
     private static List<AgentWorkShared> Shared(DossierEntry entry, AgentWorkspaceContent content)
     {
-        var others = content.Entries.Where(x => x.Folder != entry.Folder && x.Dossier.StateOf(x.Dossier.Flow.Verify) != DossierStates.Done).ToList();
+        var others = content.Entries.Where(x => x.Folder != entry.Folder && x.Dossier.StateOf(x.Dossier.Flow.Checked) != DossierStates.Done).ToList();
         return entry.Dossier.Scope.Where(x => x.Kind == DossierPath.File && x.Repo.Length > 0)
             .Select(x => new AgentWorkShared(x.Repo, x.Path, others.Where(y => y.Dossier.Scope.Any(z => z.Repo.Length > 0 && IsSame(z, x.Repo, x.Path))).Select(y => y.Dossier.Key).ToList()))
             .Where(x => x.Keys.Count > 0)
@@ -305,6 +355,8 @@ public sealed class AgentWorkService(
 
     private static bool IsSame(DossierPath path, string repo, string file) =>
         (path.Repo.Length == 0 || path.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)) && path.Path.Replace('\\', '/').Equals(file.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPicture(string name) => Path.GetExtension(name).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp";
 
     private static bool IsText(string name) => Path.GetExtension(name).ToLowerInvariant() is ".md" or ".sql" or ".txt" or ".csv" or ".json" or ".xml" or ".log" or ".ps1";
 

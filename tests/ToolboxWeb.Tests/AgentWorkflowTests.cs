@@ -4,7 +4,7 @@ using ToolboxWeb.Web.Infrastructure.Agents;
 namespace ToolboxWeb.Tests;
 
 /// <summary>
-/// The two workflows (docs/AI_WORK_PLAN.md, stage 4): their commands, what the AI goes on with by
+/// The workflows (docs/AI_WORK_PLAN.md, section 14): their commands, what the AI goes on with by
 /// itself, the files a new work folder gets, and the figures they are held against each other with.
 /// </summary>
 public sealed class AgentWorkflowTests : IDisposable
@@ -20,30 +20,33 @@ public sealed class AgentWorkflowTests : IDisposable
     {
         Assert.Equal("edu,web ABC-1 Bước 1,2,3", AgentWorkflow.Docs.Command(["edu", "web"], "ABC-1", "1,2,3"));
         Assert.Equal("ABC-1 Bước 4 approve", AgentWorkflow.Docs.Command([], "ABC-1", "4 approve"));
-        Assert.Equal(@"Làm theo TASK\prompts-8-buoc: ABC-1, repo edu,web, bước 1,2,3", AgentWorkflow.Eight.Command(["edu", "web"], "ABC-1", "1,2,3"));
-        Assert.Equal(@"Làm theo TASK\prompts-8-buoc: ABC-1, bước 5 approve", AgentWorkflow.Eight.Command([], "ABC-1", "5 approve"));
-        Assert.True(AgentWorkflow.Eight.Allows(AgentWorkflow.Eight.Approve) && AgentWorkflow.Docs.Allows(AgentWorkflow.Docs.Approve));
-        // Code never without the approval, and never a step the person does.
-        Assert.All(new[] { "5", "7", "4 approve", "3 confirm", "1,3", "4,5", "1,2,3,4,5", "" }, x => Assert.False(AgentWorkflow.Eight.Allows(x), x));
-        Assert.All(new[] { "4", "6", "8", "5 approve", "3,4", "" }, x => Assert.False(AgentWorkflow.Docs.Allows(x), x));
+        Assert.Equal(@"Làm theo TASK\prompts-6-buoc: ABC-1, repo edu,web, bước 2", AgentWorkflow.Six.Command(["edu", "web"], "ABC-1", "2"));
+        Assert.Equal(@"Làm theo TASK\prompts-6-buoc: ABC-1, bước 2 hỏi lại", AgentWorkflow.Six.Command([], "ABC-1", "2 ask"));
+        Assert.Equal(@"Làm theo TASK\prompts-3-buoc: ABC-1, bước 2b approve", AgentWorkflow.Three.Command([], "ABC-1", AgentWorkflow.Three.Approve));
+        Assert.All(AgentWorkflow.All, x => Assert.True(x.Allows(x.Approve) && x.Allows(x.Confirm) && x.StepOf(x.Approve) == x.Code));
+        // Code never without the approval, and one step at a time.
+        Assert.All(new[] { "4", "7", "5 approve", "3 confirm", "1,2", "2a", "" }, x => Assert.False(AgentWorkflow.Six.Allows(x), x));
+        Assert.All(new[] { "2", "2b", "2c", "4", "2a approve", "1,2a", "" }, x => Assert.False(AgentWorkflow.Three.Allows(x), x));
+        Assert.All(new[] { "4", "6", "8", "5 approve", "3,4", "2 ask", "" }, x => Assert.False(AgentWorkflow.Docs.Allows(x), x));
+        Assert.Equal((2, 3, 4, 0), (AgentWorkflow.Three.StepOf("2a ask"), AgentWorkflow.Three.StepOf("2b approve"), AgentWorkflow.Three.StepOf("3"), AgentWorkflow.Three.StepOf("2")));
     }
 
     [Theory]
-    [InlineData(@"Làm theo TASK\prompts-8-buoc: ABC-1, repo edu,web, bước 1,2,3", "ABC-1", "1,2,3")]
-    [InlineData(@"làm theo TASK/prompts-8-buoc/README.md: abc-1, bước 5 approve", "ABC-1", "5 approve")]
-    [InlineData("Làm theo `TASK\\prompts-8-buoc`: ABC-1, repo asc.ems.be , bước 4\n\nGóp ý của người dùng về hướng làm:\nXYZ-9 làm khác", "ABC-1", "4")]
+    [InlineData(@"Làm theo TASK\prompts-6-buoc: ABC-1, repo edu,web, bước 2", "ABC-1", "2")]
+    [InlineData(@"làm theo TASK/prompts-6-buoc/README.md: abc-1, bước 4 approve", "ABC-1", "4 approve")]
+    [InlineData("Làm theo `TASK\\prompts-3-buoc`: ABC-1, repo asc.ems.be , bước 2a hỏi lại\n\nNgười dùng hỏi lại:\nXYZ-9 làm khác", "ABC-1", "2a ask")]
     [InlineData("edu ABC-1 Bước 3 confirm", "ABC-1", "3 confirm")]
-    public void A_session_is_known_by_the_command_of_either_workflow(string prompt, string key, string steps) =>
+    public void A_session_is_known_by_the_command_of_any_workflow(string prompt, string key, string steps) =>
         Assert.Equal(new AgentCommand(key, steps, true), AgentSignalReader.CommandOf(prompt.Normalize(), _ => true));
 
     [Fact]
     public void The_command_Toolkit_sends_is_the_one_it_recognizes()
     {
-        foreach (var flow in new[] { AgentWorkflow.Docs, AgentWorkflow.Eight })
+        foreach (var flow in AgentWorkflow.All)
         {
-            foreach (var steps in new[] { "1", "1,2,3", flow.Approve })
+            foreach (var order in new[] { "1", "2 ask", "2a", "2a ask", "3", "5", "6", flow.Confirm, flow.Approve }.Where(flow.Allows))
             {
-                Assert.Equal(new AgentCommand("ABC-1", steps, true), AgentSignalReader.CommandOf(flow.Command(["edu", "asc.ems.be"], "ABC-1", steps), _ => false));
+                Assert.Equal(new AgentCommand("ABC-1", order, true), AgentSignalReader.CommandOf(flow.Command(["edu", "asc.ems.be"], "ABC-1", order), _ => false));
             }
         }
     }
@@ -61,53 +64,68 @@ public sealed class AgentWorkflowTests : IDisposable
     private static DossierTest Test(string state) => new("TC-01", "AC-01", "", "user", "User", "", "", "", state, "", "", 1, true);
 
     [Fact]
-    public void The_AI_goes_on_until_the_person_is_needed()
+    public void A_batch_goes_on_until_the_person_is_needed_or_its_end()
     {
-        string? Docs(string states, string steps) => AgentWorkflow.Docs.Next(Issue(AgentWorkflow.Docs, states), steps);
-        Assert.Equal("2,3", Docs("ddpppp", "1"));
-        Assert.Equal("3", Docs("dddppp", "1,2"));
-        Assert.Null(Docs("ddddpp", "1,2,3"));
-        Assert.Null(Docs("dddrpp", "3 confirm"));
-        Assert.Equal("5", Docs("dddrdp", "4 approve"));
-        Assert.Null(Docs("dddrdd", "5"));
-        // Not done as told, stopped, or already behind it.
-        Assert.Null(Docs("dppppp", "1"));
-        Assert.Null(Docs("ddbppp", "1,2"));
-        Assert.Null(Docs("dddrpp", "4 approve"));
-        Assert.Null(Docs("dddrdd", "4 approve"));
+        string? Next(AgentWorkflow flow, string states, string order, int target = 9, DossierTest? test = null) => flow.Next(Issue(flow, states, test: test), order, target);
+        Assert.Equal("2", Next(AgentWorkflow.Docs, "ddpppp", "1"));
+        Assert.Equal("3", Next(AgentWorkflow.Docs, "dddppp", "2"));
+        Assert.Null(Next(AgentWorkflow.Docs, "dddrpp", "3"));
+        Assert.Equal("5", Next(AgentWorkflow.Docs, "dddrdp", "4 approve"));
+        Assert.Null(Next(AgentWorkflow.Docs, "dddrdd", "5"));
+        // Not done as told, stopped, or as far as it was to go.
+        Assert.Null(Next(AgentWorkflow.Docs, "dppppp", "1"));
+        Assert.Null(Next(AgentWorkflow.Docs, "ddbppp", "2"));
+        Assert.Null(Next(AgentWorkflow.Docs, "ddpppp", "1", target: 1));
+        Assert.Equal("2", Next(AgentWorkflow.Docs, "ddpppp", "1", target: 2));
 
-        string? Eight(string states, string steps, DossierTest? test = null) => AgentWorkflow.Eight.Next(Issue(AgentWorkflow.Eight, states, test: test), steps);
-        Assert.Equal("2,3,4", Eight("pdppppppp", "1"));
-        // No question for the person: the direction follows at once.
-        Assert.Equal("4", Eight("pdddppppp", "1,2,3"));
-        Assert.Null(Eight("pddbppppp", "1,2,3"));
-        Assert.Null(Eight("pdddrpppp", "4"));
-        Assert.Equal("6", Eight("pdddrdppp", "5 approve"));
-        Assert.Null(Eight("pdddrddpp", "6", Test(DossierStates.NotRun)));
-        Assert.Equal("8", Eight("pdddrddpp", "6", Test(DossierStates.Passed)));
-        Assert.Equal("8", Eight("pdddrddpp", "6"));
-        Assert.Null(Eight("pdddrdbpp", "6"));
-        Assert.Null(Eight("pdddrdddd", "8"));
+        Assert.Equal("3", Next(AgentWorkflow.Six, "pddpppp", "2"));
+        Assert.Null(Next(AgentWorkflow.Six, "pdbpppp", "2"));
+        Assert.Null(Next(AgentWorkflow.Six, "pddpppp", "2 ask"));
+        // The approval is always the person's.
+        Assert.Null(Next(AgentWorkflow.Six, "pddrppp", "3"));
+        Assert.Null(Next(AgentWorkflow.Six, "pdddppp", "3"));
+        Assert.Equal("5", Next(AgentWorkflow.Six, "pddrdpp", "4 approve"));
+        Assert.Null(Next(AgentWorkflow.Six, "pddrddp", "5", test: Test(DossierStates.NotRun)));
+        Assert.Null(Next(AgentWorkflow.Six, "pddrddp", "5"));
+        Assert.Null(Next(AgentWorkflow.Six, "pddrddp", "5", test: Test(DossierStates.Failed)));
+        Assert.Equal("6", Next(AgentWorkflow.Six, "pddrddp", "5", test: Test(DossierStates.Passed)));
+
+        Assert.Equal("2a", Next(AgentWorkflow.Three, "pdppp", "1"));
+        // It waits for the results of a script.
+        Assert.Null(Next(AgentWorkflow.Three, "pdbpp", "2a"));
+        Assert.Null(Next(AgentWorkflow.Three, "pdrdp", "2b approve", test: Test(DossierStates.NotRun)));
+        Assert.Equal("3", Next(AgentWorkflow.Three, "pdrdp", "2b approve", test: Test(DossierStates.Passed)));
+    }
+
+    [Fact]
+    public void A_batch_ends_where_it_was_to_go()
+    {
+        Assert.True(AgentWorkflow.Six.Reached(Issue(AgentWorkflow.Six, "pddrppp"), 3), "planned, waits for the approval");
+        Assert.True(AgentWorkflow.Six.Reached(Issue(AgentWorkflow.Six, "pddpppp"), 2));
+        Assert.False(AgentWorkflow.Six.Reached(Issue(AgentWorkflow.Six, "pdbpppp"), 2));
+        Assert.False(AgentWorkflow.Six.Reached(Issue(AgentWorkflow.Six, "pddrppp"), 5));
     }
 
     [Fact]
     public void Nothing_goes_on_over_a_failure_or_an_open_question()
     {
-        Assert.Null(AgentWorkflow.Docs.Next(Issue(AgentWorkflow.Docs, "dddrdp", command: DossierStates.Failed), "4 approve"));
-        Assert.Null(AgentWorkflow.Eight.Next(Issue(AgentWorkflow.Eight, "pdddppppp", Decision("Open")), "1,2,3"));
+        Assert.Null(AgentWorkflow.Docs.Next(Issue(AgentWorkflow.Docs, "dddrdp", command: DossierStates.Failed), "4 approve", 9));
+        Assert.Null(AgentWorkflow.Six.Next(Issue(AgentWorkflow.Six, "pddpppp", Decision("Open")), "2", 9));
         // Answered, but nobody took the answer over yet.
-        Assert.Null(AgentWorkflow.Eight.Next(Issue(AgentWorkflow.Eight, "pdddppppp", Decision("Open", ticked: true)), "1,2,3"));
-        Assert.Null(AgentWorkflow.Docs.Next(Issue(AgentWorkflow.Docs, "ddpppp") with { Problems = ["stepWords"] }, "1"));
-        // Every step it names may be started, and none of them writes code.
-        foreach (var flow in new[] { AgentWorkflow.Docs, AgentWorkflow.Eight })
+        Assert.Null(AgentWorkflow.Six.Next(Issue(AgentWorkflow.Six, "pddpppp", Decision("Open", ticked: true)), "2", 9));
+        Assert.Null(AgentWorkflow.Docs.Next(Issue(AgentWorkflow.Docs, "ddpppp") with { Problems = ["stepWords"] }, "1", 9));
+        // Every order it names may be started, and none of them writes code.
+        const string letters = "drbp";
+        foreach (var flow in AgentWorkflow.All)
         {
-            foreach (var steps in new[] { "1", "2", "1,2", "1,2,3", flow.Approve, "6" }.Where(flow.Allows))
+            foreach (var order in new[] { "1", "2", "2a", "3", "5", "6", flow.Approve }.Where(flow.Allows))
             {
-                foreach (var states in new[] { "ddpppppp", "dddppppp", "ddddpppp", "dddrdppp", "ddddrdpp", "ddddrddpp" })
+                for (var n = 0; n < 4096; n++)
                 {
-                    if (flow.Next(Issue(flow, states), steps) is { } next)
+                    var states = "p" + string.Concat(Enumerable.Range(0, 6).Select(x => letters[(n >> (2 * x)) & 3]));
+                    if (flow.Next(Issue(flow, states), order, 9) is { } next)
                     {
-                        Assert.True(flow.Allows(next) && next != flow.Approve, $"{flow.Id} {states} {steps} → {next}");
+                        Assert.True(flow.Allows(next) && next != flow.Approve, $"{flow.Id} {states} {order} → {next}");
                     }
                 }
             }
@@ -124,17 +142,18 @@ public sealed class AgentWorkflowTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "TASK", "prompts", "01-intake.md"), "my own step");
         Assert.Empty(AgentWorkspace.WorkflowsOf(_root));
 
-        Assert.All(AgentTemplates.Create(_root, ["eight"]), x => Assert.StartsWith(@"TASK\prompts-8-buoc\", x));
-        Assert.Equal([AgentWorkflow.EightId], AgentWorkspace.WorkflowsOf(_root));
+        Assert.All(AgentTemplates.Create(_root, ["six", "roles"]), x => Assert.True(x.StartsWith(@"TASK\prompts-6-buoc\") || x.StartsWith(@"TASK\vai-tro\"), x));
+        Assert.Equal([AgentWorkflow.SixId], AgentWorkspace.WorkflowsOf(_root));
         Assert.False(File.Exists(Path.Combine(_root, "TASK", "prompts", "02-impact-analysis.md")));
 
         AgentTemplates.Create(_root, ["agents", "prompts", "template"]);
-        Assert.Equal([AgentWorkflow.DocsId, AgentWorkflow.EightId], AgentWorkspace.WorkflowsOf(_root));
+        AgentTemplates.Create(_root, ["three"]);
+        Assert.Equal([AgentWorkflow.DocsId, AgentWorkflow.SixId, AgentWorkflow.ThreeId], AgentWorkspace.WorkflowsOf(_root));
         Assert.Equal(("my own rules", "my own step"), (File.ReadAllText(Path.Combine(_root, "AGENTS.md")), File.ReadAllText(Path.Combine(_root, "TASK", "prompts", "01-intake.md"))));
         Assert.Empty(AgentTemplates.Missing(_root));
-        Assert.Empty(AgentTemplates.Create(_root, ["agents", "prompts", "template", "eight"]));
+        Assert.Empty(AgentTemplates.Create(_root, ["agents", "prompts", "template", "six", "three", "roles"]));
 
-        var made = File.ReadAllBytes(Path.Combine(_root, "TASK", "prompts-8-buoc", "README.md"));
+        var made = File.ReadAllBytes(Path.Combine(_root, "TASK", "prompts-6-buoc", "README.md"));
         Assert.Equal([0xEF, 0xBB, 0xBF], made[..3]);
         Assert.Equal(made.Count(x => x == '\n'), made.Zip(made.Skip(1)).Count(x => x is { First: (byte)'\r', Second: (byte)'\n' }));
         Assert.True(new AgentWorkspace().Check(_root).Where(x => x.Name != "repos").All(x => x.State == "ok"), "a new folder can be used at once");
@@ -143,37 +162,98 @@ public sealed class AgentWorkflowTests : IDisposable
     [Fact]
     public void The_templates_name_no_folder_of_a_computer_and_every_file_of_the_steps()
     {
-        Assert.Equal(["agents", "eight", "prompts", "template"], AgentTemplates.All.Select(x => x.Group).Distinct().Order());
+        Assert.Equal(["agents", "prompts", "roles", "six", "template", "three"], AgentTemplates.All.Select(x => x.Group).Distinct().Order());
         Assert.All(AgentTemplates.All, x => Assert.DoesNotMatch(@"[A-Za-z]:\\|ASC|DbConnection", x.Text));
-        var readme = AgentTemplates.All.Single(x => x.Path == @"TASK\prompts-8-buoc\README.md").Text;
-        Assert.All(AgentTemplates.All.Where(x => x.Path.StartsWith(@"TASK\prompts-8-buoc\") && char.IsAsciiDigit(Path.GetFileName(x.Path)[0]) && !x.Path.Contains(@"\mau\")), x => Assert.Contains($"`{Path.GetFileName(x.Path)}`", readme));
-        Assert.Equal(8, Enumerable.Range(1, 8).Count(x => AgentTemplates.All.Any(y => y.Path.StartsWith($@"TASK\prompts-8-buoc\{x}-"))));
-        // The sentence it teaches is the one Toolkit sends.
-        Assert.Contains(AgentWorkflow.Eight.Command(["app", "web"], "ABC-101", "1,2,3"), readme);
+        foreach (var flow in new[] { AgentWorkflow.Six, AgentWorkflow.Three })
+        {
+            var own = AgentTemplates.All.Where(x => x.Path.StartsWith($@"TASK\{flow.Folder}\", StringComparison.Ordinal)).ToList();
+            var readme = own.Single(x => x.Path.EndsWith(@"\README.md", StringComparison.Ordinal)).Text;
+            var steps = own.Select(x => Path.GetFileName(x.Path)).Where(x => char.IsAsciiDigit(x[0]) && !x.StartsWith('0')).ToList();
+            Assert.Equal(flow.Labels, steps.Select(x => x.Split('-')[0]).Order(StringComparer.Ordinal));
+            Assert.All(steps, x => Assert.Contains($"`{x}`", readme));
+            // The sentences it teaches are the ones Toolkit sends.
+            Assert.Contains(flow.Command([flow == AgentWorkflow.Six ? "app,web" : "app"], "ABC-101", flow.Approve), readme);
+        }
+
+        // Every role there is has its file, and the prompts name no other.
+        Assert.Equal(AgentRoles.All.Select(x => x.Name).Order(), AgentTemplates.All.Where(x => x.Group == "roles").Select(x => Path.GetFileNameWithoutExtension(x.Path)).Order());
+    }
+
+    [Fact]
+    public void A_step_gets_the_roles_it_works_with_and_only_one_of_them_writes_source()
+    {
+        string[] Of(AgentWorkflow flow, string order) => AgentRoles.Json(_root, flow, order) is { } json ? System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject().Select(x => x.Key).ToArray() : [];
+        Assert.Empty(Of(AgentWorkflow.Docs, "4 approve"));
+        Assert.Empty(Of(AgentWorkflow.Six, "1"));
+        Assert.Equal(["khao-sat"], Of(AgentWorkflow.Six, "2"));
+        Assert.Equal(["dev", "du-lieu"], Of(AgentWorkflow.Six, "4 approve"));
+        Assert.Equal(["qa"], Of(AgentWorkflow.Six, "5"));
+        Assert.Equal(["khao-sat", "du-lieu"], Of(AgentWorkflow.Three, "2a"));
+        // The person's own text of a role counts.
+        Directory.CreateDirectory(Path.Combine(_root, "TASK", "vai-tro"));
+        File.WriteAllText(Path.Combine(_root, "TASK", "vai-tro", "qa.md"), "my own QA");
+        var qa = System.Text.Json.Nodes.JsonNode.Parse(AgentRoles.Json(_root, AgentWorkflow.Six, "5")!)!["qa"]!;
+        Assert.Equal("my own QA", qa["prompt"]!.ToString());
+        Assert.Contains("Write", qa["disallowedTools"]!.AsArray().Select(x => x!.ToString()));
+        Assert.False(qa["background"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void An_issue_begins_with_the_files_of_its_workflow_and_keeps_those_it_has()
+    {
+        var folder = Path.Combine(_root, "TASK", "issues", "ABC", "ABC-1");
+        AgentTemplates.StartIssue(_root, folder, AgentWorkflow.Docs, "ABC-1", ["app"]);
+        Assert.False(Directory.Exists(folder));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "01-requirement.md"), "mine");
+        AgentTemplates.StartIssue(_root, folder, AgentWorkflow.Three, "ABC-1", ["app", "web"]);
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(folder, "01-requirement.md")));
+        var d = Assert.Single(new AgentWorkspace().Read(_root).Entries).Dossier;
+        Assert.Equal(AgentWorkflow.ThreeId, d.Workflow);
+        Assert.Equal(["app", "web"], d.Sources);
+        Assert.Equal([1, 2, 3, 4], d.Steps.Select(x => x.Number));
+        Assert.DoesNotContain("{{", File.ReadAllText(Path.Combine(folder, "03-execution-log.md")));
+    }
+
+    [Theory]
+    [InlineData("SELECT TOP 100 * FROM dbo.HocPhi -- DELETE later", "")]
+    [InlineData("SELECT * INTO #t FROM dbo.A; INSERT INTO #t SELECT 1; UPDATE #t SET a = 'UPDATE x'; DROP TABLE #t; CREATE TABLE #u (a int)", "")]
+    [InlineData("DECLARE @t TABLE (a int); INSERT @t VALUES (1); DELETE FROM @t", "")]
+    [InlineData("update dbo.A set b = 1; EXEC dbo.Fix", "UPDATE,EXEC")]
+    [InlineData("SELECT * INTO dbo.Copy FROM dbo.A", "INTO")]
+    [InlineData("DELETE dbo.A; TRUNCATE TABLE dbo.B; ALTER TABLE dbo.C ADD d int; DROP PROCEDURE dbo.D; MERGE dbo.E AS t", "DELETE,TRUNCATE,ALTER,DROP,MERGE")]
+    public void A_script_that_should_only_look_says_when_it_writes(string sql, string words) => Assert.Equal(words, string.Join(',', SqlScriptCheck.Writes(sql)));
+
+    [Fact]
+    public void Proposed_subtasks_are_read_with_their_hours()
+    {
+        var file = "# ABC-1\n\n| Title | Work | Points | Hours | Reason |\n|---|---|---|---|---|\n| Sửa mẫu in | Đúng `E01` | 2 | 4 | như ABC-9 |\n| Sửa API | x | 5 | 9,5h | lớn |\n| <tiêu đề> | | | | |\n| Rà lại | | | ? | |\n";
+        var d = DossierReader.Read("ABC-1", new DossierFiles(null, null, null, null, file), new DossierPlaces(@"C:\work", []));
+        Assert.Equal([("Sửa mẫu in", 2, 4m), ("Sửa API", 5, 9.5m), ("Rà lại", null, null)], d.Proposed.Select(x => (x.Title, x.Points, x.Hours)));
     }
 
     private static string Template(string path) => AgentTemplates.All.Single(x => x.Path == path).Text.Replace("{{KEY}}", "ABC-1").Replace("\r\n", "\n");
 
     private static Dossier Read(string plan, string log, string? tests = null) =>
-        DossierReader.Read("ABC-1", new DossierFiles(Template(@"TASK\prompts-8-buoc\mau\01-requirement.md"), plan, log, tests), new DossierPlaces(@"C:\work", ["app", "web"]));
+        DossierReader.Read("ABC-1", new DossierFiles(Template(@"TASK\prompts-6-buoc\mau\01-requirement.md"), plan, log, tests), new DossierPlaces(@"C:\work", ["app", "web"]));
 
     [Fact]
-    public void An_issue_of_the_eight_steps_is_read_from_its_own_template()
+    public void An_issue_of_the_six_steps_is_read_from_its_own_template()
     {
-        var plan = Template(@"TASK\prompts-8-buoc\mau\02-analysis-and-plan.md");
-        var log = Template(@"TASK\prompts-8-buoc\mau\03-execution-log.md");
+        var plan = Template(@"TASK\prompts-6-buoc\mau\02-analysis-and-plan.md");
+        var log = Template(@"TASK\prompts-6-buoc\mau\03-execution-log.md");
         var empty = Read(plan, log);
-        Assert.Equal((AgentWorkflow.EightId, 0, 0, false), (empty.Workflow, empty.Decisions.Count, empty.Scope.Count, empty.IsLocked));
+        Assert.Equal((AgentWorkflow.SixId, 0, 0, false), (empty.Workflow, empty.Decisions.Count, empty.Scope.Count, empty.IsLocked));
         Assert.Empty(empty.Problems);
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], empty.Steps.Select(x => x.Number));
+        Assert.Equal([1, 2, 3, 4, 5, 6], empty.Steps.Select(x => x.Number));
         Assert.All(empty.Steps, x => Assert.Equal(DossierStates.Pending, x.State));
 
-        // The block of 3-nghiep-vu.md and the rows of 4-chot-huong.md, filled in.
+        // The block of 2-phan-tich.md and the rows of 3-chot-huong.md, filled in.
         var asked = plan.Replace("- Not evaluated.", "#### DEC-01 - STT\n\n- Exact question: Chạy lại từ 1?\n- Proposed/default: Có.\n- Required: Yes.\n- Evidence: Mẫu.\n\n| Status | Confirm | User response / note |\n|---|---|---|\n| Open | [ ] |  |");
-        var waiting = Read(asked, log.Replace("| 3 - Business questions | Pending", "| 3 - Business questions | Blocked"));
+        var waiting = Read(asked, log.Replace("| 2 - Analysis and questions | Pending", "| 2 - Analysis and questions | Blocked"));
         Assert.Equal((1, "Chạy lại từ 1?", false), (waiting.Decisions.Count, waiting.Decisions[0].Question, waiting.Decisions[0].IsAnswered));
 
-        var ready = log.Replace("| 4 - Direction | Pending", "| 4 - Direction | Ready for approval");
+        var ready = log.Replace("| 3 - Direction | Pending", "| 3 - Direction | Ready for approval");
         var scoped = asked.Replace("| Repository path | Symbol/function/DB object | Intended change |\n|---|---|---|", "| Repository path | Symbol/function/DB object | Intended change |\n|---|---|---|\n| `app\\Forms\\A.cs` | `Load()` | x |")
             .Replace("### Allowed New Files\n\n- None.", "### Allowed New Files\n\n- `web\\src\\new.ts`");
         Assert.False(Read(scoped, ready).IsLocked, "a question is open");
@@ -201,7 +281,7 @@ public sealed class AgentWorkflowTests : IDisposable
     [Fact]
     public void The_times_of_an_issue_are_split_between_the_person_and_the_AI()
     {
-        var entry = new DossierEntry("x", Start, Start, 0, Issue(AgentWorkflow.Eight, "pdddrdppp", Decision("Confirmed", ticked: true), test: Test(DossierStates.Passed)), new Dictionary<string, string>());
+        var entry = new DossierEntry("x", Start, Start, 0, Issue(AgentWorkflow.Six, "pddrdpp", Decision("Confirmed", ticked: true), test: Test(DossierStates.Passed)), new Dictionary<string, string>());
         var figures = AgentComparison.Issue(entry,
         [
             Turn("1,2,3", 0, 5, 25, waited: 10, cost: 0.2),
@@ -231,7 +311,7 @@ public sealed class AgentWorkflowTests : IDisposable
         var docs = AgentComparison.Sum(AgentWorkflow.DocsId, [quiet, busy]);
         Assert.Equal((2, 1, 2.0, 80.0, null, 1, 1), (docs.Issues, docs.Timed, docs.WaitHours, docs.WorkMinutes, docs.Cost, docs.Stray, docs.StrayIssues));
         Assert.Equal((1, 1, 1, 0, 1, 0), (docs.Coded, docs.Verified, docs.Tests, docs.TestsDone, docs.Settled, docs.Agreed));
-        Assert.Equal((0, 0, null, null, null), AgentComparison.Sum(AgentWorkflow.EightId, [quiet, busy]) is var none ? (none.Issues, none.Timed, none.WaitHours, none.Repeats, none.Questions) : default);
+        Assert.Equal((0, 0, null, null, null), AgentComparison.Sum(AgentWorkflow.SixId, [quiet, busy]) is var none ? (none.Issues, none.Timed, none.WaitHours, none.Repeats, none.Questions) : default);
     }
 
     [Fact]

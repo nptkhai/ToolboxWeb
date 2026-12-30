@@ -29,7 +29,7 @@ Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md) (section 14 is the current plan, o
 
 - AI work screen (**AI work** / "Điều phối AI", `/ai-work.html`, `AgentWorkController`, `AgentWorkService`, `Infrastructure/Agents/`, `Views/AgentWork/`, `Content/js/agent-work.js`, `Content/js/agent-work-rules.js`, `Content/css/agent-work.css` (prefix `aw-`), G then V, Desktop only: `[AiLocalOnly]` and `[NotInWebMode]`; plan, stages and owner decisions 2026-12-28 in `docs/AI_WORK_PLAN.md`; all four stages are done): the issues an AI agent works on, read from the workflow's Markdown files in the person's workspace (`TASK/issues/<PROJECT>/<KEY>`, older ones in `TASK/<KEY>`).
 - **The files are the truth**: Toolkit keeps no copy of a status in the database, only the folder's path (`AiRules.AgentWorkspace`) and the person's choices (`AgentIssue`).
-- **Only what the person presses for is written into the workspace**: two cells of an open decision (Confirm, note) and two of a test they run (Status, Evidence), by `DossierWriter` (pure: every other character stays, and the result is read back before it counts) through `DossierStore` (refuses a file that is another one than the page showed, copies it into `agent-backup` of the data folder first, keeps BOM and line endings).
+- **Only what the person presses for is written into the workspace**: the files a new issue begins with, files they attach, two cells of an open decision (Confirm, note) and two of a test they run (Status, Evidence), by `DossierWriter` (pure: every other character stays, and the result is read back before it counts) through `DossierStore` (refuses a file that is another one than the page showed, copies it into `agent-backup` of the data folder first, keeps BOM and line endings).
 - The status of a decision and its hash belong to the AI.
 - Never write `AGENTS.md`, the prompts, the template or the rule files of the workspace.
 - Answers are a draft in the browser until "Save"; a draft is dropped when its question or proposal changes in the file.
@@ -46,17 +46,36 @@ Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md) (section 14 is the current plan, o
 ## Runs
 
 - **Runs** (stage 3): `AgentRunWorker` runs one order after the other with `claude -p`: copies the files, looks at every repository and TASK (`WorkspacePictures`), sends the workflow's own short command over standard input, looks again and reports what changed outside the scope.
-- Rules that must hold: `AgentRunGuard` answers every tool call through the run's own hook with `onFailure: "block"` (so Claude Code ≥ `AgentRunProgram.Needed`; never lower it), anything but 200 stops the call; files are written in the issue's folder, and in the Scope Lock only for `4 approve`; git only looks; Toolkit reports stray changes and never undoes them.
+- Rules that must hold: `AgentRunGuard` answers every tool call through the run's own hook with `onFailure: "block"` (so Claude Code ≥ `AgentRunProgram.Needed`; never lower it), anything but 200 stops the call; files are written in the issue's folder, and in the Scope Lock only for the approval (`4 approve`, `2b approve`); git only looks; Toolkit reports stray changes and never undoes them.
 - Never start a run with `bypassPermissions`.
 - Tests play Claude Code with `tests/FakeCli` over real HTTP; a real program is tried with `Desktop:ClaudeProgram`, `Desktop:ClaudeModel` and a made-up work folder.
 
-## Two workflows
+## Three workflows
 
-- **Two workflows** (stage 4): Docs-as-State and the eight steps write the same files and differ in their steps and commands; `AgentWorkflow` (server) and `WORKFLOWS` in `agent-work-rules.js` (page) say how, so never test a step by its bare number.
-- An issue keeps the workflow it began with (`- Workflow: 8-step` in its log).
-- `AgentWorkflow.Next` decides what follows by itself and never names the approval.
-- The prompts of the eight steps and the general files for a new work folder are embedded from `Infrastructure/Agents/Templates` (`AGENTS.template.md` becomes `AGENTS.md`; the texts name no company, folder or product); `AgentTemplates` creates only files that are not there, after the person saw them.
+- Docs-as-State, the six steps and the three steps (find and fix) are all there to choose from (owner decision 2026-12-30; the eight steps of before were never used and are gone). They write the same files and differ in their steps and commands; `AgentWorkflow` (server) and `WORKFLOWS` in `agent-work-rules.js` (page) say how. Steps are counted from 1 inside and called by their label outside: the third step of three is "2b". Never test a step by its bare number.
+- An issue keeps the workflow it began with (`- Workflow: 6-step` or `3-step` in its log; none is Docs-as-State).
+- The prompts, the roles and the general files for a new work folder are embedded from `Infrastructure/Agents/Templates` (`AGENTS.template.md` becomes `AGENTS.md`; the texts name no company, folder or product); `AgentTemplates` creates only files that are not there, after the person saw them. The three steps refer to texts of the six.
+- Step 1 of the six and three steps begins with files that Toolkit made (`AgentTemplates.StartIssue`); a file that is there stays.
 - A change to a prompt is tried with a real Claude Code on a made-up folder, and existing folders do not get it by themselves.
+
+## Roles
+
+- The main session of a run is the "PM"; `AgentRoles` gives it sub-agents for that run (`--agents`): `khao-sat`, `dev`, `qa`, `du-lieu`, only those its step works with. Their texts are in `TASK/vai-tro`, for the person to change; what they may do is not.
+- Only `dev` writes source, and only in the approved Scope Lock: `AgentRunGuard` tells the caller by `agent_type`, which is missing for the main session. Docs-as-State has no roles.
+- Sub-agents cannot ask the person: they give a slip back (done, evidence, open, next), and the PM asks. They run in the foreground and start no agents of their own.
+- `qa` is not told what `dev` did or why.
+
+## Batches
+
+- A run is always one step. "Number of steps" makes a batch: `AgentIssue.TargetStep` holds where it goes, `AgentRunWorker.FollowAsync` starts the next step while nothing is in the way (`AgentWorkflow.Next`).
+- A batch stops at a question, an error, a change outside the scope, the approval and the person's tests; it keeps its goal and goes on from there when the person runs the next step. It never starts the approval, nor the handover before the person had a look.
+- Asking back about a question (`2 ask`, `2a ask`) changes neither the steps nor the batch.
+
+## Files of the person
+
+- Results of scripts and pictures go into `attachments` of the issue's folder (`AttachAsync`): new names only, nothing that runs.
+- The AI never runs SQL. A script that is only to look is `07-check_KEY.sql`; `SqlScriptCheck` names the words in it that change something, before the person runs it.
+- `06-subtasks.md` is a proposal: Toolkit shows it and marks what is over 8 hours; nothing makes subtasks by itself.
 
 ## Groups, git and Jira
 

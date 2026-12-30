@@ -15,6 +15,7 @@ public static partial class DossierReader
     public const string LogFile = "03-execution-log.md";
     public const string TestsFile = "04-test-cases.md";
     public const string HandoverFile = "05-handover.md";
+    public const string SubtasksFile = "06-subtasks.md";
 
     /// <summary>The folder every new issue is copied from; never an issue itself.</summary>
     public const string TemplateKey = "ISSUE-001";
@@ -40,10 +41,9 @@ public static partial class DossierReader
             sources = Sources(Value(metadata, "Source scope") ?? SourceScope(log) ?? SourceScope(requirement));
         }
 
-        var steps = Steps(log);
-        // The log says which workflow it is; older ones say nothing and count to five.
-        var workflow = Value(place, "Workflow") is { } name ? name.StartsWith('8') ? AgentWorkflow.Eight : AgentWorkflow.Docs
-            : steps.Any(x => x.Number > AgentWorkflow.Docs.Last) ? AgentWorkflow.Eight : AgentWorkflow.Docs;
+        // The log says which workflow it is; those of Docs-as-State say nothing.
+        var workflow = Value(place, "Workflow") is { } name ? AgentWorkflow.All.FirstOrDefault(x => name.StartsWith(x.Mark, StringComparison.OrdinalIgnoreCase)) ?? AgentWorkflow.Docs : AgentWorkflow.Docs;
+        var steps = Steps(log, workflow);
         var hasTable = steps.Count > 0;
         if (!hasTable)
         {
@@ -75,8 +75,8 @@ public static partial class DossierReader
         var (scope, approved) = Scope(plan, changes, places, sources);
         var changedNow = Changed(log, places, sources);
         var planned = steps.FirstOrDefault(x => x.Number == workflow.Plan)?.State is DossierStates.Ready or DossierStates.Done;
-        // "… hash", "… hash (SHA-256)", in the log or in the plan. The eight steps keep none: there the statuses say it.
-        var confirmed = decisions.Count == 0 || (workflow == AgentWorkflow.Eight ? decisions.All(x => x.IsSettled) : Fields(log, "Scope And Changes", "Phạm vi và thay đổi").Concat(Fields(plan, "Decision Record"))
+        // "… hash", "… hash (SHA-256)", in the log or in the plan. The other workflows keep none: there the statuses say it.
+        var confirmed = decisions.Count == 0 || (workflow != AgentWorkflow.Docs ? decisions.All(x => x.IsSettled) : Fields(log, "Scope And Changes", "Phạm vi và thay đổi").Concat(Fields(plan, "Decision Record"))
             .Any(x => x.Name.StartsWith("Decision Record confirmation hash", StringComparison.OrdinalIgnoreCase) && Digest().IsMatch(x.Value)));
 
         return new Dossier
@@ -95,6 +95,7 @@ public static partial class DossierReader
             Changed = changedNow,
             Tests = Tests(tests).Select(x => x.Test).ToList(),
             Commands = Commands(log),
+            Proposed = Proposed(new MarkdownOutline(files.Subtasks)),
             Problems = problems
         };
     }
@@ -281,21 +282,24 @@ public static partial class DossierReader
 
     // ------------------------------------------------------------------ execution log
 
-    private static List<DossierStep> Steps(MarkdownOutline log)
+    private static List<DossierStep> Steps(MarkdownOutline log, AgentWorkflow workflow)
     {
         var table = log.Tables(log.Whole).FirstOrDefault(x => x.Rows.Count(row => StepName().IsMatch(MarkdownOutline.Plain(row.Cells.Count > 0 ? row.Cells[0] : string.Empty))) >= 3);
         return table is null
             ? []
             : table.Rows.Select(row => (Row: row, Name: StepName().Match(MarkdownOutline.Plain(row.Cells[0]))))
-                .Where(x => x.Name.Success)
+                .Where(x => x.Name.Success && NumberOf(x.Name.Groups[1].Value, workflow) >= 0)
                 .Select(x =>
                 {
                     var text = MarkdownOutline.Plain(Cell(x.Row, 1));
-                    return new DossierStep(int.Parse(x.Name.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), StepState(text), text, Clean(Cell(x.Row, 2)), Clean(Cell(x.Row, 3)));
+                    return new DossierStep(NumberOf(x.Name.Groups[1].Value, workflow), StepState(text), text, Clean(Cell(x.Row, 2)), Clean(Cell(x.Row, 3)));
                 })
                 .OrderBy(x => x.Number)
                 .ToList();
     }
+
+    /// <summary>"2a" is the second step of three. Step 0 makes the folder; -1 is none of the workflow.</summary>
+    private static int NumberOf(string label, AgentWorkflow workflow) => label == "0" ? 0 : workflow.StepOf(label) is > 0 and var number ? number : -1;
 
     internal static string StepState(string text)
     {
@@ -407,6 +411,27 @@ public static partial class DossierReader
             : DossierStates.NotRun;
     }
 
+    // ------------------------------------------------------------------ proposed subtasks
+
+    private static List<DossierSubtask> Proposed(MarkdownOutline file)
+    {
+        var found = new List<DossierSubtask>();
+        foreach (var table in file.Tables(file.Whole).Where(x => Column(x, "Title") >= 0 && Column(x, "Hours") >= 0))
+        {
+            foreach (var row in table.Rows)
+            {
+                string Text(string name) => Clean(Cell(row, Column(table, name)));
+                if (Text("Title") is { Length: > 0 } title && !title.StartsWith('<'))
+                {
+                    var hours = Figure().Match(Text("Hours")) is { Success: true } figure && decimal.TryParse(figure.Value.Replace(',', '.'), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : (decimal?)null;
+                    found.Add(new DossierSubtask(title, Text("Work"), int.TryParse(Text("Points"), out var points) ? points : null, hours, Text("Reason")));
+                }
+            }
+        }
+
+        return found;
+    }
+
     // ------------------------------------------------------------------ paths
 
     /// <summary>The files a text names, mostly in `code`: relative to a repository, with its name in front, or in full.</summary>
@@ -497,7 +522,7 @@ public static partial class DossierReader
     [GeneratedRegex(@"^\W*\[([ xX]?)\]")]
     internal static partial Regex CheckBox();
 
-    [GeneratedRegex(@"^([0-8])\s*[-–—.:]\s*\S")]
+    [GeneratedRegex(@"^([0-8][a-c]?)\s*[-–—.:]\s*\S")]
     private static partial Regex StepName();
 
     // "cum-01", "cum-02..cum-08", "cum-01, cum-03" in front of what is said of them.
@@ -535,6 +560,9 @@ public static partial class DossierReader
     // 08-db_script_KEY.sql and the other numbered files of the issue's own folder.
     [GeneratedRegex(@"^\d\d-[^\\]+\z")]
     private static partial Regex DossierFile();
+
+    [GeneratedRegex(@"\d+(?:[.,]\d+)?")]
+    private static partial Regex Figure();
 
     // SHA-256, though not every one was copied in full.
     [GeneratedRegex(@"\b[0-9a-fA-F]{40,64}\b")]

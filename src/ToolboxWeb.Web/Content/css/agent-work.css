@@ -442,7 +442,8 @@
 /* The cycle: seven stages, who acts in each one under its name. */
 .aw-stepper {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     list-style: none;
     margin: 0;
     padding: var(--space-1) var(--space-4) var(--space-4);
@@ -1064,6 +1065,66 @@
     font-size: var(--text-sm);
     min-height: 32px;
 }
+
+.aw-batch {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+}
+
+.aw-detail > .aw-batch {
+    padding: 0 var(--space-4) var(--space-3);
+}
+
+/* Files of the person for the AI: dropped, pasted or picked. */
+.aw-drop {
+    align-items: center;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-control);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    justify-content: space-between;
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-drop:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
+    }
+
+    .aw-drop.is-over {
+        background: var(--accent-tint);
+        border-color: var(--accent);
+    }
+
+.aw-attached {
+    display: grid;
+    gap: var(--space-1);
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+}
+
+    .aw-attached > li {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        overflow-wrap: anywhere;
+    }
+
+    .aw-attached img {
+        border: 1px solid var(--line);
+        border-radius: var(--radius-control);
+        height: 48px;
+        object-fit: cover;
+        width: 72px;
+    }
 
 .aw-settle.btn {
     margin-left: auto;

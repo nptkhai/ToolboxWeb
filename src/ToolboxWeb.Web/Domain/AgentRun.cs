@@ -10,10 +10,10 @@ public class AgentRun
     public string UserId { get; set; } = string.Empty;
     public string IssueKey { get; set; } = string.Empty;
 
-    /// <summary>"docs" or "eight" (AgentWorkflow): the same number is another step in the other one.</summary>
+    /// <summary>AgentWorkflow id: the same number is another step in another one.</summary>
     public string Workflow { get; set; } = string.Empty;
 
-    /// <summary>"1,2,3", "3 confirm", "4 approve", "5".</summary>
+    /// <summary>"2", "3 confirm", "4 approve", "2 ask", "2b approve".</summary>
     public string Steps { get; set; } = string.Empty;
 
     /// <summary>The short command that was sent, as the person would have typed it.</summary>
@@ -32,7 +32,7 @@ public class AgentRun
     public DateTime? StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
 
-    /// <summary>Goes on with the next step by itself as long as nothing waits for the person.</summary>
+    /// <summary>Part of a batch: the next step follows by itself as long as nothing waits for the person (AgentIssue.TargetStep).</summary>
     public bool Follow { get; set; }
 
     /// <summary>Started by itself after another run, not by the person.</summary>

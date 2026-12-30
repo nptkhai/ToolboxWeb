@@ -3,7 +3,7 @@ using System.Text;
 namespace ToolboxWeb.Web.Infrastructure.Agents;
 
 /// <param name="Path">From the work folder on, with \.</param>
-/// <param name="Group">What the check of the folder calls it: "agents", "prompts", "template" or "eight".</param>
+/// <param name="Group">What the check of the folder calls it: "agents", "prompts", "template", "six", "three" or "roles".</param>
 public sealed record AgentTemplate(string Path, string Group, string Text);
 
 /// <summary>
@@ -47,6 +47,38 @@ public static class AgentTemplates
         return written;
     }
 
+    /// <summary>A file of the work folder; the text Toolkit brings when it is not there.</summary>
+    public static string TextOf(string root, string path)
+    {
+        var own = Path.Combine(root, path);
+        return File.Exists(own) ? File.ReadAllText(own) : All.Single(x => x.Path == path).Text;
+    }
+
+    /// <summary>Makes the files an issue begins with, from the workflow's own templates. Files that are there stay.</summary>
+    /// <param name="repos">The repositories the person picked; empty lets Step 1 propose them.</param>
+    public static void StartIssue(string root, string folder, AgentWorkflow flow, string key, IReadOnlyList<string> repos)
+    {
+        if (flow.Folder.Length == 0)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(folder);
+        foreach (var name in new[] { DossierReader.RequirementFile, DossierReader.PlanFile, DossierReader.LogFile })
+        {
+            var path = Path.Combine(folder, name);
+            if (File.Exists(path))
+            {
+                continue;
+            }
+
+            var text = TextOf(root, $@"{AgentWorkspace.TaskFolder}\{flow.Folder}\mau\{name}").Replace("{{KEY}}", key, StringComparison.Ordinal).Replace("{{REPOS}}", repos.Count == 0 ? "AUTO" : string.Join(',', repos), StringComparison.Ordinal);
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            writer.Write(text.ReplaceLineEndings("\r\n"));
+        }
+    }
+
     private static List<AgentTemplate> Load()
     {
         var assembly = typeof(AgentTemplates).Assembly;
@@ -63,7 +95,8 @@ public static class AgentTemplates
     private static string GroupOf(string path) => path.Split('\\') switch
     {
         [_] => "agents",
-        [_, AgentWorkflow.EightFolder, ..] => "eight",
+        [_, AgentRoles.Folder, ..] => "roles",
+        [_, var folder, ..] when AgentWorkflow.All.FirstOrDefault(x => x.Folder == folder) is { } flow => flow.Id,
         [_, DossierReader.TemplateKey, ..] => "template",
         _ => "prompts"
     };

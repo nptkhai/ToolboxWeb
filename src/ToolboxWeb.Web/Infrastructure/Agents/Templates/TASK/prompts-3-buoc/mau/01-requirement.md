@@ -5,7 +5,7 @@
 - Task name:
 - Jira status:
 - Last synchronized:
-- Source scope: AUTO
+- Source scope: {{REPOS}}
 
 ## Objective And Scope
 

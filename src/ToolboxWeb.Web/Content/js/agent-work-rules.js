@@ -22,21 +22,32 @@
         { id: 'verify', by: 'ai' }, { id: 'test', by: 'you' }, { id: 'handover', by: 'you' }
     ];
 
-    // The two workflows (Infrastructure/Agents/AgentWorkflow.cs): which of their steps stands for what.
-    // before: the steps up to the approval; confirm: takes the answers over; handover: writes the texts for the commit.
+    // The workflows (Infrastructure/Agents/AgentWorkflow.cs): which of their steps stands for what. Steps
+    // are counted from 1; labels are what the person and the prompts call them. 0: the workflow has none.
+    // before: the steps up to the approval; confirm: takes the answers over; ask: asks back about a
+    // question; handover: writes the texts for the commit. shown: which of the seven stages each step
+    // the person sees stands for; without it the stages themselves are shown.
     const WORKFLOWS = {
-        docs: { before: [1, 2, 3], intake: 1, analysis: 2, ask: 3, plan: 3, code: 4, verify: 5, handover: 0, confirm: '3 confirm', approve: '4 approve', orders: ['1,2,3', '1,2', '1'] },
-        eight: { before: [1, 2, 3, 4], intake: 1, analysis: 2, ask: 3, plan: 4, code: 5, verify: 6, handover: 8, confirm: '4', approve: '5 approve', orders: ['1,2,3', '1,2', '1'] }
+        docs: { labels: ['1', '2', '3', '4', '5'], before: [1, 2, 3], intake: 1, analysis: 2, questions: 3, plan: 3, code: 4, verify: 5, handover: 0, confirm: '3 confirm', approve: '4 approve', ask: '' },
+        six: {
+            folder: 'prompts-6-buoc', labels: ['1', '2', '3', '4', '5', '6'], before: [1, 2, 3], intake: 1, analysis: 2, questions: 2, plan: 3, code: 4, verify: 5, handover: 6, confirm: '3', approve: '4 approve', ask: '2 ask',
+            shown: [['1', [0]], ['2', [1]], ['3', [2]], ['4', [3]], ['5', [4, 5]], ['6', [6]]]
+        },
+        three: {
+            folder: 'prompts-3-buoc', labels: ['1', '2a', '2b', '3'], before: [1, 2], intake: 1, analysis: 2, questions: 2, plan: 2, code: 3, verify: 0, handover: 4, confirm: '2a', approve: '2b approve', ask: '2a ask',
+            shown: [['1', [0]], ['2a', [1, 2]], ['2b', [3]], ['2c', [4, 5]], ['3', [6]]]
+        }
     };
     const flowOf = (row) => WORKFLOWS[row.workflow] || WORKFLOWS.docs;
-    /** The state of the step that stands for 'intake', 'analysis', 'ask', 'plan', 'code', 'verify' or 'handover'. */
+    /** The state of the step that stands for 'intake', 'analysis', 'questions', 'plan', 'code', 'verify' or 'handover'. */
     const stateAt = (row, name) => row.steps[flowOf(row)[name]];
+    const stepOf = (flow, order) => flow.labels.indexOf(order.split(' ')[0].split(',').pop()) + 1;
 
     const GROUPS = ['you', 'ai', 'check', 'ready', 'new', 'drift', 'closed'];
 
     // What comes next, the most urgent first, and the group it stands in.
     const REASONS = [
-        ['ask', 'you'], ['permission', 'you'], ['outside', 'you'], ['stopped', 'you'], ['error', 'you'], ['mismatch', 'you'], ['testfail', 'you'], ['decide', 'you'], ['blocked', 'you'], ['approve', 'you'], ['unread', 'you'],
+        ['ask', 'you'], ['permission', 'you'], ['outside', 'you'], ['stopped', 'you'], ['error', 'you'], ['mismatch', 'you'], ['testfail', 'you'], ['decide', 'you'], ['result', 'you'], ['blocked', 'you'], ['approve', 'you'], ['unread', 'you'],
         ['run', 'ai'], ['queued', 'ai'], ['verify', 'check'], ['test', 'check'], ['prepare', 'ready'], ['handover', 'ready'], ['confirm', 'ready'], ['next', 'ready'], ['start', 'new'], ['drift', 'drift'], ['passed', 'drift'], ['settled', 'closed'], ['gone', 'closed'], ['closed', 'closed']
     ];
     const RANK = new Map(REASONS.map(([reason], index) => [reason, index]));
@@ -135,9 +146,9 @@
 
     /** The row of an issue the AI has not begun with: nothing but what Jira says and the person chose. */
     function newRow(key, title, choice, workflow) {
-        const flow = WORKFLOWS[choice?.workflow] ? choice.workflow : workflow;
+        const flow = [choice?.workflow, workflow].find((x) => WORKFLOWS[x]) || 'six';
         return {
-            key, title, workflow: flow, sources: choice?.sources || [], changedAt: null, steps: Array(flow === 'eight' ? 9 : 6).fill('pending'), isNew: true, closedAt: choice?.closedAt || null,
+            key, title, workflow: flow, sources: choice?.sources || [], changedAt: null, steps: Array(WORKFLOWS[flow].labels.length + 1).fill('pending'), isNew: true, closedAt: choice?.closedAt || null,
             decisions: 0, waiting: 0, unsettled: 0, mine: 0, minePassed: 0, mineFailed: 0, criteria: 0, scope: 0, locked: false, lastFailed: false, problems: []
         };
     }
@@ -153,6 +164,9 @@
     }
 
     const isPlanned = (row) => ['ready', 'done'].includes(stateAt(row, 'plan'));
+
+    /** The AI has checked it; a workflow without a check of its own leaves that to the person. */
+    const isVerified = (row) => !flowOf(row).verify || over(stateAt(row, 'verify'));
 
     /** Why an issue is where it is: the first rule that holds. */
     function reasonOf(row, jira, live, now) {
@@ -171,9 +185,9 @@
         if (coded && isLater(jira)) return openTests(row) || row.mineFailed ? 'test' : 'handover';
         if (coded) {
             if (row.mineFailed) return 'testfail';
-            const verified = stateAt(row, 'verify');
-            // The eight steps stop there when a criterion is not met; running the same check again would say the same.
-            if (!over(verified)) return row.lastFailed ? 'error' : flow.handover && verified === 'blocked' ? 'mismatch' : 'verify';
+            // It stops there when a criterion is not met; running the same check again would say the same.
+            if (!isVerified(row)) return row.lastFailed ? 'error' : flow.handover && stateAt(row, 'verify') === 'blocked' ? 'mismatch' : 'verify';
+            if (!flow.verify && row.lastFailed) return 'error';
             if (openTests(row)) return 'test';
             return flow.handover && !over(stateAt(row, 'handover')) ? 'prepare' : 'handover';
         }
@@ -183,6 +197,8 @@
         if (row.waiting) return 'decide';
         if (row.unsettled) return 'confirm';
         if (isPlanned(row)) return 'approve';
+        // No question is open: it waits for what a script finds.
+        if (flow === WORKFLOWS.three && row.steps[flow.plan] === 'blocked') return 'result';
         // Nothing left to answer and still stopped: the reason is in the log.
         if (flow.before.some((n) => row.steps[n] === 'blocked')) return 'blocked';
         return 'next';
@@ -193,7 +209,7 @@
     /** The stage an issue is in: 0 to 6, 7 when all are behind it. */
     function stageAt(row, jira) {
         if (over(stateAt(row, 'code'))) {
-            if (!over(stateAt(row, 'verify')) && !isLater(jira)) return isClosed(jira) ? 7 : 4;
+            if (!isVerified(row) && !isLater(jira)) return isClosed(jira) ? 7 : 4;
             if (openTests(row) || row.mineFailed) return isClosed(jira) ? 7 : 5;
             return isClosed(jira) ? 7 : 6;
         }
@@ -202,7 +218,7 @@
         return over(stateAt(row, 'intake')) ? 1 : 0;
     }
 
-    const TONES = { ask: 'you', permission: 'you', outside: 'err', stopped: 'err', error: 'err', mismatch: 'err', testfail: 'err', unread: 'err', decide: 'you', blocked: 'you', approve: 'you', test: 'you', handover: 'you' };
+    const TONES = { ask: 'you', permission: 'you', outside: 'err', stopped: 'err', error: 'err', mismatch: 'err', testfail: 'err', unread: 'err', decide: 'you', result: 'you', blocked: 'you', approve: 'you', test: 'you', handover: 'you' };
 
     /** All seven stages: done, you (the person acts), err, next (the AI can go on) or todo. */
     function stagesOf(row, jira, live) {
@@ -211,43 +227,78 @@
         return STAGES.map((stage, index) => ({ ...stage, now: index === at, state: index < at ? 'done' : index === at ? tone : 'todo' }));
     }
 
+    /** The steps as the person counts them, [{ label, state, now, by }]; null when the stages say it. */
+    function shownOf(row, jira, live) {
+        const flow = flowOf(row);
+        if (!flow.shown) return null;
+        const stages = stagesOf(row, jira, live);
+        return flow.shown.map(([label, own]) => {
+            const mine = own.map((n) => stages[n]);
+            const now = mine.find((x) => x.now);
+            return { label, now: Boolean(now), state: now ? now.state : mine.every((x) => x.state === 'done') ? 'done' : 'todo', by: (now || mine[mine.length - 1]).by };
+        });
+    }
+
     /** The steps before the approval that are left. One whose status is not clear is behind when a later one is done. */
     const nextSteps = (row) => {
         const before = flowOf(row).before;
         return before.filter((n) => !over(row.steps[n]) && !(row.steps[n] === 'unknown' && before.some((later) => later > n && over(row.steps[later]))));
     };
 
-    /** The next steps as an order: as many of those before the approval as were asked for. */
-    const stepsFor = (row, count) => nextSteps(row).slice(0, Math.max(1, count)).join(',');
-
-    /** What Toolkit runs for what comes next ("2,3", "3 confirm", "4 approve", "5"); empty when the AI has nothing to do. */
+    /** What Toolkit runs for what comes next ("2", "3 confirm", "4 approve"): one step; empty when the AI has nothing to do. */
     function runSteps(row, jira, live) {
         const flow = flowOf(row);
+        const label = (n) => (n ? flow.labels[n - 1] : '');
         switch (reasonOf(row, jira, live)) {
             case 'start':
-            case 'next': return nextSteps(row).join(',');
+            case 'passed':
+            case 'next': return label(nextSteps(row)[0]);
             case 'decide':
             case 'confirm': return flow.confirm;
+            case 'result': return label(flow.plan);
+            // In Docs-as-State the log says what to do.
+            case 'blocked': return flow === WORKFLOWS.docs ? '' : label(flow.before.find((n) => row.steps[n] === 'blocked'));
             case 'approve': return flow.approve;
-            case 'verify': return String(flow.verify);
-            case 'prepare': return String(flow.handover);
+            case 'verify': return label(flow.verify);
+            case 'prepare': return label(flow.handover);
             default: return '';
         }
     }
 
-    /** The same as the workflow's command, to paste into Claude Code (AGENTS.md of the workspace; README.md of the eight steps). */
+    // What the bar of an issue starts; the approval has a dialog of its own, and answers come before "decide" goes on.
+    const FROM_BAR = ['start', 'passed', 'next', 'confirm', 'result', 'blocked', 'verify', 'prepare'];
+
+    /**
+     * What the bar offers: { order, step, max, left }, or null. max: how many steps there are from this
+     * one to the end; left: how many a batch still has to go (target: its last step), 0 without one.
+     */
+    function barOf(row, jira, live, target) {
+        const order = FROM_BAR.includes(reasonOf(row, jira, live)) ? runSteps(row, jira, live) : '';
+        if (!order) return null;
+        const flow = flowOf(row);
+        const step = stepOf(flow, order);
+        return { order, step, max: flow.labels.length - step + 1, left: target >= step ? target - step + 1 : 0 };
+    }
+
+    /** The same as the workflow's command, to paste into Claude Code (AGENTS.md of the workspace; README.md of the prompts). */
     function commandOf(row, jira, live) {
-        const steps = runSteps(row, jira, live);
+        const flow = flowOf(row);
+        // Docs-as-State takes the steps before the approval in one go.
+        const steps = flow === WORKFLOWS.docs && ['start', 'next'].includes(reasonOf(row, jira, live)) ? nextSteps(row).join(',') : runSteps(row, jira, live);
         const repos = row.sources.join(',');
         if (!steps) return '';
-        return flowOf(row) === WORKFLOWS.eight ? `Làm theo TASK\\prompts-8-buoc: ${row.key}${repos ? `, repo ${repos}` : ''}, bước ${steps}` : `${repos ? repos + ' ' : ''}${row.key} Bước ${steps}`;
+        return flow.folder ? `Làm theo TASK\\${flow.folder}: ${row.key}${repos ? `, repo ${repos}` : ''}, bước ${steps}` : `${repos ? repos + ' ' : ''}${row.key} Bước ${steps}`;
     }
 
     /**
-     * Whether the AI can be sent to repair what a check or a test found, within the approved scope.
-     * Only the eight steps know that; in Docs-as-State it is said in Claude Code.
+     * Whether the AI can be sent to repair what a check, a test or the person found, within the
+     * approved scope. In Docs-as-State it is said in Claude Code.
      */
-    const canRepair = (row, reason) => flowOf(row) === WORKFLOWS.eight && row.locked && ['error', 'mismatch', 'testfail'].includes(reason);
+    const canRepair = (row, reason) => flowOf(row) !== WORKFLOWS.docs && row.locked && ['error', 'mismatch', 'testfail', 'test', 'prepare', 'handover'].includes(reason);
+
+    /** A proposed subtask that is too long for a day, or says no hours. */
+    const MAX_HOURS = 8;
+    const isTooLong = (x) => !(x.hours > 0) || x.hours > MAX_HOURS;
 
     // ------------------------------------------------------------------ answers to decisions
 
@@ -335,17 +386,17 @@
     const shareOf = (value) => (Array.isArray(value) ? (value[1] ? value[0] / value[1] : null) : value);
 
     /**
-     * The rows of the comparison: [{ id, values, better }]. better is the index of the better side,
-     * and null while either side has too few verified issues, a figure is missing or both are equal.
+     * The rows of the comparison: [{ id, values, better }]. better is the index of the best side among
+     * those with enough verified issues; null while there are not two of them, or nobody leads.
      */
     function figuresOf(sides, enough) {
-        const ready = sides.every((x) => x.verified >= enough);
         return FIGURES.map(([id, direction, read]) => {
             const values = sides.map(read);
-            const [a, b] = values.map(shareOf);
-            return { id, values, better: !ready || !direction || a == null || b == null || a === b ? null : (a - b) * direction > 0 ? 0 : 1 };
+            const known = values.map((x, n) => ({ n, value: shareOf(x) })).filter((x) => sides[x.n].verified >= enough && x.value != null);
+            const best = known.sort((a, b) => (b.value - a.value) * direction);
+            return { id, values, better: !direction || best.length < 2 || best[0].value === best[1].value ? null : best[0].n };
         });
     }
 
-    return { WORKFLOWS, flowOf, stateAt, canRepair, figuresOf, CHOICES, needsNote, isSettled, answerOf, isComplete, isSameAnswer, questionMark, liveReason, liveOf, isOpenRun, strayChanges, runSteps, busyWith, turnsOf, STAGES, GROUPS, reasonOf, groupOf, stageAt, stagesOf, nextSteps, stepsFor, newRow, mergeRows, commandOf, daysSince, compare, approvalChecks, isClosed, isLater };
+    return { WORKFLOWS, flowOf, stateAt, stepOf, canRepair, figuresOf, CHOICES, needsNote, isSettled, answerOf, isComplete, isSameAnswer, questionMark, liveReason, liveOf, isOpenRun, strayChanges, runSteps, busyWith, turnsOf, STAGES, GROUPS, reasonOf, groupOf, stageAt, stagesOf, shownOf, nextSteps, barOf, isTooLong, newRow, mergeRows, commandOf, daysSince, compare, approvalChecks, isClosed, isLater };
 });

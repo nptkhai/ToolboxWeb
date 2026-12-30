@@ -22,6 +22,9 @@ public interface IAgentIssueService
 
     Task<AgentWorkChoices> GetChoicesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The batches that are not at their end: issue → the step they go to.</summary>
+    Task<IReadOnlyDictionary<string, int>> GetTargetsAsync(CancellationToken cancellationToken = default);
+
     Task<AgentWorkChoice> SaveChoiceAsync(AgentWorkChoiceRequest? request, CancellationToken cancellationToken = default);
 }
 
@@ -119,6 +122,12 @@ public sealed class AgentIssueService(
         return new AgentWorkChoices(rows.Select(Of).ToList(), prompts);
     }
 
+    public async Task<IReadOnlyDictionary<string, int>> GetTargetsAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = currentUser.UserId;
+        return await db.AgentIssues.AsNoTracking().Where(x => x.UserId == userId && x.TargetStep != null).ToDictionaryAsync(x => x.IssueKey, x => x.TargetStep!.Value, cancellationToken);
+    }
+
     public async Task<AgentWorkChoice> SaveChoiceAsync(AgentWorkChoiceRequest? request, CancellationToken cancellationToken = default)
     {
         var userId = currentUser.UserId;
@@ -137,11 +146,12 @@ public sealed class AgentIssueService(
         }
 
         (row.Workflow, row.Sources, row.PromptTemplateId) = (request.Workflow ?? string.Empty, string.Join(',', sources), request.PromptId);
+        row.TargetStep = request.EndBatch || request.Closed ? null : row.TargetStep;
         row.ClosedAt = request.Closed ? row.ClosedAt ?? DateTime.UtcNow : null;
         await db.SaveChangesAsync(cancellationToken);
         return Of(row);
     }
 
     private static AgentWorkChoice Of(AgentIssue x) =>
-        new(x.IssueKey, x.Workflow, x.Sources.Split(',', StringSplitOptions.RemoveEmptyEntries), x.PromptTemplateId, x.ClosedAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null);
+        new(x.IssueKey, AgentWorkflow.Find(x.Workflow)?.Id ?? string.Empty, x.Sources.Split(',', StringSplitOptions.RemoveEmptyEntries), x.PromptTemplateId, x.TargetStep, x.ClosedAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null);
 }

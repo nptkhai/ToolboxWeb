@@ -90,9 +90,9 @@ public sealed class AgentRunService(
             throw Fail("AgentWork.Error.Run.Input");
         }
 
-        if (flow == AgentWorkflow.Eight && !AgentWorkspace.WorkflowsOf(root).Contains(flow.Id))
+        if (flow != AgentWorkflow.Docs && !AgentWorkspace.WorkflowsOf(root).Contains(flow.Id))
         {
-            throw Fail("AgentWork.Error.Run.NoPrompts");
+            throw Fail("AgentWork.Error.Run.NoPrompts", localizer["AgentWork.Flow." + flow.Id].Value);
         }
 
         if (!(await program.FindAsync(cancellationToken)).IsReady)
@@ -125,13 +125,43 @@ public sealed class AgentRunService(
         }
 
         var scope = steps == flow.Approve ? ScopeOf(entry!.Dossier) : [];
-        var command = flow.Command(picked.Count > 0 ? picked : entry?.Dossier.Sources ?? [], key, steps);
-        var run = new AgentRun { UserId = currentUser.UserId, IssueKey = key, Workflow = flow.Id, Steps = steps, Command = command, State = AgentRunStates.Queued, SessionId = Guid.NewGuid().ToString(), QueuedAt = DateTime.UtcNow, Follow = request?.Follow == true };
+        var sources = picked.Count > 0 ? picked : entry?.Dossier.Sources ?? [];
+        var command = flow.Command(sources, key, steps);
+        var target = await TargetAsync(key, flow, steps, request?.Count ?? 0, cancellationToken);
+        var run = new AgentRun { UserId = currentUser.UserId, IssueKey = key, Workflow = flow.Id, Steps = steps, Command = command, State = AgentRunStates.Queued, SessionId = Guid.NewGuid().ToString(), QueuedAt = DateTime.UtcNow, Follow = target is not null };
         db.AgentRuns.Add(run);
         await db.SaveChangesAsync(cancellationToken);
         var folder = entry?.Folder ?? Path.Combine(root, AgentWorkspace.TaskFolder, AgentWorkspace.IssuesFolder, key[..key.LastIndexOf('-')], key);
-        worker.Enqueue(new AgentRunOrder(run.Id, run.UserId, key, steps, command, question, run.SessionId, root, folder, scope, flow.Id, run.Follow));
+        worker.Enqueue(new AgentRunOrder(run.Id, run.UserId, key, steps, command, question, run.SessionId, root, folder, scope, flow.Id, sources));
         return run.Id;
+    }
+
+    /// <summary>Where the batch goes from this step on. The choice row keeps it, so that it can go on after an answer, an error or a restart.</summary>
+    private async Task<int?> TargetAsync(string key, AgentWorkflow flow, string order, int count, CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId;
+        var row = await db.AgentIssues.FirstOrDefaultAsync(x => x.UserId == userId && x.IssueKey == key, cancellationToken);
+        if (AgentWorkflow.IsAsk(order))
+        {
+            // A question in between: the batch waits where it is.
+            return row?.TargetStep;
+        }
+
+        var step = flow.StepOf(order);
+        var target = count > 0 ? Math.Min(flow.Last, step + count - 1) : row?.TargetStep;
+        // One step is no batch, and an old goal that is behind is none any more.
+        target = target > step ? target : null;
+        if (row is null && target is not null)
+        {
+            db.AgentIssues.Add(row = new AgentIssue { UserId = userId, IssueKey = key });
+        }
+
+        if (row is not null)
+        {
+            row.TargetStep = target;
+        }
+
+        return target;
     }
 
     /// <summary>The approval of code: what the workflow asks for must stand in the files, not only on the screen.</summary>

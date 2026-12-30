@@ -9,7 +9,7 @@ namespace ToolboxWeb.Web.ViewModels.Agents;
 public sealed record AgentWorkPage(string? Workspace, string? JiraBaseUrl, bool HasWindowsDialog);
 
 /// <summary>An issue as the list shows it. Content/js/agent-work-rules.js decides from this what comes next.</summary>
-/// <param name="Workflow">"docs" or "eight" (<see cref="AgentWorkflow"/>).</param>
+/// <param name="Workflow"><see cref="AgentWorkflow"/> id.</param>
 /// <param name="Steps">State of each step from 0 on (<see cref="DossierStates"/>); how many depends on the workflow.</param>
 /// <param name="Waiting">Decisions nobody answered yet.</param>
 /// <param name="Unsettled">Decisions the AI has not taken over yet, answered ones among them.</param>
@@ -34,9 +34,13 @@ public sealed record AgentWorkShared(string Repo, string Path, IReadOnlyList<str
 /// <param name="Place">The same, shown from TASK on.</param>
 /// <param name="Versions">What the files are, by name; sent back with what the person writes.</param>
 /// <param name="Copies">The files as they were before Toolkit wrote into them.</param>
+/// <param name="Attachments">What lies in its attachments folder.</param>
+/// <param name="Checks">Scripts that are only to look, with the words in them that change something.</param>
 public sealed record AgentWorkDetail(
     AgentWorkRow Row, string Folder, string Place, Dossier Dossier, IReadOnlyList<AgentWorkFile> Files, IReadOnlyList<AgentWorkShared> Shared,
-    IReadOnlyDictionary<string, string> Versions, IReadOnlyList<DossierCopy> Copies);
+    IReadOnlyDictionary<string, string> Versions, IReadOnlyList<DossierCopy> Copies, IReadOnlyList<AgentWorkFile> Attachments, IReadOnlyList<AgentWorkScript> Checks);
+
+public sealed record AgentWorkScript(string Name, IReadOnlyList<string> Writes);
 
 public sealed record AgentWorkText(string Name, string Text);
 
@@ -67,8 +71,9 @@ public sealed record AgentWorkJiraList(IReadOnlyList<AgentWorkJira> Issues, IRea
 
 /// <summary>What the person chose for an issue.</summary>
 /// <param name="Workflow">Empty while nothing was picked.</param>
+/// <param name="Target">The step a batch still goes to; null without one.</param>
 /// <param name="ClosedAt">Set when they are done with it, whatever its files say.</param>
-public sealed record AgentWorkChoice(string Key, string Workflow, IReadOnlyList<string> Sources, int? PromptId, DateTime? ClosedAt);
+public sealed record AgentWorkChoice(string Key, string Workflow, IReadOnlyList<string> Sources, int? PromptId, int? Target, DateTime? ClosedAt);
 
 public sealed record AgentWorkPrompt(int Id, string Name);
 
@@ -81,6 +86,9 @@ public sealed class AgentWorkChoiceRequest
     public string? Workflow { get; set; }
     public List<string>? Sources { get; set; }
     public int? PromptId { get; set; }
+
+    /// <summary>Forgets the rest of a batch.</summary>
+    public bool EndBatch { get; set; }
     public bool Closed { get; set; }
 }
 
@@ -93,7 +101,7 @@ public sealed class AgentWorkCreateRequest
 {
     public string? Path { get; set; }
 
-    /// <summary>What the person picked: "agents", "prompts", "template", "eight".</summary>
+    /// <summary>What the person picked: "agents", "prompts", "template", "six", "three", "roles".</summary>
     public List<string>? Groups { get; set; }
 }
 
@@ -109,7 +117,8 @@ public sealed record AgentWorkSession(
 /// <param name="Sessions">Null when nothing happened since the version the page sent; the same for <paramref name="Runs"/>.</param>
 /// <param name="Runs">What the person started here, newest first.</param>
 /// <param name="Paused">Why the queue stands still.</param>
-public sealed record AgentWorkLive(string Version, DateTime? LastSignalAt, IReadOnlyList<AgentWorkSession>? Sessions, IReadOnlyList<AgentWorkRun>? Runs = null, string? Paused = null);
+/// <param name="Targets">Issue → the step its batch goes to.</param>
+public sealed record AgentWorkLive(string Version, DateTime? LastSignalAt, IReadOnlyList<AgentWorkSession>? Sessions, IReadOnlyList<AgentWorkRun>? Runs = null, string? Paused = null, IReadOnlyDictionary<string, int>? Targets = null);
 
 /// <summary>A run of the AI that was started here (Domain/AgentRun).</summary>
 /// <param name="Request">What it waits for.</param>
@@ -125,7 +134,7 @@ public sealed record AgentWorkRunner(AgentRunner Program, IReadOnlyList<string> 
 
 /// <param name="From">Issues begun since then (UTC); null for all.</param>
 /// <param name="Enough">So many verified issues on each side before the figures say something.</param>
-/// <param name="Sides">Docs-as-State first, then the eight steps.</param>
+/// <param name="Sides">One per workflow, Docs-as-State first.</param>
 public sealed record AgentWorkCompare(DateTime? From, int Enough, IReadOnlyList<AgentWorkflowFigures> Sides, IReadOnlyList<AgentIssueFigures> Issues);
 
 public sealed class AgentWorkRunRequest
@@ -143,8 +152,8 @@ public sealed class AgentWorkRunRequest
     /// <summary>For a new issue; one that has files keeps its own.</summary>
     public string? Workflow { get; set; }
 
-    /// <summary>Go on with the next step by itself while nothing waits for the person.</summary>
-    public bool Follow { get; set; }
+    /// <summary>How many steps to do, this one counted. 0 leaves the batch as it is: it goes on when there is one.</summary>
+    public int Count { get; set; }
 }
 
 public sealed class AgentWorkReplyRequest

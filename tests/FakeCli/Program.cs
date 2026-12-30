@@ -161,7 +161,9 @@ static async Task<int> PlayRunAsync(string[] args)
 
         var input = step.GetProperty("input");
         var id = $"t{++number}";
-        var guard = await PostAsync(Hook("PreToolUse"), new { session_id = session, cwd = folder, hook_event_name = "PreToolUse", tool_name = tool, tool_input = input, tool_use_id = id });
+        // "role": the sub-agent that makes the call.
+        var role = step.TryGetProperty("role", out var named) ? named.GetString() : null;
+        var guard = await PostAsync(Hook("PreToolUse"), new { session_id = session, cwd = folder, hook_event_name = "PreToolUse", tool_name = tool, tool_input = input, tool_use_id = id, agent_type = role });
         var decision = guard.Status != 200 ? "block" : guard.Body.ValueKind == JsonValueKind.Object ? guard.Body.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString()! : "";
         if (decision == "ask" || tool == "AskUserQuestion")
         {

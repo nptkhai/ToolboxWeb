@@ -50,7 +50,7 @@
         }
     }
 
-    const prefs = read(config.prefsKey, { view: 'list', sources: [], hidden: {}, seenRuns: [], workflow: 'docs', follow: true, period: 'same' });
+    const prefs = read(config.prefsKey, { view: 'list', sources: [], hidden: {}, seenRuns: [], workflow: 'six', period: 'same' });
     // The last sync: every issue it read, the ones to list, the ones it was asked for, and with which query.
     const NO_JIRA = { at: null, issues: {}, listed: [], asked: [], jql: '', truncated: false, warnings: [] };
     let jira = read(config.jiraKey, { ...NO_JIRA });
@@ -59,7 +59,7 @@
     const state = {
         files: null, rows: null, stamp: '', skipped: 0, error: '', filter: null, query: '', closed: false, picked: asked, tab: null, open: Boolean(asked),
         detail: null, detailError: '', changes: new Map(), doc: null, seen: new Map(), syncing: false,
-        drafts: new Map(), read: new Set(), lines: null, failing: null, saving: false,
+        drafts: new Map(), read: new Set(), lines: null, failing: null, asking: null, sendingFiles: false, saving: false,
         live: { version: '', sessions: [], lastSignalAt: null, runs: [], paused: null }, hook: null, timeline: null, started: false,
         runner: null, reply: new Map(), sending: false, compare: null, compareError: ''
     };
@@ -75,7 +75,7 @@
     // state.files: the issues that have files, all of them. state.rows: what is listed.
     const merge = () => { if (state.files) state.rows = rules.mergeRows(state.files, jira.listed, Object.fromEntries(jira.listed.map((key) => [key, jira.issues[key]?.summary])), issues.choices, prefs.workflow, Boolean(jira.jql)); };
     const issues = window.ToolboxAgentWorkIssues.create({
-        config, prefs, savePrefs, request, jiraOf, runner: () => state.runner, startRun: (body) => startRun(body),
+        config, prefs, savePrefs, request, jiraOf, runner: () => state.runner, liveOf: (row) => liveOf(row), canRun: (row) => canRun(row), startRun: (body) => startRun(body),
         onChange(force) { merge(); render(!force && issues.isBusy()); },
         onFrom() { syncJira(true); }
     });
@@ -92,7 +92,7 @@
 
     const LOOK = {
         ask: ['message-square-text', 'warning'], permission: ['shield-check', 'warning'], stopped: ['circle-alert', 'danger'], run: ['loader-circle', 'accent'], queued: ['clock', 'muted'], outside: ['triangle-alert', 'danger'],
-        error: ['circle-alert', 'danger'], mismatch: ['circle-alert', 'danger'], testfail: ['circle-alert', 'danger'], decide: ['list-checks', 'warning'], blocked: ['pause', 'warning'], approve: ['shield-check', 'warning'], unread: ['file-warning', 'warning'],
+        error: ['circle-alert', 'danger'], mismatch: ['circle-alert', 'danger'], testfail: ['circle-alert', 'danger'], decide: ['list-checks', 'warning'], result: ['terminal', 'warning'], blocked: ['pause', 'warning'], approve: ['shield-check', 'warning'], unread: ['file-warning', 'warning'],
         verify: ['search', 'muted'], test: ['user', 'muted'], prepare: ['play', 'muted'], handover: ['package', 'success'], confirm: ['play', 'muted'], next: ['play', 'muted'], drift: ['git-compare', 'muted'], start: ['plus', 'muted'], passed: ['circle-check', 'muted'], settled: ['circle-check', 'success'], gone: ['file-warning', 'muted'], closed: ['circle-check', 'success'], hidden: ['eye-off', 'muted']
     };
 
@@ -104,7 +104,7 @@
             case 'outside': return fmt(text['Need.outside'], rules.strayChanges(liveOf(row).run).length);
             case 'verify': return fmt(text['Need.verify'], rules.flowOf(row).verify);
             case 'test': return fmt(text['Need.test'], row.mine - openTests(row), row.mine);
-            case 'next': return fmt(text['Need.next'], rules.nextSteps(row)[0]);
+            case 'next': return fmt(text['Need.next'], rules.runSteps(row, jiraOf(row), null));
             case 'drift': return fmt(text['Need.drift'], text['Stage.' + rules.STAGES[Math.min(rules.stageAt(row, jiraOf(row)), 6)].id].toLowerCase());
             default: return text['Need.' + reason];
         }
@@ -193,7 +193,10 @@
     // ------------------------------------------------------------------ list and board
 
     // Docs-as-State is the usual one: only the other is named in a list.
-    const flowTag = (row) => (row.workflow === 'eight' ? `<span class="aw-flow">${t('Flow.eight')}</span>` : '');
+    const flowTag = (row) => (row.workflow === 'docs' || row.isNew ? '' : `<span class="aw-flow">${t('Flow.' + row.workflow)}</span>`);
+    const flowName = (id) => text[`Flow.${id}Full`] || text['Flow.docs'];
+    /** "2 hỏi lại" for the order "2 ask". */
+    const orderName = (order) => String(order).replace(/ ask$/, ' ' + text['Step.Ask']);
     const mini = (row) => `<span class="aw-mini" aria-hidden="true">${rules.stagesOf(row, jiraOf(row), liveOf(row)).map((s) => `<i class="is-${s.state}"></i>`).join('')}</span>`;
 
     function rowHtml(row) {
@@ -259,9 +262,8 @@
     // ------------------------------------------------------------------ the block "your work now"
 
     const button = (act, label, name, kind) => `<button type="button" class="btn btn-${kind || 'outline-secondary'} btn-sm" data-aw-act="${esc(act)}">${name ? icon(name) : ''}${label}</button>`;
-    /** The next step, run from here; the command to copy stays beside it. */
-    const runOrCopy = (row, command, kind = 'primary') => (command ? button('run', t('Run.Go', rules.runSteps(row, jiraOf(row), liveOf(row))), 'play', kind) + copyCommand(command, '') : '');
-    const copyCommand = (command, kind = 'primary') => (command ? `<code class="aw-command">${esc(command)}</code>${button('copy', t('Copy'), 'copy', kind)}` : '');
+    /** Steps are run from the bar above; the command is for Claude Code. */
+    const copyCommand = (command, kind = '') => (command ? `<code class="aw-command">${esc(command)}</code>${button('copy', t('Copy'), 'copy', kind)}` : '');
 
     function nowHtml(row, dossier) {
         const reason = reasonOf(row);
@@ -272,13 +274,15 @@
         const block = (tone, name, title, body, actions) => `<section class="aw-now is-${tone}" aria-label="${t('Now.Label')}">${icon(name)}<div class="aw-now-main"><h3 class="aw-now-title">${title}</h3><div class="aw-now-text">${body}</div></div>${actions ? `<div class="aw-now-actions">${actions}</div>` : ''}</section>`;
         const will = dossier ? dossier.preview.filter((x) => x.action === 'will').length || dossier.scope.length : row.scope;
         const last = dossier?.commands[dossier.commands.length - 1];
-        // The last one: in the eight steps the direction may be stopped by a question of the step before.
+        // The last one: the direction may be stopped by a question of the step before.
         const stopped = dossier?.steps.filter((x) => x.state === 'blocked').pop();
-        const step = live?.steps ? t('Session.Step', live.steps) : t('Session.NoStep');
+        const step = live?.steps ? t('Session.Step', orderName(live.steps)) : t('Session.NoStep');
         const run = live?.run;
         const stop = run && rules.isOpenRun(run) ? button('stop:' + run.id, t(run.state === 'queued' ? 'Run.Drop' : 'Run.Stop'), 'x') : '';
-        const repair = rules.canRepair(row, reason) ? button('repair', t('Run.Fix'), 'play', 'primary') : '';
+        const repair = rules.canRepair(row, reason) ? button('repair', t(['error', 'mismatch', 'testfail'].includes(reason) ? 'Run.Fix' : 'Run.Feedback'), 'message-square-text', ['error', 'mismatch', 'testfail'].includes(reason) ? 'primary' : '') : '';
         if (run?.request) return requestHtml(run, block, stop);
+        // A script to run and questions can wait at the same time.
+        const script = row.workflow === 'three' && rules.stateAt(row, 'plan') === 'blocked' && state.detail?.row.key === row.key && state.detail.checks.length ? `<p class="mt-2 mb-1">${t('Now.resultText')}</p>${scriptsHtml(row)}${attachHtml(row)}` : '';
         switch (reason) {
             case 'queued': return block('muted', 'clock', t('Now.queued', step), state.live.paused ? t('Queue.Paused.' + state.live.paused) : t('Now.queuedText', state.live.runs.filter((x) => rules.isOpenRun(x) && x.id < run.id).length), stop);
             case 'outside': return block('danger', 'triangle-alert', t('Now.outside', rules.strayChanges(run).length), t('Now.outsideText', run.steps), jump('ai', t('Now.outsideShow'), 'eye', 'primary') + button('seenrun:' + run.id, t('Run.Seen'), 'check'));
@@ -290,20 +294,21 @@
             case 'error': return block('danger', 'circle-alert', t('Now.error'), last ? `<code class="aw-inline">${esc(last.command.replace(/`/g, ''))}</code>${last.notes ? '<br>' + rich(last.notes) : ''}` : t('Now.errorText'), repair + jump('tests', t('Tab.tests'), 'terminal') + button('open:log', t('Open.Log'), 'file-text'));
             case 'mismatch': return block('danger', 'circle-alert', t('Now.mismatch'), stopped?.result ? rich(stopped.result) : t('Now.mismatchText'), repair + jump('tests', t('Tab.tests'), 'list-checks') + button('open:log', t('Open.Log'), 'file-text'));
             case 'testfail': return block('danger', 'circle-alert', t('Now.testfail', row.mineFailed), t('Now.testfailText'), repair + jump('tests', t('Tab.tests'), 'list-checks'));
-            case 'decide': return block('warning', 'list-checks', t('Now.decide', row.waiting), t('Now.decideText'), jump('decisions', t('Answer.Go'), 'list-checks', 'primary') + copyCommand(command, ''));
+            case 'decide': return block('warning', 'list-checks', t('Now.decide', row.waiting), t('Now.decideText') + script, jump('decisions', t('Answer.Go'), 'list-checks', 'primary') + copyCommand(command));
+            case 'result': return block('warning', 'terminal', t('Now.result'), `${t('Now.resultText')}${scriptsHtml(row)}${attachHtml(row)}`, copyCommand(command));
             case 'blocked': return block('warning', 'pause', t('Now.blocked'), stopped?.result ? rich(stopped.result) : t('Now.unreadText'), button('open:log', t('Open.Log'), 'file-text'));
-            case 'approve': return block('warning', 'shield-check', t('Now.approve'), t('Now.approveText', will), button('approve', t('Run.Approve'), 'shield-check', 'primary') + jump('scope', t('Tab.scope'), 'eye') + copyCommand(command, ''));
+            case 'approve': return block('warning', 'shield-check', t('Now.approve'), t('Now.approveText', will), button('approve', t('Run.Approve'), 'shield-check', 'primary') + jump('scope', t('Tab.scope'), 'eye') + copyCommand(command));
             case 'unread': return block('warning', 'file-warning', t('Now.unread'), row.problems.map((x) => t('Problem.' + x)).join('<br>') || t('Now.unreadText'), button('open:log', t('Open.Log'), 'file-text'));
-            case 'verify': return block('accent', 'search', t('Now.verify'), t('Now.verifyText', row.criteria, rules.flowOf(row).verify), runOrCopy(row, command));
-            case 'test': return block('warning', 'user', t('Now.test', openTests(row)), t('Now.testText'), jump('tests', t('Result.Go'), 'list-checks', 'primary'));
-            case 'prepare': return block('accent', 'play', t('Now.prepare'), t('Now.prepareText'), runOrCopy(row, command));
-            case 'handover': return block('success', 'package', t('Now.handover'), t('Now.handoverText'), jump('changes', t('Tab.changes'), 'file-diff'));
+            case 'verify': return block('accent', 'search', t('Now.verify'), t('Now.verifyText', row.criteria, rules.flowOf(row).verify), copyCommand(command));
+            case 'test': return block('warning', 'user', t('Now.test', openTests(row)), t('Now.testText'), jump('tests', t('Result.Go'), 'list-checks', 'primary') + repair);
+            case 'prepare': return block('accent', 'play', t('Now.prepare'), t('Now.prepareText'), repair + copyCommand(command));
+            case 'handover': return block('success', 'package', t('Now.handover'), t('Now.handoverText'), jump('changes', t('Tab.changes'), 'file-diff') + repair);
             case 'confirm': {
                 // It was tried and something is still open: running it again without another word would end the same.
                 const again = stopped?.result && state.live.runs.some((x) => x.key === row.key && x.state === 'done' && x.steps === rules.flowOf(row).confirm);
-                return block(again ? 'warning' : 'accent', again ? 'pause' : 'play', t(again ? 'Now.confirmAgain' : 'Now.confirm', rules.flowOf(row).confirm), again ? rich(stopped.result) : t('Now.confirmText'), jump('decisions', t('Tab.decisions'), 'list-checks') + runOrCopy(row, command, again || (dossier && dirtyOf(row.key, dossier).length) ? '' : 'primary'));
+                return block(again ? 'warning' : 'accent', again ? 'pause' : 'play', t(again ? 'Now.confirmAgain' : 'Now.confirm', rules.flowOf(row).confirm), (again ? rich(stopped.result) : t('Now.confirmText')) + script, jump('decisions', t('Tab.decisions'), 'list-checks') + copyCommand(command));
             }
-            case 'next': return block('accent', 'play', t('Now.next', rules.nextSteps(row).join(', ')), t('Now.nextText'), copyCommand(command, ''));
+            case 'next': return block('accent', 'play', t('Now.next', rules.nextSteps(row).join(', ')), t('Now.nextText'), copyCommand(command));
             // The bar above says it all.
             case 'start': return '';
             case 'passed': return block('muted', 'circle-check', t('Need.passed'), t('Now.passedText', jiraOf(row).status), '');
@@ -356,7 +361,7 @@
     // ------------------------------------------------------------------ tabs of the detail
 
     const TABS = ['issue', 'subtasks', 'decisions', 'scope', 'changes', 'tests', 'ai', 'docs'];
-    const USUAL = { ask: 'ai', permission: 'ai', stopped: 'ai', outside: 'ai', queued: 'ai', run: 'ai', error: 'tests', mismatch: 'tests', testfail: 'tests', decide: 'decisions', confirm: 'decisions', approve: 'scope', verify: 'changes', test: 'tests', prepare: 'changes', handover: 'changes' };
+    const USUAL = { ask: 'ai', permission: 'ai', stopped: 'ai', outside: 'ai', queued: 'ai', run: 'ai', error: 'tests', mismatch: 'tests', testfail: 'tests', decide: 'decisions', result: 'docs', confirm: 'decisions', approve: 'scope', verify: 'changes', test: 'tests', prepare: 'changes', handover: 'changes' };
     // Without files there is only what Jira says, and the AI at work.
     const tabsOf = (row) => (row.isNew ? ['issue', 'subtasks', 'ai'] : TABS);
     const currentTab = (row) => [state.tab, USUAL[reasonOf(row)], row.isNew ? 'issue' : 'docs'].find((x) => tabsOf(row).includes(x));
@@ -532,7 +537,7 @@
     Toolbox.pendingChanges?.add(() => dirtyCount);
 
     function decisionsPane(row, dossier) {
-        if (!dossier.decisions.length) return empty('list-checks', t(rules.stateAt(row, 'ask') === 'pending' ? 'Dec.NotYet' : 'Dec.None'));
+        if (!dossier.decisions.length) return empty('list-checks', t(rules.stateAt(row, 'questions') === 'pending' ? 'Dec.NotYet' : 'Dec.None'));
         const settled = rules.isSettled;
         const answered = (x) => settled(x) || Boolean(rules.answerOf(x).choice);
         const open = isWritable(row) ? dossier.decisions.filter((x) => x.line && !settled(x)) : [];
@@ -546,11 +551,57 @@
             const answer = canAnswer ? '' : x.ticked ? (x.note ? t('Dec.AgreedNote') + ' ' + rich(x.note) : t('Dec.Agreed')) : x.note ? t('Dec.Other') + ' ' + rich(x.note) : '';
             return `${x === rest[0] && open.length ? `<p class="aw-muted">${t('Dec.SettledHint')}</p>` : ''}<article class="aw-dec"${canAnswer ? ` id="aw-dec-${esc(x.id)}" tabindex="0" data-aw-dec="${esc(x.id)}" aria-label="${esc(x.id + ' ' + x.topic)}"` : ''}><header class="aw-dec-head"><span class="aw-key">${esc(x.id)}</span><span class="aw-dec-topic">${rich(x.topic)}</span>${x.required ? '' : `<span class="aw-muted">${t('Dec.Optional')}</span>`}<span class="aw-dec-pill" data-aw-pill>${pill(tone, t(label))}</span></header>
                 ${x.question ? `<p class="aw-dec-q">${rich(x.question)}</p>` : ''}
-                ${x.more.length ? `<dl class="aw-map">${x.more.map((f) => `<dt>${esc(f.name)}</dt><dd>${rich(f.value)}</dd>`).join('')}</dl>` : ''}
+                ${x.more.length ? `<dl class="aw-map">${x.more.map((f) => `<dt>${esc(text['Dec.Field.' + f.name] || f.name)}</dt><dd>${rich(f.value)}</dd>`).join('')}</dl>` : ''}
                 ${x.proposal ? `<div class="aw-dec-proposal"${canAnswer ? ` data-aw-proposal="${esc(x.id)}"` : ''}><strong>${t('Dec.Proposal')}</strong>${rich(x.proposal)}</div>` : ''}
                 ${x.evidence ? `<details class="aw-more"><summary>${t('Dec.Why')}</summary><div>${rich(x.evidence)}</div></details>` : ''}
-                ${canAnswer ? answersHtml(row.key, x) : answer ? `<p class="aw-dec-answer">${answer}</p>` : ''}</article>`;
+                ${canAnswer ? answersHtml(row.key, x) + askHtml(row, x) : answer ? `<p class="aw-dec-answer">${answer}</p>` : ''}</article>`;
         }).join('')}${linesBox(row)}</div>${open.length ? `<div class="aw-savebar" data-aw-savebar>${savebarHtml(row, dossier)}</div>` : ''}`;
+    }
+
+    /** Asking the AI back about its question; it answers in the file and nothing goes on meanwhile. */
+    function askHtml(row, x) {
+        if (!rules.flowOf(row).ask) return '';
+        const id = esc(x.id);
+        if (state.asking?.key !== row.key || state.asking.id !== x.id) return `<div>${button('askback:' + x.id, t('Dec.Ask'), 'message-square-text')}</div>`;
+        return `<div class="tbx-field"><label class="tbx-field-label" for="aw-askback-${id}">${t('Dec.AskLabel')}<span class="tbx-required" aria-hidden="true">*</span></label><textarea class="form-control" id="aw-askback-${id}" rows="2" maxlength="4000" data-aw-askback>${esc(state.asking.note)}</textarea></div><div class="aw-answers"><button type="button" class="btn btn-primary btn-sm" data-aw-act="sendask"${state.asking.note.trim() ? '' : ' disabled'}>${icon('send')}${t('Dec.AskSend')}</button>${button('cancelask', t('Result.Cancel'))}</div>`;
+    }
+
+    // ------------------------------------------------------------------ files of the person
+
+    /** Scripts of the AI that are only to look: what in them changes something is said before anybody runs them. */
+    function scriptsHtml(row) {
+        const checks = state.detail?.row.key === row.key ? state.detail.checks : [];
+        return checks.map((x) => `<p class="m-0">${button('doc:' + x.name, esc(x.name), 'file-code')} ${x.writes.length ? `<span class="aw-late">${t('Script.Writes', x.writes.join(', '))}</span>` : `<span class="aw-muted">${t('Script.Reads')}</span>`}</p>`).join('');
+    }
+
+    const pictureUrl = (row, name) => '/AgentWork/Picture' + query({ key: row.key, name });
+
+    function attachHtml(row) {
+        const files = state.detail?.row.key === row.key ? state.detail.attachments : [];
+        const off = state.sendingFiles ? ' disabled' : '';
+        return `<div class="aw-drop" data-aw-drop tabindex="0" role="group" aria-label="${t('Attach.Label')}"><span class="aw-muted">${t(state.sendingFiles ? 'Attach.Sending' : 'Attach.Hint')}</span><label class="btn btn-outline-secondary btn-sm"${off}>${icon('paperclip')}${t('Attach.Pick')}<input type="file" class="visually-hidden" multiple data-aw-files${off}></label></div>
+            ${files.length ? `<ul class="aw-attached">${files.map((x) => `<li>${x.readable ? `<a href="${esc(pictureUrl(row, x.name))}" target="_blank" rel="noopener"><img src="${esc(pictureUrl(row, x.name))}" alt="" loading="lazy"></a>` : icon('file-text')}<button type="button" class="btn btn-link btn-sm p-0" data-aw-act="openfile:attachments\\${esc(x.name)}">${esc(x.name)}</button><span class="aw-muted">${esc(Toolbox.format.dateTime(x.changedAt))}</span></li>`).join('')}</ul>` : ''}`;
+    }
+
+    async function sendFiles(files) {
+        const row = rowOf(state.picked);
+        if (!row || !files.length || state.sendingFiles || !isWritable(row)) return;
+        const body = new FormData();
+        body.append('key', row.key);
+        // A pasted picture has no name of its own.
+        files.forEach((x, n) => body.append('files', x, x.name === 'image.png' ? `anh-${Toolbox.format.dateTime(new Date()).replace(/[^0-9]+/g, '-')}${n ? '-' + n : ''}.png` : x.name));
+        state.sendingFiles = true;
+        renderDetail();
+        try {
+            const answer = await (await window.fetch('/AgentWork/Attach', { method: 'POST', headers: { RequestVerificationToken: config.token }, body })).json();
+            if (!answer.success) throw new Error(answer.message);
+            Toolbox.notify(fmt(text['Attach.Done'], answer.data.length), 'success');
+        } catch (error) {
+            Toolbox.notify(error.message || text.LoadFailed, 'error');
+        }
+        state.sendingFiles = false;
+        await loadDetail(row.key);
+        renderDetail();
     }
 
     const CHECK_ICON = { ok: 'circle-check', warning: 'triangle-alert', danger: 'circle-alert' };
@@ -642,7 +693,7 @@
         const failHtml = (x) => (failing(x) ? `<div class="aw-test-note"><div class="tbx-field"><label class="tbx-field-label" for="aw-fail-${x.line}">${t('Result.Why')}<span class="tbx-required" aria-hidden="true">*</span></label><textarea class="form-control" id="aw-fail-${x.line}" rows="2" maxlength="4000" required data-aw-fail${state.saving ? ' disabled' : ''}>${esc(state.failing.note)}</textarea></div><div class="aw-answers">${button('savefail:' + x.line, t('Result.Save'), null, 'primary')}${button('cancelfail', t('Result.Cancel'))}</div></div>` : '');
         const testHtml = (x) => `<div class="aw-test"><div class="aw-test-main"><span><strong>${esc(x.id)}</strong> · ${t(x.who === 'user' ? 'Tests.ByYou' : 'Tests.ByAi')}</span>${x.preparation && x.preparation !== '-' ? `<span class="aw-muted">${t('Tests.Before')} ${rich(x.preparation)}</span>` : ''}<span>${rich(x.steps)}</span><span class="aw-muted">${t('Tests.Expected')} ${rich(x.expected)}</span>${x.evidence ? `<span class="aw-muted">${t('Tests.Evidence')} ${rich(x.evidence)}</span>` : ''}${x.who === 'user' && canRecord && !x.hasStatus ? `<span class="aw-muted">${t('Result.NoColumn')}</span>` : ''}</div>${sideHtml(x)}${failHtml(x)}</div>`;
         const stateOf = (list) => (!list.length ? ['neutral', t('Tests.NoTest')] : list.some((x) => x.state === 'failed') ? ['danger', t('Tests.failed')] : list.every((x) => x.state === 'passed' || x.state === 'skipped') ? ['success', t('Tests.passed')] : ['neutral', t('Tests.Progress', list.filter((x) => x.state === 'passed').length, list.length)]);
-        return `<div class="aw-pane"><h3 class="aw-h">${t('Tests.Criteria')}</h3>
+        return `<div class="aw-pane">${canRecord && rules.flowOf(row).folder ? `<h3 class="aw-h">${t('Attach.Title')}</h3><div>${attachHtml(row)}</div>` : ''}<h3 class="aw-h">${t('Tests.Criteria')}</h3>
             ${dossier.criteria.map((c) => `<section class="aw-ac"><header class="aw-ac-head"><span class="aw-key">${esc(c.id)}</span><span class="aw-ac-text">${rich(c.text)}</span>${pill(...stateOf(of(c.id)))}</header>${of(c.id).map(testHtml).join('')}</section>`).join('')}
             ${other.length ? `<section class="aw-ac"><header class="aw-ac-head"><span class="aw-ac-text">${t('Tests.Other')}</span></header>${other.map(testHtml).join('')}</section>` : ''}
             <h3 class="aw-h">${t('Tests.Commands')}</h3>
@@ -668,7 +719,7 @@
         const end = turn.end;
         const state = current ? pill(LIVE_TONE[current], t('Live.' + current)) : !end ? pill('neutral', t('State.unknown')) : end.kind === 'failed' ? pill('danger', failureOf(end.text)) : end.kind === 'interrupt' ? pill('warning', t('State.stopped')) : pill('success', t('State.done'));
         const count = turn.items.reduce((n, x) => n + x.events.length, 0);
-        return `<section class="aw-run"><header class="aw-run-head"><h4 class="aw-h4">${turn.steps ? t('Session.Step', turn.steps) : t(turn.asked ? 'Session.Message' : 'Session.Before')}</h4>${state}<span class="aw-muted">${esc(Toolbox.format.dateTime(turn.at))}${end ? ` · ${esc(durationOf(Math.max(1000, new Date(end.at) - new Date(turn.at))))}` : ''}</span></header>
+        return `<section class="aw-run"><header class="aw-run-head"><h4 class="aw-h4">${turn.steps ? t('Session.Step', orderName(turn.steps)) : t(turn.asked ? 'Session.Message' : 'Session.Before')}</h4>${state}<span class="aw-muted">${esc(Toolbox.format.dateTime(turn.at))}${end ? ` · ${esc(durationOf(Math.max(1000, new Date(end.at) - new Date(turn.at))))}` : ''}</span></header>
             ${count ? `<ol class="aw-events">${turn.items.map((x) => (x.looked ? `<li class="aw-event-group"><details class="aw-more"><summary>${t('Event.Looked', x.events.length)}</summary><ol class="aw-events">${x.events.map((e) => eventHtml(e, false)).join('')}</ol></details></li>` : eventHtml(x.events[0], current === 'run'))).join('')}</ol>` : current ? `<p class="aw-muted">${t('Doing.think')}</p>` : end?.kind === 'stop' ? `<p class="aw-muted">${t('Session.Nothing')}</p>` : ''}</section>`;
     }
 
@@ -697,7 +748,7 @@
         const others = changes.filter((x) => x.place === 'other');
         const list = (items) => `<ul class="aw-stray">${items.map((x) => `<li><span class="aw-file">${esc([x.repo, x.path].filter(Boolean).join('/') || x.repo)}</span>${pill(x.change === 'changed' || x.change === 'added' ? 'neutral' : 'danger', t('Stray.' + x.change))}${x.named ? pill('warning', t('Stray.Named')) : ''}</li>`).join('')}</ul>`;
         const took = run.startedAt && run.endedAt ? ` · ${esc(durationOf(Math.max(1000, new Date(run.endedAt) - new Date(run.startedAt))))}` : '';
-        return `<section class="aw-run"><header class="aw-run-head">${icon('play', 14)}<h4 class="aw-h4">${t('Run.Title', run.steps)}</h4>${run.byItself ? `<span class="aw-flow">${t('Run.ByItself')}</span>` : ''}${pill(RUN_TONE[run.state], t('RunState.' + run.state))}<span class="aw-muted">${esc(Toolbox.format.dateTime(run.startedAt || run.queuedAt))}${took}</span></header>
+        return `<section class="aw-run"><header class="aw-run-head">${icon('play', 14)}<h4 class="aw-h4">${t('Run.Title', orderName(run.steps))}</h4>${run.byItself ? `<span class="aw-flow">${t('Run.ByItself')}</span>` : ''}${pill(RUN_TONE[run.state], t('RunState.' + run.state))}<span class="aw-muted">${esc(Toolbox.format.dateTime(run.startedAt || run.queuedAt))}${took}</span></header>
             <div class="aw-run-body">
                 ${run.reason && !open ? `<p class="m-0">${esc(failureOf(run.reason))}</p>` : ''}
                 ${stray.length ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Stray.Warning', stray.length)}</span></p>${list(stray)}` : run.report ? `<p class="aw-ok">${icon('circle-check')}<span>${t(inScope.length ? 'Stray.InScope' : 'Stray.None', inScope.length)}</span></p>` : ''}
@@ -823,15 +874,15 @@
             ai: liveOf(row) ? ['●', reasonOf(row) === 'run' ? ' is-live' : ' is-warning'] : null,
             tests: rules.stageAt(row, at) >= 4 && openTests(row) && groupOf(row) !== 'closed' ? [openTests(row), ' is-warning'] : row.mine ? [row.mine, ''] : null
         };
-        const panes = { issue: () => '<div class="aw-pane" data-aw-issue></div>', subtasks: () => `<div class="aw-pane">${issues.subtasksHtml(row)}</div>`, decisions: () => decisionsPane(row, detail.dossier), scope: () => scopePane(row, detail), changes: () => changesPane(row, detail), tests: () => testsPane(row, detail.dossier), ai: () => aiPane(row), docs: () => docsPane(row, detail) };
+        const panes = { issue: () => '<div class="aw-pane" data-aw-issue></div>', subtasks: () => `<div class="aw-pane">${issues.subtasksHtml(row, detail?.dossier)}</div>`, decisions: () => decisionsPane(row, detail.dossier), scope: () => scopePane(row, detail), changes: () => changesPane(row, detail), tests: () => testsPane(row, detail.dossier), ai: () => aiPane(row), docs: () => docsPane(row, detail) };
         host.innerHTML = `<header class="aw-head">
                 <button type="button" class="btn btn-outline-secondary btn-sm aw-back" data-aw-act="back">${icon('arrow-left')}${t('Back')}</button>
-                <div class="aw-head-line">${J.keyLink(row.key, config.jiraBase, '')}${at?.status ? J.statusPill(at.status, { done: 'done', new: 'todo' }[at.statusCategory] || 'doing') : `<span>${t(at ? 'Need.gone' : 'Jira.Unknown')}</span>`}${row.isNew ? '' : `<span>${esc(row.sources.join(', ') || text['Sources.None'])}</span><span>${t('Flow.' + (row.workflow === 'eight' ? 'eightFull' : 'docs'))}</span>`}${at?.assignee ? `<span>${at.mine ? t('Assigned.Mine') : t('Assigned.Other', at.assignee)}</span>` : ''}${at?.dueDate ? `<span${at.daysLate > 0 ? ' class="aw-late"' : ''}>${t('Age.due', J.displayDate(at.dueDate))}</span>` : ''}${at?.priority ? `<span>${t('Priority', at.priority)}</span>` : ''}
+                <div class="aw-head-line">${J.keyLink(row.key, config.jiraBase, '')}${at?.status ? J.statusPill(at.status, { done: 'done', new: 'todo' }[at.statusCategory] || 'doing') : `<span>${t(at ? 'Need.gone' : 'Jira.Unknown')}</span>`}${row.isNew ? '' : `<span>${esc(row.sources.join(', ') || text['Sources.None'])}</span><span>${esc(flowName(row.workflow))}</span>`}${at?.assignee ? `<span>${at.mine ? t('Assigned.Mine') : t('Assigned.Other', at.assignee)}</span>` : ''}${at?.dueDate ? `<span${at.daysLate > 0 ? ' class="aw-late"' : ''}>${t('Age.due', J.displayDate(at.dueDate))}</span>` : ''}${at?.priority ? `<span>${t('Priority', at.priority)}</span>` : ''}
                     ${groupOf(row) === 'closed' ? '' : `<button type="button" class="btn btn-outline-secondary btn-sm aw-settle" data-aw-act="settle">${icon('check')}${t('Settle')}</button>`}</div>
                 <h2 class="aw-title">${esc(titleOf(row))}</h2>
             </header>
-            <ol class="aw-stepper" aria-label="${t('Stepper')}">${rules.stagesOf(row, at, liveOf(row)).map((s, n) => `<li class="aw-stage is-${s.state}${s.now ? ' is-now' : ''}${s.now || s.state === 'done' ? ' is-reached' : ''}"${s.now ? ' aria-current="step"' : ''}><span class="aw-stage-dot">${s.state === 'done' ? icon('check', 14) : s.state === 'err' ? icon('x', 14) : n + 1}</span><span class="aw-stage-name">${t('Stage.' + s.id)}</span><span class="aw-stage-by">${t('By.' + s.by)}</span></li>`).join('')}</ol>
-            ${['start', 'passed', 'next'].includes(reasonOf(row)) ? issues.barHtml(row) : ''}
+            <ol class="aw-stepper" aria-label="${t('Stepper')}">${(rules.shownOf(row, at, liveOf(row))?.map((s) => ({ ...s, name: t(`Step.${row.workflow}.${s.label}`) })) || rules.stagesOf(row, at, liveOf(row)).map((s, n) => ({ ...s, label: n + 1, name: t('Stage.' + s.id) }))).map((s) => `<li class="aw-stage is-${s.state}${s.now ? ' is-now' : ''}${s.now || s.state === 'done' ? ' is-reached' : ''}"${s.now ? ' aria-current="step"' : ''}><span class="aw-stage-dot">${s.state === 'done' ? icon('check', 14) : s.state === 'err' ? icon('x', 14) : s.label}</span><span class="aw-stage-name">${s.name}</span><span class="aw-stage-by">${t('By.' + s.by)}</span></li>`).join('')}</ol>
+            ${groupOf(row) === 'closed' || openRun(row) ? '' : issues.barHtml(row)}
             ${nowHtml(row, detail?.dossier)}
             ${rules.isLater(at) && !row.isNew && (row.lastFailed || row.mineFailed) ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('OldFail')}</span></p>` : ''}
             ${row.problems.length && reasonOf(row) !== 'unread' ? `<p class="aw-warn aw-problems">${icon('triangle-alert')}<span>${row.problems.map((x) => t('Problem.' + x)).join('<br>')}</span></p>` : ''}
@@ -877,7 +928,7 @@
     // ------------------------------------------------------------------ reading
 
     let listing = null;
-    const isTyping = () => Boolean(document.activeElement?.matches?.('[data-aw-note], [data-aw-fail], [data-aw-words]')) || issues.isBusy();
+    const isTyping = () => Boolean(document.activeElement?.matches?.('[data-aw-note], [data-aw-fail], [data-aw-words], [data-aw-askback]')) || issues.isBusy();
 
     function loadList(quiet) {
         listing ??= (async () => {
@@ -919,6 +970,7 @@
             const answer = await request('Live' + query({ version: state.live.version }));
             const heard = answer.version !== state.live.version;
             state.live = { version: answer.version, lastSignalAt: answer.lastSignalAt, sessions: answer.sessions || state.live.sessions, runs: answer.sessions ? answer.runs || [] : state.live.runs, paused: answer.sessions ? answer.paused : state.live.paused };
+            if (answer.targets) issues.setTargets(answer.targets);
             if (heard && state.rows) {
                 // A new issue has a folder only once the AI made it.
                 if (answer.sessions?.some((x) => x.key && !state.files.some((y) => y.key === x.key))) loadList(true);
@@ -1057,12 +1109,14 @@
         else if (verb === 'restore') await restore(row, value);
         else if (verb === 'timeline') { state.timeline = null; renderDetail(); }
         else if (verb === 'hook') openHook();
-        else if (verb === 'run') await runNext(row);
+        else if (verb === 'askback') { state.asking = { key: row.key, id: value, note: '' }; renderDetail(); document.getElementById('aw-askback-' + value)?.focus(); }
+        else if (verb === 'cancelask') { state.asking = null; renderDetail(); }
+        else if (verb === 'sendask') { const { id, note } = state.asking; if (canRun(row) && await startRun({ key: row.key, steps: rules.flowOf(row).ask, question: `${id}: ${note.trim()}` })) state.asking = null; document.activeElement?.blur?.(); renderDetail(); }
         else if (verb === 'approve' || verb === 'repair') openOrder(verb, row);
         else if (verb === 'redirect') await submitRun(true);
         else if (verb === 'showissue') { setView('list'); await pick(value); }
         else if (verb === 'compare') { state.compareError = ''; renderCompare(); await loadCompare(); }
-        else if (verb === 'rerun') { const run = state.live.runs.find((x) => x.id === Number(value)); if (/approve/.test(run.steps)) openOrder('approve', row); else if (/1/.test(run.steps)) openOrder('order', row, run.steps, run); else await startRun({ key: run.key, steps: run.steps, follow: run.follow }); }
+        else if (verb === 'rerun') { const run = state.live.runs.find((x) => x.id === Number(value)); if (/approve/.test(run.steps)) openOrder('approve', row); else await startRun({ key: run.key, steps: run.steps, sources: row.sources, workflow: run.workflow }); }
         else if (verb === 'stop') await stopRun(Number(value));
         else if (verb === 'stopall') { if (await Toolbox.confirm({ title: text['Queue.StopAll'], message: text['Queue.StopAllText'], okText: text['Queue.StopAll'], tone: 'danger' })) await stopRun(null); }
         else if (verb === 'resumequeue') { await tell('Resume', {}); }
@@ -1070,7 +1124,6 @@
         else if (verb === 'backup') await tell('Backup', { id: Number(value) });
         else if (verb === 'resume') { const run = state.live.runs.find((x) => x.id === Number(value)); const ok = await J.copyText(claudeCommand(`--resume ${run.sessionId}`)); Toolbox.notify(ok ? text['Run.ResumeCopied'] : text.CopyFailed, ok ? 'success' : 'error'); }
         else if (verb === 'allow' || verb === 'refuse' || verb === 'reply') await sendReply(Number(value), verb !== 'refuse');
-        else if (verb === 'order') openOrder('order', null);
         else if (verb === 'startrun') await submitRun();
         else if (verb === 'createflow') { window.bootstrap.Modal.getOrCreateInstance(runDialog).hide(); openSetup(); }
         else if (verb === 'checkprogram') { state.runner = null; renderRun(); await loadRunner(); }
@@ -1120,6 +1173,8 @@
             const n = event.target.dataset.awPickAnswer;
             replyOf(run.request).picks[n] = all(`[data-aw-pick-answer="${n}"]:checked`).map((x) => x.value);
             refreshReply(run);
+        } else if (event.target.matches('[data-aw-files]')) {
+            sendFiles(Array.from(event.target.files));
         } else if (event.target.matches('[data-aw-notify]')) {
             setNotify(event.target);
         } else if (event.target.matches('[data-aw-source]')) {
@@ -1136,6 +1191,7 @@
 
     document.addEventListener('input', (event) => {
         if (event.target.matches('[data-aw-fail]') && state.failing) { state.failing.note = event.target.value; return; }
+        if (event.target.matches('[data-aw-askback]') && state.asking) { state.asking.note = event.target.value; document.querySelector('[data-aw-act="sendask"]').disabled = !state.asking.note.trim(); return; }
         if (event.target.matches('[data-aw-words]')) {
             const run = openRun(rowOf(state.picked));
             if (run?.request) { replyOf(run.request).words[event.target.dataset.awWords] = event.target.value; refreshReply(run); }
@@ -1151,6 +1207,19 @@
 
     issues.bind(() => rowOf(state.picked));
 
+    ['dragover', 'dragleave', 'drop'].forEach((name) => document.addEventListener(name, (event) => {
+        const zone = event.target.closest?.('[data-aw-drop]');
+        if (!zone) return;
+        event.preventDefault();
+        zone.classList.toggle('is-over', name === 'dragover');
+        if (name === 'drop') sendFiles(Array.from(event.dataTransfer.files));
+    }));
+    document.addEventListener('paste', (event) => {
+        if (!document.activeElement?.closest?.('[data-aw-drop]') || !event.clipboardData.files.length) return;
+        event.preventDefault();
+        sendFiles(Array.from(event.clipboardData.files));
+    });
+
     el('search').addEventListener('input', (event) => {
         state.query = event.target.value;
         renderCounts();
@@ -1162,7 +1231,7 @@
     const runDialog = document.getElementById('aw-run-modal');
     // Out of the page: inside it the dialog would lie under its own backdrop.
     document.body.appendChild(runDialog);
-    const runForm = { mode: 'order', key: '', fixed: false, workflow: 'docs', steps: '1,2,3', sources: [], question: '', change: '', error: '' };
+    const runForm = { mode: 'approve', key: '', change: '', count: 1 };
 
     function refreshReply(run) {
         const send = document.querySelector('[data-aw-reply]');
@@ -1198,7 +1267,7 @@
         if (state.runner && !state.runner.program.isReady) { openOrder('program', null); return false; }
         try {
             await request('Run', body);
-            Toolbox.notify(fmt(text['Run.Started'], body.key, body.steps), 'success');
+            Toolbox.notify(fmt(text['Run.Started'], body.key, orderName(body.steps)), 'success');
             await loadLive();
             return true;
         } catch (error) {
@@ -1208,17 +1277,20 @@
         }
     }
 
-    async function runNext(row) {
-        const steps = rules.runSteps(row, jiraOf(row), liveOf(row));
-        if (state.detail && dirtyOf(row.key, state.detail.dossier).length) { Toolbox.notify(text['Run.SaveFirst'], 'warning'); return; }
-        // Step 1 begins with a question to the person: it is asked before the AI starts.
-        if (steps.startsWith('1')) openOrder('order', row, steps);
-        else await startRun({ key: row.key, steps, follow: prefs.follow });
+    /** Answers that were not saved yet would not reach the AI. */
+    function canRun(row) {
+        if (!state.detail || state.detail.row.key !== row.key || !dirtyOf(row.key, state.detail.dossier).length) return true;
+        Toolbox.notify(text['Run.SaveFirst'], 'warning');
+        return false;
     }
 
-    function openOrder(mode, row, steps, run) {
+    /** @param mode "approve", "repair" (again within the approved scope, with the person's words) or "program" */
+    function openOrder(mode, row) {
         const ready = !state.runner || state.runner.program.isReady;
-        Object.assign(runForm, { mode: ready ? mode : 'program', key: row?.key || '', fixed: Boolean(row), workflow: row?.workflow || run?.workflow || prefs.workflow, steps: steps || '1,2,3', sources: row ? row.sources.slice() : [], question: '', change: '', error: '' });
+        const flow = row ? rules.flowOf(row) : null;
+        // The check follows the code unless the person says otherwise.
+        const count = row ? Math.max(issues.targetOf(row) - flow.code + 1, flow.verify ? 2 : 1) : 1;
+        Object.assign(runForm, { mode: ready ? mode : 'program', key: row?.key || '', change: '', count });
         renderRun();
         window.bootstrap.Modal.getOrCreateInstance(runDialog).show();
         loadRunner();
@@ -1239,7 +1311,9 @@
         }
         if (mode === 'approve' || mode === 'repair') {
             const row = rowOf(runForm.key);
-            const redirects = row?.workflow === 'eight';
+            const flow = row && rules.flowOf(row);
+            const redirects = mode === 'approve' && Boolean(flow?.folder);
+            const wordsHtml = (label, hint) => `<div class="tbx-field"><label class="tbx-field-label" for="aw-run-change">${label}</label><textarea class="form-control" id="aw-run-change" rows="3" maxlength="4000" data-aw-run-change>${esc(runForm.change)}</textarea><p class="tbx-field-hint">${hint}</p></div>`;
             const dossier = state.detail?.row.key === runForm.key ? state.detail.dossier : null;
             if (!row || !dossier) { body.innerHTML = skeleton(4); foot.innerHTML = close; return; }
             const changes = state.changes.get(row.key);
@@ -1255,76 +1329,34 @@
                 <h3 class="aw-h">${t('Approve.Files', files.length)}</h3><ul class="aw-stray">${files.map((x) => `<li><span class="aw-file">${esc([x.repo, x.path].filter(Boolean).join('\\'))}</span></li>`).join('')}</ul>
                 ${lost.length ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Approve.Lost', lost.length)}</span></p>` : ''}
                 <p class="aw-promise">${icon('shield-check')}<span>${t('Approve.Promise')}</span></p>
-                ${followHtml(t('Approve.Follow', rules.flowOf(row).verify))}
-                ${redirects ? `<div class="tbx-field"><label class="tbx-field-label" for="aw-run-change">${t('Approve.Change')}</label><textarea class="form-control" id="aw-run-change" rows="2" maxlength="4000" data-aw-run-change>${esc(runForm.change)}</textarea><p class="tbx-field-hint">${t('Approve.ChangeHint')}</p></div>` : ''}`;
+                <div class="tbx-field"><label class="tbx-field-label" for="aw-run-count">${t('Approve.Until')}</label><select class="form-select" id="aw-run-count" data-aw-run-count>${flow.labels.slice(flow.code - 1).map((label, n) => `<option value="${n + 1}"${n + 1 === runForm.count ? ' selected' : ''}>${t('Session.Step', label)}</option>`).join('')}</select><p class="tbx-field-hint">${t('Bar.Stops')}</p></div>
+                ${redirects ? wordsHtml(t('Approve.Change'), t('Approve.ChangeHint', flow.labels[flow.plan - 1])) : mode === 'repair' ? wordsHtml(t('Approve.Feedback'), t('Approve.FeedbackHint')) : ''}`;
             foot.innerHTML = `${close}${redirects ? `<button type="button" class="btn btn-outline-secondary" data-aw-act="redirect"${runForm.change.trim() ? off : ' disabled'}>${t('Approve.ChangeGo')}</button>` : ''}<button type="button" class="btn btn-primary" data-aw-act="startrun"${blocked ? ' disabled' : off}>${t(blocked && changes ? 'Approve.Blocked' : mode === 'repair' ? 'Run.Fix' : 'Run.Approve')}</button>`;
             return;
         }
-        const repos = state.runner?.repos || [];
-        // An issue that has files keeps the workflow it began with, also when its key is typed here.
-        const own = rowOf(runForm.key);
-        const flow = shownFlow = own ? own.workflow : runForm.workflow;
-        const orders = rules.WORKFLOWS[flow].orders;
-        const steps = orders.includes(runForm.steps) ? orders : [runForm.steps, ...orders];
-        const have = state.runner?.workflows || [];
-        const usable = !state.runner || have.includes(flow) || (own && flow === 'docs');
-        const flows = own ? `<p class="m-0">${t('Order.FlowFixed', text[flow === 'eight' ? 'Flow.eightFull' : 'Flow.docs'])}</p>`
-            : `<div class="aw-flows">${Object.keys(rules.WORKFLOWS).map((id) => `<label class="aw-ask-option"><input class="form-check-input" type="radio" name="aw-run-flow" value="${id}" data-aw-run-flow${id === flow ? ' checked' : ''}><span>${t(id === 'eight' ? 'Flow.eightFull' : 'Flow.docs')}<span class="aw-muted">${t('Order.Flow.' + id)}</span></span></label>`).join('')}</div>`;
-        body.innerHTML = `<div class="tbx-field"><label class="tbx-field-label" for="aw-run-key">${t('Order.Key')}<span class="tbx-required" aria-hidden="true">*</span></label><input class="form-control" id="aw-run-key" value="${esc(runForm.key)}" placeholder="ABC-101" autocomplete="off" spellcheck="false" maxlength="40"${runForm.fixed ? ' readonly' : ''} data-aw-run-key></div>
-            <fieldset class="tbx-field"><legend class="tbx-field-label">${t('Order.Flow')}</legend>${flows}${usable ? '' : `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Order.FlowMissing')} <button type="button" class="btn btn-link btn-sm p-0" data-aw-act="createflow">${t('Order.FlowCreate')}</button></span></p>`}</fieldset>
-            <fieldset class="tbx-field"><legend class="tbx-field-label">${t('Order.Repos')}</legend><div class="aw-repos">${repos.map((x) => `<label class="aw-ask-option"><input class="form-check-input" type="checkbox" value="${esc(x)}" data-aw-run-repo${runForm.sources.some((s) => s.toLowerCase() === x.toLowerCase()) ? ' checked' : ''}><span>${esc(x)}</span></label>`).join('') || skeleton(2)}</div><p class="tbx-field-hint">${t(flow === 'eight' ? 'Order.ReposHintEight' : 'Order.ReposHint')}</p></fieldset>
-            <div class="tbx-field"><label class="tbx-field-label" for="aw-run-steps">${t('Order.Steps')}</label><select class="form-select" id="aw-run-steps" data-aw-run-steps>${steps.map((x) => `<option value="${x}"${x === runForm.steps ? ' selected' : ''}>${t('Session.Step', x)}</option>`).join('')}</select><p class="tbx-field-hint">${t('Order.StepsHint')}</p></div>
-            ${followHtml(t('Order.Follow'), t('Order.FollowHint'))}
-            <div class="tbx-field"><label class="tbx-field-label" for="aw-run-question">${t('Order.Question')}</label><textarea class="form-control" id="aw-run-question" rows="3" maxlength="4000" placeholder="${t('Order.QuestionHint')}" data-aw-run-question>${esc(runForm.question)}</textarea></div>
-            ${runForm.error ? `<p class="tbx-field-error" role="alert">${esc(runForm.error)}</p>` : ''}`;
-        foot.innerHTML = `${close}<button type="button" class="btn btn-primary" data-aw-act="startrun"${usable ? off : ' disabled'}>${t('Order.Go')}</button>`;
     }
 
-    let shownFlow = '';
-    const followHtml = (label, hint) => `<label class="aw-ask-option"><input class="form-check-input" type="checkbox" data-aw-run-follow${prefs.follow ? ' checked' : ''}><span>${label}${hint ? `<span class="aw-muted">${hint}</span>` : ''}</span></label>`;
-
     function readRunForm() {
-        const value = (name) => runDialog.querySelector(`[data-aw-run-${name}]`)?.value.trim() ?? '';
-        const follow = runDialog.querySelector('[data-aw-run-follow]');
-        if (follow && follow.checked !== prefs.follow) { prefs.follow = follow.checked; savePrefs(); }
-        if (runDialog.querySelector('[data-aw-run-change]')) {
-            runForm.change = value('change');
-            runDialog.querySelector('[data-aw-act="redirect"]').disabled = !runForm.change || state.sending;
-        }
-        if (runForm.mode !== 'order' || !runDialog.querySelector('[data-aw-run-key]')) return;
-        const picked = runDialog.querySelector('[data-aw-run-flow]:checked')?.value;
-        if (picked && picked !== runForm.workflow) { runForm.workflow = prefs.workflow = picked; savePrefs(); }
-        Object.assign(runForm, { key: value('key').toUpperCase(), steps: value('steps'), question: value('question'), sources: all('[data-aw-run-repo]:checked', runDialog).map((x) => x.value) });
+        const change = runDialog.querySelector('[data-aw-run-change]');
+        if (change) runForm.change = change.value.trim();
+        const count = runDialog.querySelector('[data-aw-run-count]');
+        if (count) runForm.count = Number(count.value);
+        const redirect = runDialog.querySelector('[data-aw-act="redirect"]');
+        if (redirect) redirect.disabled = !runForm.change || state.sending;
     }
 
     /** @param redirect Not the approval: the direction is worked out again with the person's words. */
     async function submitRun(redirect) {
         readRunForm();
-        if (runForm.mode === 'order' && !/^[A-Z][A-Z0-9]*-\d+$/.test(runForm.key)) { runForm.error = text['Order.KeyWrong']; renderRun(); document.getElementById('aw-run-key').focus(); return; }
-        const flow = rules.flowOf(rowOf(runForm.key) || { workflow: runForm.workflow });
-        const body = redirect ? { key: runForm.key, steps: flow.confirm, question: runForm.change }
-            : runForm.mode !== 'order' ? { key: runForm.key, steps: flow.approve, follow: prefs.follow }
-                : { key: runForm.key, steps: runForm.steps, sources: runForm.sources, question: runForm.question, workflow: shownFlow, follow: prefs.follow };
+        const flow = rules.flowOf(rowOf(runForm.key));
+        const body = redirect ? { key: runForm.key, steps: flow.confirm, question: runForm.change } : { key: runForm.key, steps: flow.approve, count: runForm.count, question: runForm.mode === 'repair' ? runForm.change : '' };
         if (await startRun(body)) window.bootstrap.Modal.getOrCreateInstance(runDialog).hide();
     }
 
-    function runFormChanged(event) {
-        readRunForm();
-        if (runForm.mode !== 'order' || !shownFlow) return;
-        const flow = rowOf(runForm.key)?.workflow || runForm.workflow;
-        // The steps, the hint and the choice depend on it; everything typed is in runForm by now.
-        if (flow === shownFlow && Boolean(runDialog.querySelector('[data-aw-run-flow]')) === !rowOf(runForm.key)) return;
-        const at = event.target.id ? { id: event.target.id, from: event.target.selectionStart } : null;
-        renderRun();
-        const next = at ? document.getElementById(at.id) : runDialog.querySelector('[data-aw-run-flow]:checked');
-        next?.focus();
-        if (at && typeof at.from === 'number') next?.setSelectionRange?.(at.from, at.from);
-    }
+    runDialog.addEventListener('input', readRunForm);
+    runDialog.addEventListener('change', readRunForm);
 
-    runDialog.addEventListener('input', runFormChanged);
-    runDialog.addEventListener('change', runFormChanged);
-
-    // ------------------------------------------------------------------ the two workflows side by side
+    // ------------------------------------------------------------------ the workflows side by side
 
     const numberOf = (value, digits = 0) => value.toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: digits });
     const spanOf = (minutes) => (minutes < 1 ? text['Compare.Moment'] : minutes < 60 ? fmt(text['Compare.Minutes'], Math.round(minutes)) : minutes < 48 * 60 ? fmt(text['Compare.Hours'], numberOf(minutes / 60, 1)) : fmt(text['Compare.Days'], numberOf(minutes / 1440, 1)));
@@ -1343,17 +1375,17 @@
         }
 
         const open = Boolean(box.querySelector('details[open]'));
-        const [docs, eight] = data.sides;
-        const ready = data.sides.every((x) => x.verified >= data.enough);
+        const ready = data.sides.filter((x) => x.verified >= data.enough).length > 1;
+        const eachSide = (show) => data.sides.map((x) => `${flowName(x.workflow)} ${show(x)}`).join(', ');
         const cell = (figure, n) => `<td class="is-mid${figure.better === n ? ' is-better' : ''}">${figure.values[n] == null ? `<span class="aw-muted">${t('Compare.NoData')}</span>` : esc(FIGURE[figure.id](figure.values[n], data.sides[n]))}</td>`;
         const known = (value, show) => (value == null ? '–' : esc(show(value)));
         box.innerHTML = `<div class="aw-compare-head">
                 <div class="tbx-segmented" role="group" aria-label="${t('Compare.Period')}">${['same', '90', 'all'].map((x) => `<button type="button" data-aw-period="${x}" aria-pressed="${x === prefs.period}">${t('Compare.Period.' + x)}</button>`).join('')}</div>
                 <span class="aw-muted">${data.from ? t('Compare.Since', Toolbox.format.date(data.from)) : t('Compare.Whole')}</span></div>
-            <p class="${ready ? 'aw-ok' : 'aw-warn'}">${icon(ready ? 'circle-check' : 'triangle-alert')}<span>${t(ready ? 'Compare.Ready' : 'Compare.NotReady', data.enough, docs.verified, eight.verified)}</span></p>
-            <div class="aw-table-wrap"><table class="aw-table aw-figures"><thead><tr><th>${t('Compare.Figure')}</th><th>${t('Flow.docs')}</th><th>${t('Flow.eightFull')}</th></tr></thead><tbody>
-                ${rules.figuresOf(data.sides, data.enough).map((x) => `<tr><th scope="row">${t('Compare.' + x.id)}<span class="aw-muted">${t(`Compare.${x.id}.How`)}</span></th>${cell(x, 0)}${cell(x, 1)}</tr>`).join('')}</tbody></table></div>
-            <p class="aw-muted">${t('Compare.Timed', docs.timed, docs.issues, eight.timed, eight.issues)}</p>
+            <p class="${ready ? 'aw-ok' : 'aw-warn'}">${icon(ready ? 'circle-check' : 'triangle-alert')}<span>${t(ready ? 'Compare.Ready' : 'Compare.NotReady', data.enough, eachSide((x) => x.verified))}</span></p>
+            <div class="aw-table-wrap"><table class="aw-table aw-figures"><thead><tr><th>${t('Compare.Figure')}</th>${data.sides.map((x) => `<th>${esc(flowName(x.workflow))}</th>`).join('')}</tr></thead><tbody>
+                ${rules.figuresOf(data.sides, data.enough).map((x) => `<tr><th scope="row">${t('Compare.' + x.id)}<span class="aw-muted">${t(`Compare.${x.id}.How`)}</span></th>${data.sides.map((_, n) => cell(x, n)).join('')}</tr>`).join('')}</tbody></table></div>
+            <p class="aw-muted">${t('Compare.Timed', eachSide((x) => `${x.timed}/${x.issues}`))}</p>
             ${data.issues.length ? `<details class="aw-more"${open ? ' open' : ''}><summary>${t('Compare.Issues', data.issues.length)}</summary><div><div class="aw-table-wrap"><table class="aw-table"><thead><tr><th>${t('Compare.Issue')}</th><th>${t('Order.Flow')}</th><th>${t('Compare.wait')}</th><th>${t('Compare.work')}</th><th>${t('Compare.repeats')}</th><th>${t('Compare.stray')}</th><th>${t('Compare.questions')}</th><th>${t('Compare.verified')}</th><th>${t('Compare.tests')}</th></tr></thead><tbody>
                 ${data.issues.map((x) => `<tr><td><button type="button" class="btn btn-link btn-sm p-0 aw-key" title="${esc(x.title)}" data-aw-act="showissue:${esc(x.key)}">${esc(x.key)}</button></td><td class="is-mid">${t('Flow.' + x.workflow)}</td><td class="is-mid">${known(x.waitHours, (v) => spanOf(v * 60))}</td><td class="is-mid">${known(x.workMinutes, spanOf)}</td><td class="is-mid">${x.turns ? x.repeats : '–'}</td><td class="is-mid">${x.turns ? x.stray : '–'}</td><td class="is-mid">${x.questions}</td><td class="is-mid">${x.isCoded ? t(x.isVerified ? 'Compare.Yes' : 'Compare.No') : '–'}</td><td class="is-mid">${x.tests ? `${x.testsDone}/${x.tests}` : '–'}</td></tr>`).join('')}</tbody></table></div></div></details>` : ''}`;
     }
@@ -1452,9 +1484,10 @@
 
     // ------------------------------------------------------------------ the folder
 
-    const setup = { box: el('setup'), check: null, missing: [], pick: { docs: true, eight: true }, error: '', busy: false, path: config.workspace || '' };
-    // What is made together: Docs-as-State needs its three parts, the eight steps stand alone.
-    const PARTS = { eight: ['eight'], docs: ['agents', 'prompts', 'template'] };
+    const setup = { box: el('setup'), check: null, missing: [], pick: { flows: true, docs: true }, error: '', busy: false, path: config.workspace || '' };
+    // What is made together: the three steps build on the texts of the six, and both on the roles.
+    const PARTS = { flows: ['six', 'three', 'roles'], docs: ['agents', 'prompts', 'template'] };
+    const isOptional = (item) => PARTS.flows.includes(item.name);
 
     function openSetup() {
         Object.assign(setup, { path: config.workspace || prefs.folder || '', error: '', check: null });
@@ -1473,7 +1506,7 @@
 
     function detailOf(item) {
         const names = item.names.join(', ');
-        if (item.name === 'eight' && item.state === 'missing') return t('Detail.eightNone');
+        if (isOptional(item) && item.state === 'missing') return t('Detail.flowNone');
         if (item.name === 'issues' && item.state === 'ok' && !item.count) return t('Detail.issuesNone');
         if (item.state === 'ok' || item.name === 'repos') return item.state === 'missing' ? t('Detail.missing') : t('Detail.' + item.name, item.count, names);
         if (item.name === 'issues' && item.state === 'part') return `${t('Detail.issuesPart', item.count, item.names.length)}<ul class="aw-unread">${item.unread.slice(0, UNREAD_SHOWN).map((x) => `<li><strong>${esc(x.key)}</strong>${x.problems.map((p) => `<span>${unreadReason(p, x.steps)}</span>`).join('')}</li>`).join('')}</ul>${item.unread.length > UNREAD_SHOWN ? `<span class="aw-muted">${t('Detail.issuesMore', item.unread.length - UNREAD_SHOWN)}</span>` : ''}`;
@@ -1484,11 +1517,11 @@
         const tone = { ok: 'success', part: 'warning', missing: 'danger' };
         const items = setup.check?.items || [];
         const usable = items.some((x) => x.name === 'issues' && x.state !== 'missing');
-        const whole = items.every((x) => x.state === 'ok' || x.name === 'eight');
+        const whole = items.every((x) => x.state === 'ok' || isOptional(x));
         setup.box.innerHTML = `<section class="tbx-step"><div class="tbx-step-head"><span class="tbx-step-no">1</span><h2 class="tbx-step-title">${t('Setup.Step1')}</h2></div>
                 <div class="tbx-field"><label class="tbx-field-label" for="aw-path">${t('Setup.Folder')}</label><div class="aw-path"><input class="form-control" id="aw-path" value="${esc(setup.path)}" placeholder="D:\\Gitlab" spellcheck="false" autocomplete="off" data-aw-path>${config.canPick ? button('setup-pick', t('Setup.PickButton'), 'folder-open') : ''}${button('setup-check', t('Setup.Check'), 'refresh-cw')}</div><p class="${setup.error ? 'tbx-field-error' : 'tbx-field-hint'}" role="${setup.error ? 'alert' : 'note'}">${setup.error ? esc(setup.error) : t('Setup.Hint')}</p></div></section>
             ${setup.busy ? `<section class="tbx-step">${skeleton(5)}</section>` : setup.check ? `<section class="tbx-step"><div class="tbx-step-head"><span class="tbx-step-no">2</span><h2 class="tbx-step-title">${t('Setup.Step2')}</h2><span class="tbx-step-hint">${t('Setup.ReadOnly')}</span></div>
-                <div class="aw-setup-result"><div class="aw-table-wrap"><table class="aw-table"><thead><tr><th>${t('Setup.Item')}</th><th>${t('Setup.State')}</th><th>${t('Setup.Detail')}</th></tr></thead><tbody>${items.map((x) => `<tr><td>${t('Check.' + x.name)}</td><td class="is-mid">${pill(x.name === 'eight' && x.state === 'missing' ? 'neutral' : tone[x.state], t(x.name === 'eight' && x.state === 'missing' ? 'State.none' : x.name === 'issues' && x.state === 'part' ? 'State.partRead' : 'State.' + x.state))}</td><td>${detailOf(x)}</td></tr>`).join('')}</tbody></table></div>
+                <div class="aw-setup-result"><div class="aw-table-wrap"><table class="aw-table"><thead><tr><th>${t('Setup.Item')}</th><th>${t('Setup.State')}</th><th>${t('Setup.Detail')}</th></tr></thead><tbody>${items.map((x) => `<tr><td>${t('Check.' + x.name)}</td><td class="is-mid">${pill(isOptional(x) && x.state === 'missing' ? 'neutral' : tone[x.state], t(isOptional(x) && x.state === 'missing' ? 'State.none' : x.name === 'issues' && x.state === 'part' ? 'State.partRead' : 'State.' + x.state))}</td><td>${detailOf(x)}</td></tr>`).join('')}</tbody></table></div>
                 <p class="aw-promise">${icon('shield-check')}<span>${t('Setup.Promise')}</span></p>${usable && !whole ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Setup.Part')}</span></p>` : ''}</div></section>${createHtml()}` : ''}
             <div class="aw-setup-actions">${usable && !setup.busy ? button('setup-start', t(whole ? 'Setup.Start' : 'Setup.StartAnyway'), null, 'primary') : ''}${config.workspace ? button('setup-cancel', t('Setup.Cancel')) : ''}</div>`;
     }
@@ -1501,7 +1534,7 @@
         const parts = Object.keys(PARTS).filter((x) => filesOf(x).length);
         const picked = parts.filter((x) => setup.pick[x]).flatMap(filesOf);
         return `<section class="tbx-step"><div class="tbx-step-head"><span class="tbx-step-no">3</span><h2 class="tbx-step-title">${t('Create.Title')}</h2><span class="tbx-step-hint">${t('Create.Optional')}</span></div>
-            <div class="aw-setup-result">${parts.map((x) => `<label class="aw-ask-option"><input class="form-check-input" type="checkbox" value="${x}" data-aw-part${setup.pick[x] ? ' checked' : ''}><span>${t(x === 'eight' ? 'Flow.eightFull' : 'Flow.docs')} · ${t('Create.Files', filesOf(x).length)}<span class="aw-muted">${t('Create.' + x)}</span></span></label>`).join('')}
+            <div class="aw-setup-result">${parts.map((x) => `<label class="aw-ask-option"><input class="form-check-input" type="checkbox" value="${x}" data-aw-part${setup.pick[x] ? ' checked' : ''}><span>${t(x === 'flows' ? 'Create.Flows' : 'Flow.docs')} · ${t('Create.Files', filesOf(x).length)}<span class="aw-muted">${t(x === 'flows' ? 'Create.flows.About' : 'Create.' + x)}</span></span></label>`).join('')}
             ${picked.length ? `<details class="aw-more"><summary>${t('Create.Preview', picked.length)}</summary><div>${picked.map((x) => `<details class="aw-more"><summary class="aw-file">${esc(x.path)}</summary><div><pre class="aw-lines aw-snippet" tabindex="0">${esc(x.text)}</pre></div></details>`).join('')}</div></details>` : ''}
             <p class="aw-promise">${icon('shield-check')}<span>${t('Create.Promise')}</span></p>
             <div class="aw-setup-actions">${`<button type="button" class="btn btn-outline-secondary btn-sm" data-aw-act="setup-create"${picked.length ? '' : ' disabled'}>${icon('plus')}${t('Create.Go', picked.length)}</button>`}</div></div></section>`;
@@ -1625,7 +1658,6 @@
         palette.add({ id: 'aw-board', label: text['Cmd.Board'], icon: 'kanban', keywords: 'bang board kanban', run: () => setView('board') });
         palette.add({ id: 'aw-compare', label: text['Cmd.Compare'], icon: 'git-compare', keywords: 'so sanh hai quy trinh compare', run: () => setView('compare') });
         palette.add({ id: 'aw-sync', label: text['Cmd.Sync'], icon: 'refresh-cw', keywords: 'dong bo jira sync', run: () => syncJira() });
-        palette.add({ id: 'aw-order', label: text['Order.Title'], icon: 'play', keywords: 'giao viec cho ai chay buoc run', run: () => openOrder('order', null) });
         palette.add({ id: 'aw-hook', label: text['Cmd.Hook'], icon: 'plug', keywords: 'noi claude code hook connect theo doi ai', run: openHook });
         palette.add({ id: 'aw-folder', label: text['Cmd.Folder'], icon: 'folder', keywords: 'thu muc lam viec folder workspace', run: openSetup });
     }

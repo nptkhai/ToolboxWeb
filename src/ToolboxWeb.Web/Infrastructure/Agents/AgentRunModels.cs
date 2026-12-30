@@ -24,17 +24,16 @@ public static class AgentRunStates
 /// <param name="Question">What the person wants looked into besides Jira, or changed in the direction; empty for nothing.</param>
 /// <param name="Folder">The issue's folder; Step 1 may still have to make it.</param>
 /// <param name="Scope">The approved files, for the approval only.</param>
-/// <param name="Follow">Goes on with the next step by itself (<see cref="AgentWorkflow.Next"/>).</param>
+/// <param name="Sources">The repositories, for the files an issue begins with.</param>
 public sealed record AgentRunOrder(
     int Id, string UserId, string Key, string Steps, string Command, string Question, string SessionId, string Root, string Folder, IReadOnlyList<DossierPath> Scope,
-    string Workflow = AgentWorkflow.DocsId, bool Follow = false)
+    string Workflow = AgentWorkflow.DocsId, IReadOnlyList<string>? Sources = null)
 {
     /// <summary>
     /// What Claude Code is given. Docs-as-State counts only a bare command as one and asks for
-    /// questions itself; the eight steps take the person's words along.
+    /// questions itself; the other workflows take the person's words along.
     /// </summary>
-    public string Input => Workflow != AgentWorkflow.EightId || Question.Length == 0 ? Command
-        : $"{Command}\n\n{(Steps.StartsWith('4') ? "Góp ý của người dùng về hướng làm:" : "Câu hỏi bổ sung của người dùng:")}\n{Question}";
+    public string Input => Workflow == AgentWorkflow.DocsId || Question.Length == 0 ? Command : $"{Command}\n\n{AgentWorkflow.Of(Workflow).WordsFor(Steps)}\n{Question}";
 }
 
 public sealed record AgentRunOption(string Label, string Description);

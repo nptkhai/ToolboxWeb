@@ -9,7 +9,8 @@ namespace ToolboxWeb.Web.Infrastructure.Agents;
 /// <param name="IssueFolder">The issue's own folder; it may not exist before Step 1.</param>
 /// <param name="Files">Full paths of the approved Scope Lock; empty for every step but the approval.</param>
 /// <param name="Temp">Folders for passing work, the agent's own scratch folder among them.</param>
-public sealed record AgentRunScope(string Root, string IssueFolder, IReadOnlySet<string> Files, IReadOnlyList<string> Temp);
+/// <param name="Writer">The role that writes the files of the Scope Lock; null lets the main session do it.</param>
+public sealed record AgentRunScope(string Root, string IssueFolder, IReadOnlySet<string> Files, IReadOnlyList<string> Temp, string? Writer = null);
 
 /// <param name="Decision">"deny" refuses, "ask" lets the person decide in Toolkit, "" leaves it to Claude Code's own rules.</param>
 /// <param name="Reason">For the agent: why, and that it should not look for another way.</param>
@@ -25,6 +26,8 @@ public sealed record AgentVerdict(string Decision, string Reason)
 /// </summary>
 public static partial class AgentRunGuard
 {
+    private static readonly HashSet<string> NoFiles = [];
+
     // Only looking: every other git command changes files, history or the server.
     private static readonly HashSet<string> GitReads = new(StringComparer.Ordinal)
     {
@@ -46,6 +49,11 @@ public static partial class AgentRunGuard
         {
             case "Write" or "Edit" or "MultiEdit" or "NotebookEdit":
                 var path = Text(input, "file_path") ?? Text(input, "notebook_path") ?? string.Empty;
+                if (scope.Writer is { } writer && Text(body, "agent_type") != writer && scope.Files.Count > 0 && MayWrite(path, scope) && !MayWrite(path, scope with { Files = NoFiles }))
+                {
+                    return Deny($"Chỉ vai {writer} được sửa mã nguồn. Giao việc này cho sub-agent {writer}, không sửa bằng cách khác.");
+                }
+
                 return MayWrite(path, scope) ? AgentVerdict.None : Deny(scope.Files.Count > 0
                     ? "Tệp này nằm ngoài Scope Lock đã duyệt. Dừng lại, ghi nhận scope drift trong hồ sơ và báo người dùng; không sửa bằng cách khác."
                     : "Ở bước này chỉ được ghi trong thư mục hồ sơ của issue. Không sửa bằng cách khác.");

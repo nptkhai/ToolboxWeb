@@ -47,12 +47,12 @@ public sealed class AgentRunProgram(IAiCliPrograms programs, IConfiguration conf
     public string? Model => configuration["Desktop:ClaudeModel"] is { Length: > 0 } model ? model : null;
 
     /// <summary>The command goes over standard input, so that no other program can read it.</summary>
-    internal static IReadOnlyList<string> Arguments(AgentRunOrder order, string settingsFile, string serverFile, string? model = null) =>
+    internal static IReadOnlyList<string> Arguments(AgentRunOrder order, string settingsFile, string serverFile, string? model = null, string? agentsFile = null) =>
     [
         .. model is null ? Array.Empty<string>() : ["--model", model],
         "-p", "--session-id", order.SessionId, "--name", $"Toolkit: {order.Key} Bước {order.Steps}",
         "--permission-mode", "auto", "--permission-prompt-tool", $"mcp__{Server}__{AskTool}",
-        "--settings", settingsFile, "--mcp-config", serverFile, "--disallowedTools", Unwanted,
+        "--settings", settingsFile, "--mcp-config", serverFile, .. agentsFile is null ? Array.Empty<string>() : ["--agents", agentsFile], "--disallowedTools", Unwanted,
         "--output-format", "stream-json", "--verbose"
     ];
 

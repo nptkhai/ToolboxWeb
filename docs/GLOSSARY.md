@@ -106,6 +106,10 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Not started | Chưa bắt đầu |
 | Mark done / Open again | Chốt xong / Mở lại |
 | Extra prompt | Prompt thêm |
+| Batch (of steps) | Cụm |
+| Role (sub-agent trong code) | Vai |
+| Ask the AI back | Hỏi lại AI |
+| Say what to change | Góp ý, cho AI sửa lại |
 | Ready to go on | Sẵn sàng bước tiếp |
 | Agree / Agree and add / Another way / Not applicable | Đồng ý / Đồng ý, bổ sung / Làm khác / Không áp dụng |
 | Settled (decision) | Đã chốt |
@@ -117,7 +121,7 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Queue | Hàng đợi |
 | Approve, write code | Duyệt, viết code |
 | Allow / Refuse | Cho phép / Từ chối |
-| Workflow (Docs-as-State, Eight steps) | Quy trình (Docs-as-State, Quy trình 8 bước) |
+| Workflow (Docs-as-State, Six steps, Three steps) | Quy trình (Docs-as-State, Quy trình 6 bước, Quy trình 3 bước) |
 | By itself (một lượt chạy) | Tự chạy |
 | Work it out again, Let the AI fix it | Làm lại hướng, Cho AI sửa tiếp |
 | Compare | So sánh |

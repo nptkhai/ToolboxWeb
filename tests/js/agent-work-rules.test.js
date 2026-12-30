@@ -77,10 +77,10 @@ test('a log without the table: a step that is not clear is behind when a later o
 
 test('issues without files stand beside those that have some', () => {
   const files = [row({ key: 'ABC-1' }), row({ key: 'ABC-2' })];
-  const choices = { 'ABC-2': { closedAt: '2026-12-30T01:00:00Z' }, 'ABC-3': { workflow: 'eight', sources: ['web'] } };
+  const choices = { 'ABC-2': { closedAt: '2026-12-30T01:00:00Z' }, 'ABC-3': { workflow: 'three', sources: ['web'] } };
   const all = rules.mergeRows(files, ['ABC-2', 'ABC-3', 'ABC-4'], { 'ABC-3': 'Ba' }, choices, 'docs', false);
   assert.deepEqual(all.map((x) => [x.key, x.isNew]), [['ABC-1', false], ['ABC-2', false], ['ABC-3', true], ['ABC-4', true]]);
-  assert.deepEqual([all[2].title, all[2].workflow, all[2].sources, all[2].steps.length, all[3].workflow], ['Ba', 'eight', ['web'], 9, 'docs']);
+  assert.deepEqual([all[2].title, all[2].workflow, all[2].sources, all[2].steps.length, all[3].workflow], ['Ba', 'three', ['web'], 5, 'docs']);
   assert.deepEqual(rules.mergeRows(files, ['ABC-2', 'ABC-3'], {}, choices, 'docs', true).map((x) => x.key), ['ABC-2', 'ABC-3']);
 
   assert.deepEqual([null, DOING, TESTING, CLOSED, { gone: true }].map((jira) => rules.reasonOf(all[2], jira)), ['start', 'start', 'passed', 'closed', 'gone']);
@@ -90,10 +90,15 @@ test('issues without files stand beside those that have some', () => {
   assert.equal(rules.stageAt(all[2], DOING), 0);
 });
 
-test('as many steps as were asked for, never past the approval', () => {
-  const fresh = rules.newRow('ABC-1', '', null, 'docs');
-  assert.deepEqual([1, 2, 3, 9, 0].map((n) => rules.stepsFor(fresh, n)), ['1', '1,2', '1,2,3', '1,2,3', '1']);
-  assert.equal(rules.stepsFor(row({ steps: [D, D, P, P, P, P] }), 2), '2,3');
+test('the bar offers one step, or as many as there are to the end', () => {
+  assert.deepEqual(rules.barOf(rules.newRow('ABC-1', '', null, 'six'), DOING, null, null), { order: '1', step: 1, max: 6, left: 0 });
+  assert.deepEqual(rules.barOf(rules.newRow('ABC-1', '', null, 'eight'), DOING, null, 3), { order: '1', step: 1, max: 6, left: 3 }, 'a workflow that is gone');
+  assert.deepEqual(rules.barOf(row({ steps: [D, D, P, P, P, P] }), DOING, null, 5), { order: '2', step: 2, max: 4, left: 4 });
+  assert.deepEqual(rules.barOf(row({ steps: [D, D, D, 'blocked', P, P], unsettled: 1 }), DOING, null, 2), { order: '3 confirm', step: 3, max: 3, left: 0 });
+  // The approval has its own dialog; answers come first; the log of Docs-as-State says what to do.
+  assert.equal(rules.barOf(row(), DOING, null, 5), null);
+  assert.equal(rules.barOf(row({ steps: [D, D, D, 'blocked', P, P], waiting: 1, unsettled: 1 }), DOING), null);
+  assert.equal(rules.barOf(row({ steps: [D, D, D, 'blocked', P, P] }), DOING), null);
 });
 
 test('what was worked on in the last days is on top of its group', () => {
@@ -288,7 +293,7 @@ test('only the last run of an issue counts, with what its session did last', () 
 
 test('Toolkit runs what the command says', () => {
   const steps = (more) => rules.runSteps(row(more), DOING);
-  assert.equal(steps({ steps: [D, P, P, P, P, P] }), '1,2,3');
+  assert.equal(steps({ steps: [D, P, P, P, P, P] }), '1');
   assert.equal(steps({ steps: [D, D, D, 'blocked', P, P], unsettled: 1 }), '3 confirm');
   assert.equal(steps({}), '4 approve');
   assert.equal(steps({ steps: [D, D, D, 'ready', D, P] }), '5');
@@ -296,44 +301,66 @@ test('Toolkit runs what the command says', () => {
   assert.deepEqual(rules.busyWith(row(), [row(), row({ key: 'ABC-2' })], [], NOW, [run('queued', { key: 'ABC-2', steps: '4 approve' })]), ['ABC-2']);
 });
 
-// ------------------------------------------------------------------ the eight steps
+// ------------------------------------------------------------------ the six and the three steps
 
-const eight = (steps, more = {}) => row({ workflow: 'eight', steps: [P, ...steps, ...Array(8 - steps.length).fill(P)], ...more });
+const flow = (workflow, last) => (steps, more = {}) => row({ workflow, steps: [P, ...steps, ...Array(last - steps.length).fill(P)], ...more });
+const six = flow('six', 6);
+const three = flow('three', 4);
 
-test('the eight steps lead through the same groups and stages', () => {
-  const cases = [
-    ['next', 0, eight([]), '1,2,3,4'], ['next', 1, eight([D]), '2,3,4'], ['next', 2, eight([D, D, D]), '4'],
-    ['decide', 2, eight([D, D, 'blocked'], { waiting: 1, unsettled: 1 }), '4'], ['confirm', 2, eight([D, D, 'blocked'], { unsettled: 1 }), '4'],
-    ['blocked', 2, eight([D, D, D, 'blocked']), ''], ['approve', 3, eight([D, D, D, 'ready']), '5 approve'],
-    ['error', 3, eight([D, D, D, 'ready', 'blocked'], { lastFailed: true }), ''], ['verify', 4, eight([D, D, D, 'ready', D]), '6'],
-    ['error', 4, eight([D, D, D, 'ready', D], { lastFailed: true }), ''], ['mismatch', 4, eight([D, D, D, 'ready', D, 'blocked']), ''],
-    ['test', 5, eight([D, D, D, 'ready', D, D]), ''], ['testfail', 5, eight([D, D, D, 'ready', D, D], { mineFailed: 1 }), ''],
-    ['prepare', 6, eight([D, D, D, 'ready', D, D], { minePassed: 3 }), '8'], ['handover', 6, eight([D, D, D, 'ready', D, D, D, D], { minePassed: 3 }), ''],
-    ['unread', 2, eight([D, D, 'unknown']), '']
-  ];
-  cases.forEach(([reason, stage, x, steps]) => {
-    assert.deepEqual([rules.reasonOf(x, DOING), rules.stageAt(x, DOING), rules.runSteps(x, DOING)], [reason, stage, steps], JSON.stringify(x.steps));
-    assert.ok(rules.GROUPS.includes(rules.groupOf(x, DOING)));
-  });
-  assert.equal(rules.groupOf(eight([D, D, D, 'ready', D, 'blocked']), DOING), 'you');
-  assert.equal(rules.groupOf(eight([D, D]), TESTING), 'drift');
+const lead = (cases) => cases.forEach(([reason, stage, x, order]) => {
+  assert.deepEqual([rules.reasonOf(x, DOING), rules.stageAt(x, DOING), rules.runSteps(x, DOING)], [reason, stage, order], JSON.stringify([x.workflow, x.steps]));
+  assert.ok(rules.GROUPS.includes(rules.groupOf(x, DOING)));
+  assert.equal(rules.shownOf(x, DOING).filter((s) => s.now).length, 1);
 });
 
-test('the eight steps have a command of their own', () => {
-  assert.equal(rules.commandOf(eight([D], { sources: ['edu', 'web'] }), DOING), 'Làm theo TASK\\prompts-8-buoc: ABC-1, repo edu,web, bước 2,3,4');
-  assert.equal(rules.commandOf(eight([D, D, D, 'ready'], { sources: [] }), DOING), 'Làm theo TASK\\prompts-8-buoc: ABC-1, bước 5 approve');
-  assert.equal(rules.commandOf(eight([D, D, D, 'ready', D, D]), DOING), '');
+test('the six steps lead through the same groups and stages', () => {
+  lead([
+    ['next', 0, six([]), '1'], ['next', 1, six([D]), '2'], ['next', 2, six([D, D]), '3'],
+    ['decide', 1, six([D, 'blocked'], { waiting: 1, unsettled: 1 }), '3'], ['confirm', 1, six([D, 'blocked'], { unsettled: 1 }), '3'],
+    ['blocked', 0, six(['blocked']), '1'], ['approve', 3, six([D, D, 'ready']), '4 approve'],
+    ['error', 3, six([D, D, 'ready', 'blocked'], { lastFailed: true }), ''], ['verify', 4, six([D, D, 'ready', D]), '5'],
+    ['error', 4, six([D, D, 'ready', D], { lastFailed: true }), ''], ['mismatch', 4, six([D, D, 'ready', D, 'blocked']), ''],
+    ['test', 5, six([D, D, 'ready', D, D]), ''], ['testfail', 5, six([D, D, 'ready', D, D], { mineFailed: 1 }), ''],
+    ['prepare', 6, six([D, D, 'ready', D, D], { minePassed: 3 }), '6'], ['handover', 6, six([D, D, 'ready', D, D, D], { minePassed: 3 }), ''],
+    ['unread', 1, six([D, 'unknown']), '']
+  ]);
+  assert.equal(rules.groupOf(six([D, D]), TESTING), 'drift');
+  assert.deepEqual(rules.shownOf(six([D, D, 'ready', D, D]), DOING).map((s) => [s.label, s.state]), [['1', 'done'], ['2', 'done'], ['3', 'done'], ['4', 'done'], ['5', 'you'], ['6', 'todo']]);
+  assert.equal(rules.shownOf(row(), DOING), null);
 });
 
-test('a repair stays within an approved scope and with the eight steps', () => {
-  assert.ok(rules.canRepair(eight([]), 'mismatch') && rules.canRepair(eight([]), 'testfail'));
-  assert.ok(!rules.canRepair(eight([], { locked: false }), 'mismatch') && !rules.canRepair(eight([]), 'verify') && !rules.canRepair(row(), 'error'));
+test('the three steps wait for the results of a script and leave the check to the person', () => {
+  lead([
+    ['next', 0, three([]), '1'], ['next', 1, three([D]), '2a'], ['result', 1, three([D, 'blocked']), '2a'],
+    ['decide', 1, three([D, 'blocked'], { waiting: 1, unsettled: 1 }), '2a'], ['confirm', 1, three([D, 'blocked'], { unsettled: 1 }), '2a'],
+    ['approve', 3, three([D, 'ready']), '2b approve'], ['error', 3, three([D, 'ready', 'blocked'], { lastFailed: true }), ''],
+    ['test', 5, three([D, 'ready', D]), ''], ['testfail', 5, three([D, 'ready', D], { mineFailed: 1 }), ''],
+    // Only data had to be repaired: there is no code.
+    ['test', 5, three([D, D, 'skipped']), ''],
+    ['prepare', 6, three([D, 'ready', D], { minePassed: 3 }), '3'], ['handover', 6, three([D, 'ready', D, D], { minePassed: 3 }), '']
+  ]);
+  assert.equal(rules.groupOf(three([D, 'blocked']), DOING), 'you');
 });
 
-test('code of the eight steps keeps the repository busy too', () => {
-  const rows = [row(), eight([], { key: 'ABC-2' })];
-  assert.deepEqual(rules.busyWith(rows[0], rows, [], NOW, [run('running', { key: 'ABC-2', steps: '5 approve' })]), ['ABC-2']);
-  assert.deepEqual(rules.busyWith(rows[0], rows, [], NOW, [run('running', { key: 'ABC-2', steps: '4' })]), []);
+test('each workflow has a command of its own', () => {
+  assert.equal(rules.commandOf(six([D], { sources: ['edu', 'web'] }), DOING), 'Làm theo TASK\\prompts-6-buoc: ABC-1, repo edu,web, bước 2');
+  assert.equal(rules.commandOf(three([D, 'ready'], { sources: [] }), DOING), 'Làm theo TASK\\prompts-3-buoc: ABC-1, bước 2b approve');
+  assert.equal(rules.commandOf(six([D, D, 'ready', D, D]), DOING), '');
+});
+
+test('a repair stays within an approved scope', () => {
+  assert.ok(rules.canRepair(six([]), 'mismatch') && rules.canRepair(three([]), 'testfail') && rules.canRepair(six([]), 'test'));
+  assert.ok(!rules.canRepair(six([], { locked: false }), 'mismatch') && !rules.canRepair(six([]), 'verify') && !rules.canRepair(row(), 'error'));
+});
+
+test('code of every workflow keeps the repository busy', () => {
+  const rows = [row(), three([], { key: 'ABC-2' })];
+  assert.deepEqual(rules.busyWith(rows[0], rows, [], NOW, [run('running', { key: 'ABC-2', steps: '2b approve' })]), ['ABC-2']);
+  assert.deepEqual(rules.busyWith(rows[0], rows, [], NOW, [run('running', { key: 'ABC-2', steps: '2a' })]), []);
+});
+
+test('a subtask fits into a day', () => {
+  assert.deepEqual([8, 0.5, 8.5, 0, null].map((hours) => rules.isTooLong({ hours })), [false, false, true, true, true]);
 });
 
 // ------------------------------------------------------------------ the comparison
@@ -345,6 +372,8 @@ test('a side is called better only when both have been tried enough', () => {
   const other = side({ waitHours: 2, workMinutes: 40, questions: 7, verified: 11, stray: 0, tests: 30, testsDone: 30, cost: null, coded: 11 });
   assert.deepEqual(better(side(), other), { coded: null, wait: 1, work: 0, repeats: null, stray: 1, questions: null, agreed: null, verified: 1, tests: 1, cost: null });
   assert.ok(Object.values(better(side(), side({ waitHours: 1, verified: 9 }))).every((x) => x === null), 'one side is still too small');
+  const of = (...sides) => rules.figuresOf(sides, 10).find((x) => x.id === 'wait').better;
+  assert.deepEqual([of(side(), side({ waitHours: 3 }), side({ waitHours: 1 })), of(side(), side({ waitHours: 3 }), side({ waitHours: 1, verified: 2 }))], [2, 1], 'the best of those that count');
   const none = rules.figuresOf([side(), side({ issues: 0, timed: 0, waitHours: null, coded: 0, verified: 0, tests: 0, testsDone: 0, stray: 0 })], 0);
   assert.deepEqual(['wait', 'verified', 'stray'].map((id) => none.find((x) => x.id === id).better), [null, null, null], 'nothing measured is not a zero');
 });

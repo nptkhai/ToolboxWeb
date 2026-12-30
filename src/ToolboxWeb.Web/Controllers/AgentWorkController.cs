@@ -60,7 +60,7 @@ public class AgentWorkController(
     [HttpPost("/AgentWork/Create")]
     public Task<IActionResult> Create([FromBody] AgentWorkCreateRequest? request) => AnswerAsync(() => Task.FromResult<object>(work.CreateMissing(request)), "AgentWork.Error.Create");
 
-    /// <summary>The two workflows side by side.</summary>
+    /// <summary>The workflows side by side.</summary>
     [HttpGet("/AgentWork/Compare")]
     public Task<IActionResult> Compare([FromQuery] string? period) => AnswerAsync(async () => await compare.GetAsync(period, HttpContext.RequestAborted));
 
@@ -81,7 +81,7 @@ public class AgentWorkController(
     public Task<IActionResult> Live([FromQuery] string? version) => AnswerAsync(async () =>
     {
         var live = await sessions.GetLiveAsync(version, HttpContext.RequestAborted);
-        return live.Sessions is null ? live : live with { Runs = await runs.GetRunsAsync(HttpContext.RequestAborted), Paused = worker.Paused };
+        return live.Sessions is null ? live : live with { Runs = await runs.GetRunsAsync(HttpContext.RequestAborted), Paused = worker.Paused, Targets = await issues.GetTargetsAsync(HttpContext.RequestAborted) };
     });
 
     /// <summary>Whether runs can be started here, and with what.</summary>
@@ -134,6 +134,27 @@ public class AgentWorkController(
 
     [HttpPost("/AgentWork/Result")]
     public Task<IActionResult> Result([FromBody] AgentWorkResultRequest? request) => AnswerAsync(async () => await work.SaveResultAsync(request, HttpContext.RequestAborted), "AgentWork.Error.Write.Busy");
+
+    /// <summary>Files of the person for the AI: results of a script it wrote, pictures of what they see.</summary>
+    [HttpPost("/AgentWork/Attach")]
+    [RequestSizeLimit(AgentWorkService.MaxAttachments * (long)AgentWorkService.MaxAttachment)]
+    [RequestFormLimits(MultipartBodyLengthLimit = AgentWorkService.MaxAttachments * (long)AgentWorkService.MaxAttachment)]
+    public Task<IActionResult> Attach([FromForm] string? key, [FromForm] List<IFormFile>? files) => AnswerAsync(async () => await work.AttachAsync(key, files ?? [], HttpContext.RequestAborted), "AgentWork.Error.Write.Busy");
+
+    [HttpGet("/AgentWork/Picture")]
+    public async Task<IActionResult> Picture([FromQuery] string? key, [FromQuery] string? name)
+    {
+        try
+        {
+            var path = await work.PictureAsync(key, name, HttpContext.RequestAborted);
+            Response.Headers.XContentTypeOptions = "nosniff";
+            return PhysicalFile(path, Path.GetExtension(path).ToLowerInvariant() switch { ".png" => "image/png", ".gif" => "image/gif", ".webp" => "image/webp", _ => "image/jpeg" });
+        }
+        catch (AiUserException)
+        {
+            return NotFound();
+        }
+    }
 
     [HttpPost("/AgentWork/Restore")]
     public Task<IActionResult> Restore([FromBody] AgentWorkRestoreRequest? request) =>

@@ -58,7 +58,7 @@ public sealed partial class AgentRunWorker(
         public TimeSpan Waited { get; set; }
         public AgentRunScope Scope { get; } = new(order.Root, order.Folder,
             order.Scope.Where(x => x.Repo.Length > 0).Select(x => Path.GetFullPath(Path.Combine(order.Root, x.Repo, x.Path))).ToHashSet(StringComparer.OrdinalIgnoreCase),
-            [Path.GetTempPath()]);
+            [Path.GetTempPath()], AgentWorkflow.Of(order.Workflow).HasRoles ? AgentRoles.Dev : null);
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -309,6 +309,11 @@ public sealed partial class AgentRunWorker(
             }
 
             copies = backup.Take(order);
+            if (order.Steps == "1")
+            {
+                AgentTemplates.StartIssue(order.Root, order.Folder, AgentWorkflow.Of(order.Workflow), order.Key, order.Sources ?? []);
+            }
+
             before = await pictures.TakeAsync(order.Root, run.Stop.Token);
             live.RunSessions[order.SessionId] = 0;
             await EnterAsync(run, AgentRunStates.Running);
@@ -339,7 +344,8 @@ public sealed partial class AgentRunWorker(
         using var folder = new CliFolder();
         var settings = folder.Write("settings.json", AgentRunProgram.Settings(hooks.Address, run.Token));
         var server = folder.Write("server.json", AgentRunProgram.ServerSettings(hooks.Address, run.Token));
-        return await CliProcess.RunAsync(path, AgentRunProgram.Arguments(run.Order, settings, server, program.Model), run.Order.Input, run.Order.Root, line =>
+        var agents = AgentRoles.Json(run.Order.Root, AgentWorkflow.Of(run.Order.Workflow), run.Order.Steps) is { } roles ? folder.Write("agents.json", roles) : null;
+        return await CliProcess.RunAsync(path, AgentRunProgram.Arguments(run.Order, settings, server, program.Model, agents), run.Order.Input, run.Order.Root, line =>
         {
             var answer = run.Output.Answer;
             var goOn = run.Output.Read(line);
@@ -371,6 +377,7 @@ public sealed partial class AgentRunWorker(
         var order = run.Order;
         AgentRunReport? report = null;
         AgentRunOrder? next = null;
+        var isPaused = false;
         lock (_lock)
         {
             // First of all: whoever reads that the run is over finds what the AI said.
@@ -403,7 +410,7 @@ public sealed partial class AgentRunWorker(
                 (x.WaitedSeconds, x.Cost) = ((int)run.Waited.TotalSeconds, run.Output.Cost);
                 x.Report = report is null ? null : JsonSerializer.Serialize(report, Json);
             });
-            next = state == AgentRunStates.Done && !_closing ? await FollowAsync(order, report) : null;
+            (next, isPaused) = _closing ? (null, false) : await FollowAsync(order, state, report);
         }
         catch (Exception ex)
         {
@@ -430,29 +437,45 @@ public sealed partial class AgentRunWorker(
             {
                 notifier.Say(new AgentNotice("run.outside", order.Key, order.Key, TimeSpan.Zero));
             }
+            else if (isPaused)
+            {
+                notifier.Say(new AgentNotice("run.paused", order.Key, order.Key, TimeSpan.Zero));
+            }
 
             live.Heard();
         }
     }
 
-    /// <summary>The order for the next step, when the person wanted it to go on by itself and nothing is in the way.</summary>
-    private async Task<AgentRunOrder?> FollowAsync(AgentRunOrder order, AgentRunReport? report)
+    /// <summary>
+    /// The order for the next step of a batch when nothing is in the way. A batch that is not at its
+    /// end and cannot go on is kept (AgentIssue.TargetStep) and the person is told.
+    /// </summary>
+    private async Task<(AgentRunOrder? Next, bool IsPaused)> FollowAsync(AgentRunOrder order, string state, AgentRunReport? report)
     {
-        // A change nobody approved, or a repository that could not be looked at, is for the person first.
-        if (!order.Follow || report is null || report.Unread.Count > 0 || report.Changes.Any(x => x.Place is "outside" or "rules"))
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        if (await db.AgentIssues.FirstOrDefaultAsync(x => x.UserId == order.UserId && x.IssueKey == order.Key) is not { TargetStep: { } target } choice || AgentWorkflow.IsAsk(order.Steps))
         {
-            return null;
+            return (null, false);
         }
 
         var flow = AgentWorkflow.Of(order.Workflow);
-        if (workspace.Read(order.Root).Entries.FirstOrDefault(x => x.Dossier.Key == order.Key) is not { } entry || entry.Dossier.Workflow != flow.Id
-            || flow.Next(entry.Dossier, order.Steps) is not { } steps || !flow.Allows(steps) || flow.Approve == steps)
+        var entry = workspace.Read(order.Root).Entries.FirstOrDefault(x => x.Dossier.Key == order.Key);
+        if (state == AgentRunStates.Done && entry?.Dossier.Workflow == flow.Id && flow.Reached(entry.Dossier, target))
         {
-            return null;
+            choice.TargetStep = null;
+            await db.SaveChangesAsync();
+            return (null, false);
         }
 
-        using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        // A change nobody approved, or a repository that could not be looked at, is for the person first.
+        if (state != AgentRunStates.Done || report is null || report.Unread.Count > 0 || report.Changes.Any(x => x.Place is "outside" or "rules") || entry?.Dossier.Workflow != flow.Id
+            || flow.Next(entry.Dossier, order.Steps, target) is not { } steps || !flow.Allows(steps) || flow.Approve == steps)
+        {
+            // Whoever stopped it knows.
+            return (null, state != AgentRunStates.Stopped);
+        }
+
         var run = new Domain.AgentRun
         {
             UserId = order.UserId, IssueKey = order.Key, Workflow = flow.Id, Steps = steps, Command = flow.Command(entry.Dossier.Sources, order.Key, steps), State = AgentRunStates.Queued,
@@ -460,7 +483,7 @@ public sealed partial class AgentRunWorker(
         };
         db.AgentRuns.Add(run);
         await db.SaveChangesAsync();
-        return new AgentRunOrder(run.Id, run.UserId, run.IssueKey, steps, run.Command, string.Empty, run.SessionId, order.Root, entry.Folder, [], flow.Id, Follow: true);
+        return (new AgentRunOrder(run.Id, run.UserId, run.IssueKey, steps, run.Command, string.Empty, run.SessionId, order.Root, entry.Folder, [], flow.Id, entry.Dossier.Sources), false);
     }
 
     private async Task EnterAsync(Active run, string state)
