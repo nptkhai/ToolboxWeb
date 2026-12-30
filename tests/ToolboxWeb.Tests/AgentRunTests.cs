@@ -70,7 +70,7 @@ public sealed class AgentRunTests : IAsyncLifetime
         services.AddSingleton<AgentWorkspace>().AddSingleton<DossierStore>().AddSingleton<IGitReader, GitReader>().AddSingleton<AgentHookSetup>().AddSingleton<AgentLive>().AddSingleton<IAgentNotifier>(_notices);
         services.AddSingleton<AgentRunProgram>().AddSingleton<WorkspacePictures>().AddSingleton<AgentRunBackup>().AddSingleton<AgentRunWorker>().AddSingleton<IDeviceOwnerService>(new Owner());
         services.AddScoped<IAgentSessionService, AgentSessionService>().AddScoped<IAgentRunService, AgentRunService>();
-        services.AddScoped<IAgentWorkService>(x => new AgentWorkService(x.GetRequiredService<IAiConnectionService>(), TestAccess.Desktop(), x.GetRequiredService<AgentWorkspace>(), x.GetRequiredService<DossierStore>(), x.GetRequiredService<AgentHookSetup>(), x.GetRequiredService<IGitReader>(), null!, new TestTexts<ToolboxWeb.Web.SharedResource>()));
+        services.AddScoped<IAgentWorkService>(x => new AgentWorkService(x.GetRequiredService<IAiConnectionService>(), TestAccess.Desktop(), x.GetRequiredService<AgentWorkspace>(), x.GetRequiredService<DossierStore>(), x.GetRequiredService<AgentHookSetup>(), x.GetRequiredService<IGitReader>(), new TestTexts<ToolboxWeb.Web.SharedResource>()));
         _app = builder.Build();
         _app.UseMiddleware<AgentRunGateMiddleware>();
         await _app.StartAsync();

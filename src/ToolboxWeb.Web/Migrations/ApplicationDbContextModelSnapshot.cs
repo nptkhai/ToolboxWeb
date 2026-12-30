@@ -231,6 +231,45 @@ namespace ToolboxWeb.Web.Data.Migrations
                     b.ToTable("AgentEvents");
                 });
 
+            modelBuilder.Entity("ToolboxWeb.Web.Domain.AgentIssue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IssueKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PromptTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Sources")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Workflow")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "IssueKey")
+                        .IsUnique();
+
+                    b.ToTable("AgentIssues");
+                });
+
             modelBuilder.Entity("ToolboxWeb.Web.Domain.AgentRun", b =>
                 {
                     b.Property<int>("Id")
@@ -1334,6 +1373,17 @@ namespace ToolboxWeb.Web.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("ToolboxWeb.Web.Domain.AgentIssue", b =>
+                {
+                    b.HasOne("ToolboxWeb.Web.Domain.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ToolboxWeb.Web.Domain.AgentRun", b =>

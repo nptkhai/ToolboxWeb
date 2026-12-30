@@ -12,6 +12,7 @@ paths:
   - "src/ToolboxWeb.Web/Content/sw.js"
   - "src/ToolboxWeb.Web/Content/manifest.webmanifest"
   - "src/ToolboxWeb.Web/appsettings*.json"
+  - "src/ToolboxWeb.Web/Properties/launchSettings.json"
 ---
 
 Before changing these files, read `docs/knowledge/run-modes.md`: it holds the rules and owner decisions of this area.

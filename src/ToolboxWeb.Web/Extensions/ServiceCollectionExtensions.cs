@@ -100,6 +100,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<DossierStore>();
         services.AddSingleton<IGitReader, GitReader>();
         services.AddScoped<IAgentWorkService, AgentWorkService>();
+        services.AddScoped<IAgentIssueService, AgentIssueService>();
         services.AddSingleton<AgentHookSetup>();
         services.AddSingleton<AgentLive>();
         services.AddSingleton<IAgentNotifier, AgentNotifier>();

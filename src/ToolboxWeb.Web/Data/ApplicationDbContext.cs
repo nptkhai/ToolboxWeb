@@ -28,6 +28,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<AiMcpClient> AiMcpClients => Set<AiMcpClient>();
     public DbSet<AgentSession> AgentSessions => Set<AgentSession>();
     public DbSet<AgentEvent> AgentEvents => Set<AgentEvent>();
+    public DbSet<AgentIssue> AgentIssues => Set<AgentIssue>();
     public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
     public DbSet<SyncDevice> SyncDevices => Set<SyncDevice>();
     public DbSet<SyncRequest> SyncRequests => Set<SyncRequest>();
@@ -226,6 +227,16 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(x => x.Reason).HasMaxLength(80);
             entity.Property(x => x.SessionId).HasMaxLength(80).IsRequired();
             entity.HasIndex(x => new { x.UserId, x.QueuedAt });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Of this computer, like the runs: it names repositories and prompts of its work folder.
+        builder.Entity<AgentIssue>(entity =>
+        {
+            entity.Property(x => x.IssueKey).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.Workflow).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Sources).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(x => new { x.UserId, x.IssueKey }).IsUnique();
             entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

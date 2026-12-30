@@ -51,7 +51,38 @@ public sealed record AgentWorkRepo(string Repo, string? Branch, IReadOnlyList<Ag
 public sealed record AgentWorkCheck(string Workspace, IReadOnlyList<WorkspaceCheckItem> Items);
 
 /// <summary>What Jira says of an issue; the page keeps it in the browser.</summary>
-public sealed record AgentWorkJira(string Key, string Summary, string Status, string StatusCategory, string IssueType, string Priority);
+/// <param name="Mine">Assigned to the person who is signed in to Jira.</param>
+/// <param name="DueDate">yyyy-MM-dd, or null.</param>
+/// <param name="Subtasks">Everybody's, in the order they were made.</param>
+public sealed record AgentWorkJira(
+    string Key, string Summary, string Status, string StatusCategory, string IssueType, string Priority, string Assignee, bool Mine, string? DueDate, int DaysLate, decimal? EstimateHours, decimal LoggedHours,
+    IReadOnlyList<AgentWorkSubtask> Subtasks);
+
+public sealed record AgentWorkSubtask(
+    string Key, string Summary, string Status, string StatusCategory, string Assignee, bool Mine, string? DueDate, int DaysLate, decimal? EstimateHours, decimal LoggedHours);
+
+/// <param name="Issues">Those of the list and those the page asked for by key; one that Jira does not show is missing.</param>
+/// <param name="Listed">Keys of the person's issues, or of the ones the query found.</param>
+public sealed record AgentWorkJiraList(IReadOnlyList<AgentWorkJira> Issues, IReadOnlyList<string> Listed, bool Truncated, IReadOnlyList<string> Warnings);
+
+/// <summary>What the person chose for an issue.</summary>
+/// <param name="Workflow">Empty while nothing was picked.</param>
+/// <param name="ClosedAt">Set when they are done with it, whatever its files say.</param>
+public sealed record AgentWorkChoice(string Key, string Workflow, IReadOnlyList<string> Sources, int? PromptId, DateTime? ClosedAt);
+
+public sealed record AgentWorkPrompt(int Id, string Name);
+
+/// <param name="Prompts">The person's prompts that can go along with an order as they are.</param>
+public sealed record AgentWorkChoices(IReadOnlyList<AgentWorkChoice> Issues, IReadOnlyList<AgentWorkPrompt> Prompts);
+
+public sealed class AgentWorkChoiceRequest
+{
+    public string? Key { get; set; }
+    public string? Workflow { get; set; }
+    public List<string>? Sources { get; set; }
+    public int? PromptId { get; set; }
+    public bool Closed { get; set; }
+}
 
 public sealed class AgentWorkFolderRequest
 {
@@ -105,6 +136,9 @@ public sealed class AgentWorkRunRequest
     public List<string>? Sources { get; set; }
     public string? Steps { get; set; }
     public string? Question { get; set; }
+
+    /// <summary>A prompt of the person that goes along with the question.</summary>
+    public int? PromptId { get; set; }
 
     /// <summary>For a new issue; one that has files keeps its own.</summary>
     public string? Workflow { get; set; }
@@ -186,5 +220,12 @@ public sealed class AgentWorkRestoreRequest
 
 public sealed class AgentWorkJiraRequest
 {
+    /// <summary>Empty for the person's own issues and those with a subtask of theirs.</summary>
+    public string? Jql { get; set; }
+
+    /// <summary>With a query: only what is theirs too.</summary>
+    public bool MineOnly { get; set; }
+
+    /// <summary>Issues that have files: their statuses are read whether they are listed or not.</summary>
     public List<string>? Keys { get; set; }
 }

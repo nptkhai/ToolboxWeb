@@ -430,3 +430,167 @@ dotnet run --project src\ToolboxWeb.Web\ToolboxWeb.Web.csproj -- --desktop --env
 - Repo đang có 9 file sửa dở của việc khác (lập lịch, `JiraClient`): không đụng vào. Làm trên `khainpt_dev`, chỉ commit khi bạn bảo.
 
 **Nên dọn ở quy trình hiện tại, không bắt buộc:** chạy Bước 5 sau mỗi lần duyệt code; nâng `claude.exe`; bỏ hook `SessionStart` trong `~/.claude/settings.json`, vì Claude Code đã tự nạp `AGENTS.md` còn hook chỉ đưa vào được đoạn xem trước khoảng 2 KB.
+
+## 14. Làm lại theo issue Jira (kế hoạch duyệt ngày 30/12/2026)
+
+Phần này thay các phần trước ở những chỗ khác nhau.
+
+| GĐ | Trạng thái |
+|---|---|
+| 1. Danh sách theo Jira, thanh chạy trên issue | Code xong ngày 30/12/2026, chờ chủ dự án thử |
+| 2. Quy trình 6 và 3 bước, vai trò, chạy cụm | Chưa làm |
+| 3. Subtask và chốt xong lên Jira | Chưa làm |
+| 4. Chạy song song và chia nhánh | Chưa làm |
+
+Kết quả kiểm GĐ 1 với Jira thật (chỉ đọc, chạy bằng chính `AgentIssueService`): 155 issue của chủ dự án, khớp với cách đếm độc lập; gồm cả issue còn mở mà subtask của chủ dự án đã xong trong 90 ngày. Một số issue có hàng trăm subtask, nên phần đọc subtask tự chia nhỏ khi Jira không trả hết trong một lần.
+
+### Context
+
+**Vì sao làm lại.** Màn hình hiện tại đếm theo thư mục hồ sơ trong `D:\Gitlab\TASK`, nên thiếu 69 trên 126 issue bạn đang mở và không thấy subtask. AI chỉ chạy một lượt một lúc. Muốn giao việc phải mở hộp thoại rồi nhập mã, repo, bước.
+
+**Kết quả mong muốn.** Mở màn hình là thấy đúng việc Jira của bạn kèm subtask. Chọn repo, quy trình, prompt, số bước ngay trên issue rồi bấm Chạy. Nhiều issue chạy cùng lúc, mỗi issue một nhánh riêng. Chỗ nào cần bạn thì dừng và báo.
+
+**Bạn đã chốt (30/12/2026):**
+- Subtask: AI đề xuất, bạn bấm mới tạo lên Jira.
+- Chốt xong có 2 dạng: (1) xong + log giờ, có thể kèm chuyển trạng thái; (2) chỉ đánh dấu xong, dù AI còn dở.
+- Bàn giao: đưa code về nhánh đang làm ở dạng **chưa commit**, bạn tự commit, push, tạo MR.
+- Giữ cả ba quy trình để chọn: Docs-as-State, 6 bước, 3 bước. Quy trình 8 bước chưa từng dùng, được thay bằng 6 bước.
+
+**Đã kiểm trên máy:** `claude.exe` là 2.1.358, đủ mới (cần từ 2.1.295). `TASK\prompts-8-buoc` đã được chủ dự án tạo ngày 29/12/2026 (kế hoạch ban đầu ghi nhầm là chưa tạo); chưa issue nào dùng, GĐ 2 phải tính tới thư mục này. 7 repo đã xem đều chưa có bản làm việc phụ.
+
+### Tôi đề xuất thêm hoặc làm khác
+
+| Yêu cầu của bạn | Đề xuất | Vì sao |
+|---|---|---|
+| PM là agent chính | **Toolkit điều phối giữa các issue; PM điều phối trong một issue** | Xếp hàng, khóa repo, dừng, chạy tiếp cần chính xác và không nên tốn lượt AI |
+| Khảo sát, Dev, QA | Thêm vai **Dữ liệu** (viết script SQL kiểm tra, script sửa, cách quay lại) | Quy trình 3 bước chủ yếu là việc này; tách ra thì Dev không phải lo SQL |
+| Bàn giao theo skill | Mỗi vai một tệp hướng dẫn riêng, bàn giao bằng **phiếu cố định**: đã làm gì, bằng chứng, còn vướng, việc cho vai sau | Vai sau chỉ đọc phiếu và tệp cần thiết, đỡ tốn lượt dùng |
+| QA kiểm tra | QA chạy với ngữ cảnh mới, không thấy lập luận của Dev, không được sửa code | Người viết tự kiểm thường bỏ sót |
+| Số bước | Cụm dừng ở chỗ cần bạn rồi **nhớ phần còn lại**; bạn trả lời xong bấm **Chạy tiếp cụm** | Đúng ý "tiếp tục thì chạy tiếp cụm" |
+| Chạy nhiều issue | Mặc định 2, chỉnh được 1–4 | Mỗi lượt có thêm các vai phụ; gói Pro có hạn mức chung |
+| Không quá 8h/ngày | Kiểm cả **tổng giờ trong ngày**, tính việc đã có trong Lập lịch, rồi gợi ý ngày hạn | Hai subtask 5h cùng ngày vẫn là quá tải |
+
+### Màn hình mới
+
+```text
+[Của tôi ▾ | JQL… | Bộ lọc đã lưu ▾] [Tìm] [Repo ▾]      Đang chạy 2/2 · chờ 1  [Đồng bộ] [Danh sách|Bảng|So sánh]
+Cần bạn 4 │ AI đang chạy 2 │ Chờ kiểm 6 │ Sẵn sàng 9 │ Chưa bắt đầu 69 │ Đã xong
+┌ danh sách ───────────────────┬ chi tiết ───────────────────────────────────────────────┐
+│ ☑ ABC-101 Story · In Dev     │ ABC-101 · In Developing · hạn 05/01 · tôi được giao      │
+│   Mẫu Excel riêng            │ Quy trình [6 bước ▾] Repo [web ×][edu ×][+] Prompt [▾]   │
+│   3 subtask (2 của tôi) 1/3  │ Số bước [1 ▾]                      [▶ Chạy Bước 2]       │
+│   ●●○○○○ Trả lời 2 câu       │ ✓1 Tiếp nhận ●2 Phân tích ○3 Chốt ○4 Code ○5 Đối chiếu ○6│
+│ ☐ ABC-207 …                  │ ┌ Việc của bạn: trả lời 2 câu ────────────────────────┐  │
+│ [Chạy 2 issue đã chọn]       │ Tab: Issue │ Subtask │ Quyết định │ Phạm vi │ Thay đổi │… │
+└──────────────────────────────┴─────────────────────────────────────────────────────────┘
+```
+
+- **Danh sách:** issue giao cho bạn, hoặc có subtask giao cho bạn. Issue đã xử lý bằng AI vẫn hiện, kể cả khi đã chuyển cho người khác.
+- **Tab Subtask:** tất cả subtask, gồm người làm, trạng thái, estimate, đã log, ngày hạn. Subtask của bạn được tô nổi.
+- **Tab Issue:** nội dung, bình luận, tệp đính kèm, dùng chung màn chi tiết Jira có sẵn.
+- **Thanh chạy ngay trên issue** thay cho hộp Giao việc. Lựa chọn được nhớ theo từng issue. "Prompt" là một prompt bổ sung lấy từ màn Không gian prompt, không bắt buộc.
+- **JQL:** gõ tay, chọn bộ lọc yêu thích của Jira hoặc bộ đã lưu. Kết quả là subtask thì hiện issue cha. Có ô "chỉ việc của tôi", bật sẵn.
+- **Sửa luôn 4 điểm lệch đã báo hôm trước:** Jira đã qua Ready To Test thì ra khỏi "Cần bạn"; việc vừa đổi trong 3 ngày lên đầu nhóm; issue không còn trên Jira được ghi rõ; chưa chạy bước kiểm chứng không còn giữ issue đã xong.
+
+### Quy trình 6 bước
+
+| Bước | Vai | AI làm | Dừng chờ bạn khi |
+|---|---|---|---|
+| 1 Tiếp nhận | PM | Toolkit tạo hồ sơ theo mẫu, PM đọc Jira, xét độ rõ | Yêu cầu mơ hồ; bạn trả lời hoặc bấm **Bỏ qua** |
+| 2 Phân tích và nghiệp vụ | PM, Khảo sát | Tìm luồng xử lý trong code; đề xuất subtask và giờ; đặt câu hỏi kèm đề xuất | Có câu hỏi, hoặc có subtask chờ tạo. Có ô **Hỏi lại AI** ở từng câu |
+| 3 Chốt nghiệp vụ | PM | Chốt hướng, phạm vi tệp, test; ghi nghiệp vụ đã chốt | Luôn dừng, chờ bạn duyệt |
+| 4 Code | Dev, Dữ liệu | Sửa đúng tệp đã duyệt, build, tóm tắt | Build lỗi 3 lần, hoặc cần tệp ngoài phạm vi |
+| 5 Đối chiếu | QA | So với tiêu chí, chạy test, chụp ảnh nếu được | Luôn dừng: bạn ghi đạt hoặc góp ý; có góp ý thì quay lại Bước 4 |
+| 6 Bàn giao | PM | Nội dung commit, mô tả MR, cách chạy DB và quay lại | Bạn commit, push, tạo MR |
+
+**Yêu cầu mơ hồ là gì** (chưa xét nghiệp vụ). Thiếu một trong ba ý đầu, hoặc gặp một trong ba ý sau, thì hỏi:
+1. Không biết màn hình hay chức năng nào.
+2. Không biết hiện tại ra sao, hoặc lỗi không có cách tái hiện.
+3. Không biết kết quả mong muốn là gì.
+4. Mô tả, bình luận và ảnh mâu thuẫn nhau.
+5. Dựa vào tệp hay liên kết không mở được.
+6. Gộp nhiều việc không liên quan.
+
+Mỗi câu hỏi phải nói rõ thuộc ý nào. Bấm Bỏ qua thì AI ghi điều nó tự hiểu vào hồ sơ và đi tiếp.
+
+**Chấm giờ:** mỗi subtask chấm 1–5 điểm theo độ phức tạp, so với các subtask tương tự đã xong của bạn, rồi ra giờ. Quá 8h thì phải chia. Toolkit kiểm lại, không tin số của AI.
+
+### Quy trình 3 bước (kiểm tra và sửa lỗi)
+
+| Bước | Diễn biến |
+|---|---|
+| 1 Tiếp nhận | Toolkit tạo hồ sơ; AI kiểm subtask và giờ, đề xuất nếu thiếu; ghi nội dung |
+| 2 Kiểm tra và xử lý | AI viết script chỉ đọc → **bạn chạy, kéo thả tệp kết quả vào issue** → AI đọc và đề xuất → **bạn chốt hướng** → AI sửa → **bạn kiểm lại**; chưa đạt thì lặp |
+| 3 Bàn giao | Như Bước 6 ở trên |
+
+Không cần script thì AI đi thẳng tới phần đề xuất. AI không tự kết nối cơ sở dữ liệu. Script kiểm tra có lệnh ghi thì Toolkit cảnh báo trước khi bạn chạy.
+
+### Chia nhánh và chạy song song
+
+1. Tới bước Code, Toolkit tạo cho mỗi repo của issue một bản làm việc riêng ở `D:\Gitlab.wt\<MÃ>\<repo>`, nhánh `ai/<MÃ>`, tách từ nhánh bạn đang làm.
+2. AI chỉ sửa trong đó, nên hai issue cùng repo không giẫm lên nhau. Các bước chưa code chỉ đọc repo chính.
+3. Bàn giao, bạn bấm **Đưa về nhánh chính**: Toolkit thử trước, không xung đột thì đưa code về ở dạng đã stage, chưa commit. Xung đột, hoặc tệp đó đang sửa dở ở nhánh chính, thì không động vào gì và báo rõ tệp nào.
+4. Bạn commit xong, Toolkit kiểm code đã nằm trong commit rồi mới xóa nhánh và thư mục tạm. Chưa thấy commit thì không xóa.
+
+- AI vẫn chỉ được **xem** git. Chỉ Toolkit chạy lệnh tạo, đưa về, xóa, và chỉ khi bạn bấm chạy hoặc bàn giao.
+- `packages` và `node_modules` không nằm trong git, nên được nối từ repo chính. Khi xóa phải gỡ chỗ nối trước, nếu không sẽ xóa nhầm thư mục thật.
+- `portal_v2` có 450.000 tệp, tạo bản riêng rất nặng: mặc định không tách nhánh, mỗi lúc chỉ một issue được code trong repo này. Đổi được theo từng repo.
+
+### Các giai đoạn (xong mỗi giai đoạn thì dừng để bạn thử)
+
+Giai đoạn 1 xong là đã thay được cách xem hiện nay. Đường dẫn dưới đây tính từ `src/ToolboxWeb.Web`.
+
+#### GĐ 1. Danh sách theo Jira và thanh chạy trên issue
+- `Services/Agents/AgentIssueService.cs` (mới): ghép việc Jira với hồ sơ. Dùng lại cách đọc của `JiraRequestService.GetAsync` (việc của tôi và issue cha), thêm một lần đọc `parent in (…)` để lấy đủ subtask của mọi người.
+- Bảng mới `AgentIssue` (người dùng, mã, quy trình, repo, prompt, đã chốt xong lúc nào) và migration chỉ thêm bảng; thêm vào `AccountService.DeleteAccountAsync`.
+- `agent-work-rules.js`: nhóm "Chưa bắt đầu" và 4 điểm lệch. `agent-work.js`: tách danh sách, thanh chạy, tab Subtask ra tệp riêng vì tệp đang 1.592 dòng.
+- Dùng lại `_JiraIssueView.cshtml` cùng `jira-issue-view.js`, `_JiraJqlBlock.cshtml`, `GetFavouriteFiltersAsync`.
+- Chốt xong dạng 2 (chỉ đánh dấu), có nút mở lại.
+
+#### GĐ 2. Quy trình 6 và 3 bước, vai trò, chạy cụm
+- `AgentWorkflow.cs` và `WORKFLOWS` trong `agent-work-rules.js`: thay `eight` bằng `six`, thêm `three` có các chặng con của Bước 2. Bộ mẫu ở `Infrastructure/Agents/Templates`: `prompts-6-buoc` (gộp từ bộ 8 bước), `prompts-3-buoc`, `vai-tro`.
+- Toolkit tạo tệp hồ sơ trước khi gọi AI, chỉ tạo tệp chưa có.
+- Vai trò truyền cho Claude Code bằng `--agents <tệp>` trong `AgentRunProgram.Arguments`. Vai phụ không hỏi được bạn, nên trả câu hỏi về cho PM hỏi. Chạy vai phụ ở chế độ chờ, không cho gọi thêm vai con.
+- `AgentRunGuard`: biết lời gọi của vai nào qua `agent_type`; chỉ Dev được ghi source, chỉ sau khi duyệt.
+- `AgentRun` thêm mã cụm và số bước còn lại; `AgentRunWorker.FollowAsync` chạy tiếp theo cụm. Xong cụm thì số bước về 1. Lỗi, câu hỏi, tệp ngoài phạm vi đều dừng cụm và báo cạnh đồng hồ.
+- Hỏi lại AI theo từng câu; kéo thả tệp kết quả và ảnh vào `attachments` của hồ sơ; bảng So sánh hiện cả ba quy trình.
+
+#### GĐ 3. Subtask và chốt xong lên Jira
+- Bảng subtask đề xuất đọc từ hồ sơ, sửa được, tạo bằng `ToolboxJiraSubtask.write` (đã có chống tạo trùng). Gợi ý ngày bằng `jira-schedule-rules.js`.
+- Chốt xong dạng 1: mở `jira-worklog.js`, tùy chọn thêm `jira-move.js`. Ghi Jira thành công thì mới đánh dấu xong. Chọn được nhiều issue.
+
+#### GĐ 4. Chạy song song và chia nhánh
+- `AgentRunWorker`: từ một lượt thành nhiều lượt, mỗi lượt một mã riêng; khóa theo issue, và theo repo khi không tách nhánh. Hết hạn mức thì dừng cả hàng đợi như hiện nay.
+- `Infrastructure/Agents/GitWorktrees.cs` (mới): tạo, đưa về, xóa. `GitReader` giữ nguyên là chỉ đọc.
+- `WorkspacePictures`: so sánh theo bản làm việc của issue. Thay đổi ở chỗ dùng chung khi nhiều lượt đang chạy thì ghi "không chắc của lượt nào".
+- Chọn nhiều issue rồi chạy một lần.
+
+Làm chia nhánh cuối cùng vì đây là phần duy nhất Toolkit ghi vào git, nên cần quy trình ổn định trước.
+
+### Không đổi
+
+- Không sửa `AGENTS.md`, 6 prompt cũ, `ISSUE-001` và 215 hồ sơ. Prompt mới nằm ở thư mục riêng, bạn xem trước rồi mới bấm tạo.
+- AI không commit, push, chạy SQL hay ghi Jira. Mọi lần Toolkit ghi Jira đều có hộp xác nhận.
+- Chỉ có ở bản Desktop.
+
+### Rủi ro cần biết
+
+- **Hạn mức gói Pro:** nhiều vai và nhiều issue dùng hết nhanh hơn. Màn hình hiện mức dùng từng lượt; GĐ 2 sẽ đo thật rồi chỉnh vai nào dùng model nhẹ hơn.
+- **Chụp ảnh ở Bước 5:** chỉ tự chụp được trang web mở được bằng địa chỉ và không cần đăng nhập. Form của `edu` và trang cần đăng nhập thì bạn dán ảnh vào.
+- **Build trong bản làm việc riêng** của `edu` và `web` chưa thử. Việc đầu tiên của GĐ 4 là thử trên bản sao; repo nào không build được thì chuyển sang không tách nhánh.
+- Tạo subtask, log giờ và chuyển trạng thái từ màn này cần bạn chỉ định một issue thử trên Jira thật.
+
+### Kiểm tra
+
+- C#: `dotnet test … --filter "FullyQualifiedName~Dossier|FullyQualifiedName~Agent"` rồi toàn bộ; `tests/FakeCli` giả nhiều lượt cùng lúc, dừng giữa cụm, chạy tiếp, hết hạn mức, vai không được phép ghi.
+- `GitWorktrees` thử trên repo tạm: có tệp dở, xung đột, chưa commit thì không xóa, gỡ chỗ nối không mất `packages`.
+- JS: `node --test` cho `agent-work-rules`, `localization`, `css-rules`, `knowledge`; mỗi issue đúng một nhóm.
+- 215 hồ sơ thật: đọc trước và sau phải giống nhau. Chỉ đọc; mọi lần thử ghi làm trên bản sao.
+- Claude Code thật trên thư mục mẫu: trọn 6 bước và 3 bước, có yêu cầu mơ hồ, có câu hỏi lại.
+- Giao diện: `tests/ui`, 1440 và 390 px, sáng và tối, không lỗi console.
+- Đối chiếu danh sách với Jira thật (chỉ đọc): đủ issue giao cho bạn và issue có subtask của bạn.
+
+### Tài liệu và cách làm
+
+- Cập nhật cùng lúc: `docs/AI_WORK_PLAN.md`, `docs/knowledge/ai-work.md` (các quy tắc đổi: chạy một lượt một lúc, git chỉ đọc, hai quy trình), `docs/GLOSSARY.md`, hai tệp ngôn ngữ.
+- Làm trên `khainpt_dev`. Repo đang có 7 tệp sửa dở, trong đó có `agent-work.js` và hai tệp ngôn ngữ: tôi giữ nguyên phần đó. Chỉ commit khi bạn bảo.

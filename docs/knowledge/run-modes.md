@@ -14,6 +14,7 @@ paths:
   - "src/ToolboxWeb.Web/Content/sw.js"
   - "src/ToolboxWeb.Web/Content/manifest.webmanifest"
   - "src/ToolboxWeb.Web/appsettings*.json"
+  - "src/ToolboxWeb.Web/Properties/launchSettings.json"
 ---
 
 # Run modes
@@ -28,6 +29,7 @@ Also read: [desktop](desktop.md), [jira-common](jira-common.md).
 ## Server and Desktop
 
 - Run modes (`App:Mode`, `Infrastructure/Hosting/AppMode.cs`, injected into views as `AppMode`): `Server` is the shared IIS site and the default; `Desktop` (`--desktop`, `appsettings.Desktop.json`) keeps its data in `%LOCALAPPDATA%\Toolkit`, signs the device owner in automatically (`DeviceOwnerService`, `DesktopOwnerSignInMiddleware`), listens on 127.0.0.1 only and has no sign-in, sign-out, email, password or 2FA pages (`Infrastructure/Hosting/DesktopHost.cs`).
+- The debug profile "Desktop (debug)" (`Properties/launchSettings.json`) keeps its own port (5199) and data folder (`artifacts/desktop-debug`) (2026-12-29). A second copy on the same data folder hands over to the one that runs and exits with code 0, so on the default folder F5 would only show the installed Toolkit.
 - Every change must work in both modes; do not add sign-in or sign-out UI to the desktop.
 - Relative `Storage:*` paths resolve against `AppModeInfo.DataRoot`.
 - Migrations are preceded by an automatic backup (`DatabaseBackup`); keep migrations safe to apply on a desktop database nobody watches.

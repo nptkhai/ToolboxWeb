@@ -103,6 +103,9 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Checks, Verify | Kiểm chứng |
 | Manual test | Test tay |
 | Behind Jira | Lệch với Jira |
+| Not started | Chưa bắt đầu |
+| Mark done / Open again | Chốt xong / Mở lại |
+| Extra prompt | Prompt thêm |
 | Ready to go on | Sẵn sàng bước tiếp |
 | Agree / Agree and add / Another way / Not applicable | Đồng ý / Đồng ý, bổ sung / Làm khác / Không áp dụng |
 | Settled (decision) | Đã chốt |

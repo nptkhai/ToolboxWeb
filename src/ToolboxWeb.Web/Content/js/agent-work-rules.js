@@ -4,7 +4,9 @@
 // (node --test tests/js/agent-work-rules.test.js).
 //
 // row:  what the server read from the issue's files (ViewModels/Agents/AgentWorkModels.cs, AgentWorkRow)
-// jira: { status, statusCategory } of the last sync, or null when Jira was not read or does not know it
+//       isNew: Jira has it, but there are no files yet (newRow); closedAt: the person is done with it
+// jira: { status, statusCategory } of the last sync, { gone: true } when Jira was asked and has no such
+//       issue (or does not show it), or null when Jira was not read
 // live: the session that works on the issue now (liveOf, AgentWorkSession), or null
 (function (root, factory) {
     'use strict';
@@ -30,12 +32,12 @@
     /** The state of the step that stands for 'intake', 'analysis', 'ask', 'plan', 'code', 'verify' or 'handover'. */
     const stateAt = (row, name) => row.steps[flowOf(row)[name]];
 
-    const GROUPS = ['you', 'ai', 'check', 'ready', 'drift', 'closed'];
+    const GROUPS = ['you', 'ai', 'check', 'ready', 'new', 'drift', 'closed'];
 
     // What comes next, the most urgent first, and the group it stands in.
     const REASONS = [
         ['ask', 'you'], ['permission', 'you'], ['outside', 'you'], ['stopped', 'you'], ['error', 'you'], ['mismatch', 'you'], ['testfail', 'you'], ['decide', 'you'], ['blocked', 'you'], ['approve', 'you'], ['unread', 'you'],
-        ['run', 'ai'], ['queued', 'ai'], ['verify', 'check'], ['test', 'check'], ['prepare', 'ready'], ['handover', 'ready'], ['confirm', 'ready'], ['next', 'ready'], ['drift', 'drift'], ['closed', 'closed']
+        ['run', 'ai'], ['queued', 'ai'], ['verify', 'check'], ['test', 'check'], ['prepare', 'ready'], ['handover', 'ready'], ['confirm', 'ready'], ['next', 'ready'], ['start', 'new'], ['drift', 'drift'], ['passed', 'drift'], ['settled', 'closed'], ['gone', 'closed'], ['closed', 'closed']
     ];
     const RANK = new Map(REASONS.map(([reason], index) => [reason, index]));
     const GROUP_OF = new Map(REASONS);
@@ -131,6 +133,25 @@
         return turns.reverse();
     }
 
+    /** The row of an issue the AI has not begun with: nothing but what Jira says and the person chose. */
+    function newRow(key, title, choice, workflow) {
+        const flow = WORKFLOWS[choice?.workflow] ? choice.workflow : workflow;
+        return {
+            key, title, workflow: flow, sources: choice?.sources || [], changedAt: null, steps: Array(flow === 'eight' ? 9 : 6).fill('pending'), isNew: true, closedAt: choice?.closedAt || null,
+            decisions: 0, waiting: 0, unsettled: 0, mine: 0, minePassed: 0, mineFailed: 0, criteria: 0, scope: 0, locked: false, lastFailed: false, problems: []
+        };
+    }
+
+    /**
+     * What the screen lists: the issues that have files, and those Jira listed (listed) without any.
+     * With a query (only) just what it found.
+     */
+    function mergeRows(files, listed, titles, choices, workflow, only) {
+        const own = files.filter((x) => !only || listed.includes(x.key)).map((x) => ({ ...x, sources: x.sources.length ? x.sources : choices[x.key]?.sources || [], isNew: false, closedAt: choices[x.key]?.closedAt || null }));
+        const have = new Set(files.map((x) => x.key));
+        return own.concat(listed.filter((key) => !have.has(key)).map((key) => newRow(key, titles[key] || '', choices[key], workflow)));
+    }
+
     const isPlanned = (row) => ['ready', 'done'].includes(stateAt(row, 'plan'));
 
     /** Why an issue is where it is: the first rule that holds. */
@@ -139,10 +160,15 @@
         const code = stateAt(row, 'code');
         const active = live ? liveReason(live, now || new Date()) : null;
         if (active) return active;
+        if (row.closedAt) return 'settled';
+        if (jira?.gone) return 'gone';
         if (isClosed(jira)) return 'closed';
+        if (row.isNew) return isLater(jira) ? 'passed' : 'start';
         if (row.problems.includes('noLog') || row.problems.includes('noSteps')) return 'unread';
         const coded = over(code);
         if (!coded && isLater(jira)) return 'drift';
+        // In Jira it is with the testers: what the log still says of a check is history (owner, 2026-12-30).
+        if (coded && isLater(jira)) return openTests(row) || row.mineFailed ? 'test' : 'handover';
         if (coded) {
             if (row.mineFailed) return 'testfail';
             const verified = stateAt(row, 'verify');
@@ -167,7 +193,7 @@
     /** The stage an issue is in: 0 to 6, 7 when all are behind it. */
     function stageAt(row, jira) {
         if (over(stateAt(row, 'code'))) {
-            if (!over(stateAt(row, 'verify'))) return isClosed(jira) ? 7 : 4;
+            if (!over(stateAt(row, 'verify')) && !isLater(jira)) return isClosed(jira) ? 7 : 4;
             if (openTests(row) || row.mineFailed) return isClosed(jira) ? 7 : 5;
             return isClosed(jira) ? 7 : 6;
         }
@@ -191,10 +217,14 @@
         return before.filter((n) => !over(row.steps[n]) && !(row.steps[n] === 'unknown' && before.some((later) => later > n && over(row.steps[later]))));
     };
 
+    /** The next steps as an order: as many of those before the approval as were asked for. */
+    const stepsFor = (row, count) => nextSteps(row).slice(0, Math.max(1, count)).join(',');
+
     /** What Toolkit runs for what comes next ("2,3", "3 confirm", "4 approve", "5"); empty when the AI has nothing to do. */
     function runSteps(row, jira, live) {
         const flow = flowOf(row);
         switch (reasonOf(row, jira, live)) {
+            case 'start':
             case 'next': return nextSteps(row).join(',');
             case 'decide':
             case 'confirm': return flow.confirm;
@@ -248,15 +278,30 @@
     /** Whole days since the issue's files last changed, by the calendar. */
     function daysSince(changedAt, now) {
         const day = (value) => { const d = new Date(value); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
-        return Math.max(0, Math.round((day(now) - day(changedAt)) / 86400000));
+        return changedAt ? Math.max(0, Math.round((day(now) - day(changedAt)) / 86400000)) : 0;
     }
+
+    // What the person or the AI touched lately is what is being worked on.
+    const FRESH_DAYS = 3;
+    const isFresh = (row, now) => Boolean(row.changedAt) && daysSince(row.changedAt, now) <= FRESH_DAYS;
+    const URGENT = ['ask', 'permission', 'outside', 'stopped'];
 
     const priorityRank = (jira) => { const at = PRIORITIES.indexOf(lower(jira?.priority)); return at < 0 ? PRIORITIES.length : at; };
 
-    /** Most urgent first; within one reason what waits longest, then the higher priority. a, b: { row, jira, live } */
-    function compare(a, b) {
-        return RANK.get(reasonOf(a.row, a.jira, a.live)) - RANK.get(reasonOf(b.row, b.jira, b.live))
-            || (a.row.changedAt < b.row.changedAt ? -1 : a.row.changedAt > b.row.changedAt ? 1 : 0)
+    /**
+     * What the AI waits for now goes first, then what was worked on in the last days (the newest on top),
+     * then the most urgent: within one reason what waits longest, then the higher priority. Issues nobody
+     * began with stand by their due date. a, b: { row, jira, live }
+     */
+    function compare(a, b, now = new Date()) {
+        const [ra, rb] = [reasonOf(a.row, a.jira, a.live, now), reasonOf(b.row, b.jira, b.live, now)];
+        const [fa, fb] = [isFresh(a.row, now), isFresh(b.row, now)];
+        const at = (x) => x.row.changedAt || '';
+        const due = (x) => x.jira?.dueDate || '9999';
+        return URGENT.includes(rb) - URGENT.includes(ra)
+            || (fa || fb ? fb - fa || at(b).localeCompare(at(a)) : 0)
+            || RANK.get(ra) - RANK.get(rb)
+            || (a.row.isNew && b.row.isNew ? due(a).localeCompare(due(b)) : at(a).localeCompare(at(b)))
             || priorityRank(a.jira) - priorityRank(b.jira)
             || a.row.key.localeCompare(b.row.key, 'en', { numeric: true });
     }
@@ -302,5 +347,5 @@
         });
     }
 
-    return { WORKFLOWS, flowOf, stateAt, canRepair, figuresOf, CHOICES, needsNote, isSettled, answerOf, isComplete, isSameAnswer, questionMark, liveReason, liveOf, isOpenRun, strayChanges, runSteps, busyWith, turnsOf, STAGES, GROUPS, reasonOf, groupOf, stageAt, stagesOf, nextSteps, commandOf, daysSince, compare, approvalChecks, isClosed };
+    return { WORKFLOWS, flowOf, stateAt, canRepair, figuresOf, CHOICES, needsNote, isSettled, answerOf, isComplete, isSameAnswer, questionMark, liveReason, liveOf, isOpenRun, strayChanges, runSteps, busyWith, turnsOf, STAGES, GROUPS, reasonOf, groupOf, stageAt, stagesOf, nextSteps, stepsFor, newRow, mergeRows, commandOf, daysSince, compare, approvalChecks, isClosed, isLater };
 });

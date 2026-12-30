@@ -43,8 +43,6 @@ public interface IAgentWorkService
     /// <summary>What git has of the issue in each of its repositories: open changes in its files and its commits.</summary>
     Task<IReadOnlyList<AgentWorkRepo>> GetChangesAsync(string? key, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<AgentWorkJira>> ReadJiraAsync(JiraSession session, IReadOnlyList<string>? keys, CancellationToken cancellationToken = default);
-
     /// <summary>Writes the answers into the decisions of an issue, all or none.</summary>
     /// <param name="write">False only tells which lines would change.</param>
     Task<IReadOnlyList<DossierEdit>> AnswerAsync(AgentWorkAnswersRequest? request, bool write, CancellationToken cancellationToken = default);
@@ -69,13 +67,11 @@ public sealed class AgentWorkService(
     DossierStore store,
     AgentHookSetup hooks,
     IGitReader git,
-    IJiraWorkService jira,
     IStringLocalizer<SharedResource> localizer) : IAgentWorkService
 {
     /// <summary>The most issues asked from Jira in one query.</summary>
     internal const int JiraPage = 100;
 
-    private const int MaxJiraKeys = 2000;
     private const int MaxTextBytes = 2_000_000;
     private const int MaxPaths = 150;
     private const int MaxAnswers = 200;
@@ -179,20 +175,6 @@ public sealed class AgentWorkService(
         {
             throw Fail("AgentWork.Error.Git");
         }
-    }
-
-    public async Task<IReadOnlyList<AgentWorkJira>> ReadJiraAsync(JiraSession session, IReadOnlyList<string>? keys, CancellationToken cancellationToken = default)
-    {
-        var asked = (keys ?? []).Where(DossierReader.IsKey).Distinct(StringComparer.Ordinal).Take(MaxJiraKeys).ToList();
-        var rows = new List<AgentWorkJira>();
-        foreach (var page in asked.Chunk(JiraPage))
-        {
-            // An issue that is gone is left out of the answer, not an error.
-            var found = await jira.SearchFirstAsync(session, $"key in ({string.Join(", ", page)})", JiraPage, cancellationToken: cancellationToken);
-            rows.AddRange(found.Issues.Select(x => new AgentWorkJira(x.Key, x.Summary, x.Status, x.StatusCategory, x.IssueType, x.Priority)));
-        }
-
-        return rows;
     }
 
     public async Task<IReadOnlyList<DossierEdit>> AnswerAsync(AgentWorkAnswersRequest? request, bool write, CancellationToken cancellationToken = default)

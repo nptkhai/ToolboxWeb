@@ -29,7 +29,7 @@ A desktop with `License:PublicKey` set in `appsettings.Desktop.json` asks for a 
 
 Files & folders (`/files.html`) while debugging:
 
-- Visual Studio profile **Desktop (debug)** (`--desktop`): the screen is always on for the device owner, with the Windows folder dialog, Recycle Bin and Explorer. Data lives in `%LOCALAPPDATA%\Toolkit`, apart from the `app.db` of the other profiles.
+- Visual Studio profile **Desktop (debug)** (`--desktop`, http://localhost:5199): the screen is always on for the device owner, with the Windows folder dialog, Recycle Bin and Explorer. Data lives in `artifacts\desktop-debug` (ignored by git), apart from the installed Toolkit and the `app.db` of the other profiles, so both can run at once. The AI work screen exists only here, not in the Server profiles below.
 - Profiles `http`, `https`, `IIS Express` (Server mode): the screen shows only for local accounts listed in `Files:AllowedUsers` and Jira accounts listed in `Files:AllowedJiraUsers` (the Jira address typed on the sign-in page plus the Jira user name; both must match), on folders under `Files:AllowedFolders` (all empty in `appsettings.Development.json`, so the page answers 404). Put your values in User Secrets (right-click the project > Manage User Secrets) rather than in the repository:
 
 ```json

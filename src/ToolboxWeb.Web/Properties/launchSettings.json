@@ -20,7 +20,7 @@
     },
     "Desktop (debug)": {
       "commandName": "Project",
-      "commandLineArgs": "--desktop",
+      "commandLineArgs": "--desktop --Desktop:Port=5199 --Desktop:DataRoot=..\\..\\artifacts\\desktop-debug",
       "launchBrowser": false,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"

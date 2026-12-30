@@ -1,5 +1,6 @@
-// AI work (/ai-work.html, Views/AgentWork/Index.cshtml, docs/AI_WORK_PLAN.md stage 1b): the issues an
-// AI agent works on, read from the files the workflow keeps in the person's workspace. What comes next
+// AI work (/ai-work.html, Views/AgentWork/Index.cshtml, docs/AI_WORK_PLAN.md): the person's Jira issues
+// and those an AI agent works on, read from the files the workflow keeps in the person's workspace. Which
+// issues are listed, their subtasks and the bar that starts a step are in agent-work-issues.js. What comes next
 // for an issue is decided in agent-work-rules.js. Two things are written, each when the person presses
 // for it: their answers to decisions (a draft until "Save") and the results of tests they ran. The
 // server refuses when the file is another one than this page showed, and copies it first. The AI runs
@@ -50,11 +51,13 @@
     }
 
     const prefs = read(config.prefsKey, { view: 'list', sources: [], hidden: {}, seenRuns: [], workflow: 'docs', follow: true, period: 'same' });
-    let jira = read(config.jiraKey, { at: null, issues: {} });
+    // The last sync: every issue it read, the ones to list, the ones it was asked for, and with which query.
+    const NO_JIRA = { at: null, issues: {}, listed: [], asked: [], jql: '', truncated: false, warnings: [] };
+    let jira = read(config.jiraKey, { ...NO_JIRA });
 
     const asked = new URLSearchParams(window.location.search).get('key');
     const state = {
-        rows: null, stamp: '', skipped: 0, error: '', filter: null, query: '', closed: false, picked: asked, tab: null, open: Boolean(asked),
+        files: null, rows: null, stamp: '', skipped: 0, error: '', filter: null, query: '', closed: false, picked: asked, tab: null, open: Boolean(asked),
         detail: null, detailError: '', changes: new Map(), doc: null, seen: new Map(), syncing: false,
         drafts: new Map(), read: new Set(), lines: null, failing: null, saving: false,
         live: { version: '', sessions: [], lastSignalAt: null, runs: [], paused: null }, hook: null, timeline: null, started: false,
@@ -67,7 +70,15 @@
 
     // ------------------------------------------------------------------ issues
 
-    const jiraOf = (row) => jira.issues[row.key] || null;
+    const GONE = { gone: true, status: '', statusCategory: '' };
+    const jiraOf = (row) => jira.issues[row.key] || (jira.asked.includes(row.key) ? GONE : null);
+    // state.files: the issues that have files, all of them. state.rows: what is listed.
+    const merge = () => { if (state.files) state.rows = rules.mergeRows(state.files, jira.listed, Object.fromEntries(jira.listed.map((key) => [key, jira.issues[key]?.summary])), issues.choices, prefs.workflow, Boolean(jira.jql)); };
+    const issues = window.ToolboxAgentWorkIssues.create({
+        config, prefs, savePrefs, request, jiraOf, runner: () => state.runner, startRun: (body) => startRun(body),
+        onChange(force) { merge(); render(!force && issues.isBusy()); },
+        onFrom() { syncJira(true); }
+    });
     // "Stop following" lasts until one of the issue's files changes.
     const isHidden = (row) => prefs.hidden[row.key] === row.changedAt;
     const liveOf = (row) => rules.liveOf(state.live.sessions, row.key, new Date(), state.live.runs, (id) => prefs.seenRuns.includes(id));
@@ -82,7 +93,7 @@
     const LOOK = {
         ask: ['message-square-text', 'warning'], permission: ['shield-check', 'warning'], stopped: ['circle-alert', 'danger'], run: ['loader-circle', 'accent'], queued: ['clock', 'muted'], outside: ['triangle-alert', 'danger'],
         error: ['circle-alert', 'danger'], mismatch: ['circle-alert', 'danger'], testfail: ['circle-alert', 'danger'], decide: ['list-checks', 'warning'], blocked: ['pause', 'warning'], approve: ['shield-check', 'warning'], unread: ['file-warning', 'warning'],
-        verify: ['search', 'muted'], test: ['user', 'muted'], prepare: ['play', 'muted'], handover: ['package', 'success'], confirm: ['play', 'muted'], next: ['play', 'muted'], drift: ['git-compare', 'muted'], closed: ['circle-check', 'success'], hidden: ['eye-off', 'muted']
+        verify: ['search', 'muted'], test: ['user', 'muted'], prepare: ['play', 'muted'], handover: ['package', 'success'], confirm: ['play', 'muted'], next: ['play', 'muted'], drift: ['git-compare', 'muted'], start: ['plus', 'muted'], passed: ['circle-check', 'muted'], settled: ['circle-check', 'success'], gone: ['file-warning', 'muted'], closed: ['circle-check', 'success'], hidden: ['eye-off', 'muted']
     };
 
     function needOf(row, reason) {
@@ -116,6 +127,7 @@
     }
 
     function ageOf(row) {
+        if (row.isNew) return jiraOf(row)?.dueDate ? fmt(text['Age.due'], J.displayDate(jiraOf(row).dueDate)) : '';
         const days = rules.daysSince(row.changedAt, new Date());
         return days ? fmt(text['Age.days'], days) : text['Age.today'];
     }
@@ -145,6 +157,8 @@
         el('source-text').textContent = !prefs.sources.length ? text['Sources.All'] : prefs.sources.length < 3 ? prefs.sources.join(', ') : fmt(text['Sources.Many'], prefs.sources.length);
         el('sync').disabled = state.syncing || !config.jiraBase || !state.rows;
         el('sync').classList.toggle('is-busy', state.syncing);
+        el('from-text').textContent = issues.fromLabel();
+        el('from').disabled = state.syncing || !config.jiraBase;
         el('jira').textContent = state.syncing ? text['Jira.Syncing'] : text.Sync;
         el('sync').title = `${text.SyncHint}\n${jira.at ? fmt(text['Jira.At'], Toolbox.format.relative(jira.at)) : text['Jira.Never']}`;
         all('[data-aw-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.awView === prefs.view)));
@@ -185,7 +199,7 @@
     function rowHtml(row) {
         const reason = reasonOf(row);
         const [name, tone] = LOOK[reason];
-        const old = groupOf(row) === 'you' && rules.daysSince(row.changedAt, new Date()) >= 3;
+        const old = row.isNew ? jiraOf(row)?.daysLate > 0 : groupOf(row) === 'you' && rules.daysSince(row.changedAt, new Date()) >= 3;
         const picked = row.key === state.picked;
         const at = jiraOf(row);
         return `<button type="button" class="aw-row${picked ? ' is-selected' : ''}" data-aw-pick="${esc(row.key)}"${picked ? ' aria-current="true"' : ''}>
@@ -193,7 +207,7 @@
             <span class="aw-row-main">
                 <span class="aw-row-top"><span class="aw-key">${esc(row.key)}</span><span class="aw-row-need">${esc(needOf(row, reason))}</span><span class="aw-row-age${old ? ' is-old' : ''}">${esc(ageOf(row))}</span></span>
                 <span class="aw-row-title">${esc(titleOf(row))}</span>
-                <span class="aw-row-meta"><span>${esc(row.sources.join(', ') || text['Sources.None'])}</span>${at ? `<span>${esc(at.status)}</span>` : ''}${flowTag(row)}${mini(row)}</span>
+                <span class="aw-row-meta">${at?.status ? `<span>${esc(at.status)}</span>` : ''}${issues.rowHtml(row)}${row.sources.length ? `<span>${esc(row.sources.join(', '))}</span>` : ''}${flowTag(row)}${row.isNew ? '' : mini(row)}</span>
             </span></button>`;
     }
 
@@ -221,7 +235,7 @@
         if (focused) box.querySelector(`[data-aw-pick="${focused}"]`)?.focus({ preventScroll: true });
         const closed = rows.filter((x) => groupOf(x) === 'closed').length;
         el('foot').innerHTML = (closed && !state.filter ? `<button type="button" class="btn btn-link" data-aw-act="closed">${t(state.closed ? 'List.HideClosed' : 'List.ShowClosed', closed)}</button>` : '')
-            + (state.skipped ? `<span>${t('List.Skipped', state.skipped)}</span>` : '');
+            + (state.skipped ? `<span>${t('List.Skipped', state.skipped)}</span>` : '') + (jira.truncated ? `<span>${t('From.Truncated')}</span>` : '') + jira.warnings.map((x) => `<span>${esc(x)}</span>`).join('');
     }
 
     function renderBoard() {
@@ -289,7 +303,12 @@
                 const again = stopped?.result && state.live.runs.some((x) => x.key === row.key && x.state === 'done' && x.steps === rules.flowOf(row).confirm);
                 return block(again ? 'warning' : 'accent', again ? 'pause' : 'play', t(again ? 'Now.confirmAgain' : 'Now.confirm', rules.flowOf(row).confirm), again ? rich(stopped.result) : t('Now.confirmText'), jump('decisions', t('Tab.decisions'), 'list-checks') + runOrCopy(row, command, again || (dossier && dirtyOf(row.key, dossier).length) ? '' : 'primary'));
             }
-            case 'next': return block('accent', 'play', t('Now.next', rules.nextSteps(row).join(', ')), t('Now.nextText'), runOrCopy(row, command));
+            case 'next': return block('accent', 'play', t('Now.next', rules.nextSteps(row).join(', ')), t('Now.nextText'), copyCommand(command, ''));
+            // The bar above says it all.
+            case 'start': return '';
+            case 'passed': return block('muted', 'circle-check', t('Need.passed'), t('Now.passedText', jiraOf(row).status), '');
+            case 'settled': return block('success', 'circle-check', t('Need.settled'), t('Now.settledText', Toolbox.format.dateTime(row.closedAt)), button('reopen', t('Reopen'), 'undo-2'));
+            case 'gone': return block('muted', 'file-warning', t('Need.gone'), t('Now.goneText'), '');
             case 'drift': return block('muted', 'git-compare', t('Now.drift', jiraOf(row).status), t('Now.driftText'), button('hide', t('Hide'), 'eye-off'));
             case 'hidden': return block('muted', 'eye-off', t('Need.hidden'), t('Hidden'), button('unhide', t('Unhide'), 'eye'));
             default: return block('success', 'circle-check', t('Now.closed'), t('Now.closedText'), '');
@@ -336,16 +355,18 @@
 
     // ------------------------------------------------------------------ tabs of the detail
 
-    const TABS = ['decisions', 'scope', 'changes', 'tests', 'ai', 'docs'];
+    const TABS = ['issue', 'subtasks', 'decisions', 'scope', 'changes', 'tests', 'ai', 'docs'];
     const USUAL = { ask: 'ai', permission: 'ai', stopped: 'ai', outside: 'ai', queued: 'ai', run: 'ai', error: 'tests', mismatch: 'tests', testfail: 'tests', decide: 'decisions', confirm: 'decisions', approve: 'scope', verify: 'changes', test: 'tests', prepare: 'changes', handover: 'changes' };
-    const currentTab = (row) => state.tab || USUAL[reasonOf(row)] || 'docs';
+    // Without files there is only what Jira says, and the AI at work.
+    const tabsOf = (row) => (row.isNew ? ['issue', 'subtasks', 'ai'] : TABS);
+    const currentTab = (row) => [state.tab, USUAL[reasonOf(row)], row.isNew ? 'issue' : 'docs'].find((x) => tabsOf(row).includes(x));
     const pill = (tone, label) => `<span class="tbx-pill is-${tone}">${label}</span>`;
 
     // ------------------------------------------------------------------ answers: a draft until "Save"
 
     // An issue that Jira closed, one that is not followed and one in two folders are only looked at.
     // While a run works on the files, the AI may be writing them.
-    const isWritable = (row) => !rules.isClosed(jiraOf(row)) && !isHidden(row) && !openRun(row) && !row.problems.includes('twoFolders');
+    const isWritable = (row) => !rules.isClosed(jiraOf(row)) && !row.closedAt && !isHidden(row) && !openRun(row) && !row.problems.includes('twoFolders');
     const draftsOf = (key) => { if (!state.drafts.has(key)) state.drafts.set(key, new Map()); return state.drafts.get(key); };
     const answerNow = (key, decision) => state.drafts.get(key)?.get(decision.id) || rules.answerOf(decision);
     const dirtyOf = (key, dossier) => dossier.decisions.filter((x) => { const draft = state.drafts.get(key)?.get(x.id); return draft && !rules.isSameAnswer(draft, rules.answerOf(x)); });
@@ -535,7 +556,7 @@
     const CHECK_ICON = { ok: 'circle-check', warning: 'triangle-alert', danger: 'circle-alert' };
     const checksHtml = (checks) => `<ul class="aw-checks">${checks.map((c) => `<li class="is-${c.ok ? 'ok' : c.level}">${icon(CHECK_ICON[c.ok ? 'ok' : c.level])}<span>${t(`Check.${c.id}.${c.ok ? 'ok' : 'no'}`, c.count, (c.keys || []).join(', '))}</span></li>`).join('')}</ul>`;
     // Issues that are closed in Jira are no longer in the way.
-    const openKeys = (keys) => keys.filter((key) => { const row = rowOf(key); return row && groupOf(row) !== 'closed'; });
+    const openKeys = (keys) => keys.filter((key) => { const row = state.files?.find((x) => x.key === key); return row && groupOf(row) !== 'closed'; });
 
     function scopePane(row, detail) {
         const dossier = detail.dossier;
@@ -550,7 +571,7 @@
         const shared = openKeys([...new Set(detail.shared.flatMap((x) => x.keys))]);
         const scripts = dossier.scope.filter((x) => x.kind === 'script' && /\.sql$/i.test(x.path)).map((x) => x.path);
         return `<div class="aw-pane">
-            ${waiting ? `<h3 class="aw-h">${t('Scope.Checks')}</h3>${checksHtml(rules.approvalChecks(row, { shared, open, scripts, busy: state.hook?.status.state === 'on' ? rules.busyWith(row, state.rows, state.live.sessions, new Date(), state.live.runs) : null }))}` : ''}
+            ${waiting ? `<h3 class="aw-h">${t('Scope.Checks')}</h3>${checksHtml(rules.approvalChecks(row, { shared, open, scripts, busy: state.hook?.status.state === 'on' ? rules.busyWith(row, state.files, state.live.sessions, new Date(), state.live.runs) : null }))}` : ''}
             ${by('will').length ? `<div class="aw-pane-head"><h3 class="aw-h">${t('Scope.Will', by('will').length)}</h3>${pill(row.locked ? 'success' : 'warning', t(row.locked ? 'Scope.Locked' : 'Scope.Draft'))}</div>${table(by('will'))}` : ''}
             ${by('conditional').length ? `<h3 class="aw-h">${t('Scope.Conditional')}</h3>${table(by('conditional'))}` : ''}
             ${rest.length ? `<details class="aw-more"><summary>${t('Scope.Rest', rest.length)}</summary><div>${table(rest)}</div></details>` : ''}
@@ -773,6 +794,12 @@
     }
 
     function drawDetail() {
+        const back = issues.hold();
+        drawDetailNow();
+        back();
+    }
+
+    function drawDetailNow() {
         const board = prefs.view === 'board';
         const host = el(board ? 'drawer' : 'detail');
         el(board ? 'detail' : 'drawer').innerHTML = '';
@@ -790,27 +817,32 @@
         const place = `${row.key}|${tab}`;
         const top = host.dataset.place === place ? host.scrollTop : 0;
         const closed = new Set(all('.aw-change:not([open])', host).map((x) => x.dataset.awFile));
+        const subtasks = at?.subtasks?.length;
         const counts = {
-            decisions: row.waiting ? [row.waiting, ' is-warning'] : row.decisions ? [row.decisions, ''] : null, scope: row.scope ? [row.scope, ''] : null,
+            subtasks: subtasks ? [subtasks, ''] : null, decisions: row.waiting ? [row.waiting, ' is-warning'] : row.decisions ? [row.decisions, ''] : null, scope: row.scope ? [row.scope, ''] : null,
             ai: liveOf(row) ? ['●', reasonOf(row) === 'run' ? ' is-live' : ' is-warning'] : null,
             tests: rules.stageAt(row, at) >= 4 && openTests(row) && groupOf(row) !== 'closed' ? [openTests(row), ' is-warning'] : row.mine ? [row.mine, ''] : null
         };
-        const panes = { decisions: () => decisionsPane(row, detail.dossier), scope: () => scopePane(row, detail), changes: () => changesPane(row, detail), tests: () => testsPane(row, detail.dossier), ai: () => aiPane(row), docs: () => docsPane(row, detail) };
+        const panes = { issue: () => '<div class="aw-pane" data-aw-issue></div>', subtasks: () => `<div class="aw-pane">${issues.subtasksHtml(row)}</div>`, decisions: () => decisionsPane(row, detail.dossier), scope: () => scopePane(row, detail), changes: () => changesPane(row, detail), tests: () => testsPane(row, detail.dossier), ai: () => aiPane(row), docs: () => docsPane(row, detail) };
         host.innerHTML = `<header class="aw-head">
                 <button type="button" class="btn btn-outline-secondary btn-sm aw-back" data-aw-act="back">${icon('arrow-left')}${t('Back')}</button>
-                <div class="aw-head-line">${J.keyLink(row.key, config.jiraBase, '')}${at ? J.statusPill(at.status, { done: 'done', new: 'todo' }[at.statusCategory] || 'doing') : `<span>${t('Jira.Unknown')}</span>`}<span>${esc(row.sources.join(', ') || text['Sources.None'])}</span><span>${t('Flow.' + (row.workflow === 'eight' ? 'eightFull' : 'docs'))}</span>${at?.priority ? `<span>${t('Priority', at.priority)}</span>` : ''}</div>
+                <div class="aw-head-line">${J.keyLink(row.key, config.jiraBase, '')}${at?.status ? J.statusPill(at.status, { done: 'done', new: 'todo' }[at.statusCategory] || 'doing') : `<span>${t(at ? 'Need.gone' : 'Jira.Unknown')}</span>`}${row.isNew ? '' : `<span>${esc(row.sources.join(', ') || text['Sources.None'])}</span><span>${t('Flow.' + (row.workflow === 'eight' ? 'eightFull' : 'docs'))}</span>`}${at?.assignee ? `<span>${at.mine ? t('Assigned.Mine') : t('Assigned.Other', at.assignee)}</span>` : ''}${at?.dueDate ? `<span${at.daysLate > 0 ? ' class="aw-late"' : ''}>${t('Age.due', J.displayDate(at.dueDate))}</span>` : ''}${at?.priority ? `<span>${t('Priority', at.priority)}</span>` : ''}
+                    ${groupOf(row) === 'closed' ? '' : `<button type="button" class="btn btn-outline-secondary btn-sm aw-settle" data-aw-act="settle">${icon('check')}${t('Settle')}</button>`}</div>
                 <h2 class="aw-title">${esc(titleOf(row))}</h2>
             </header>
             <ol class="aw-stepper" aria-label="${t('Stepper')}">${rules.stagesOf(row, at, liveOf(row)).map((s, n) => `<li class="aw-stage is-${s.state}${s.now ? ' is-now' : ''}${s.now || s.state === 'done' ? ' is-reached' : ''}"${s.now ? ' aria-current="step"' : ''}><span class="aw-stage-dot">${s.state === 'done' ? icon('check', 14) : s.state === 'err' ? icon('x', 14) : n + 1}</span><span class="aw-stage-name">${t('Stage.' + s.id)}</span><span class="aw-stage-by">${t('By.' + s.by)}</span></li>`).join('')}</ol>
+            ${['start', 'passed', 'next'].includes(reasonOf(row)) ? issues.barHtml(row) : ''}
             ${nowHtml(row, detail?.dossier)}
+            ${rules.isLater(at) && !row.isNew && (row.lastFailed || row.mineFailed) ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('OldFail')}</span></p>` : ''}
             ${row.problems.length && reasonOf(row) !== 'unread' ? `<p class="aw-warn aw-problems">${icon('triangle-alert')}<span>${row.problems.map((x) => t('Problem.' + x)).join('<br>')}</span></p>` : ''}
-            <div class="aw-tabs" role="tablist" aria-label="${t('Tabs')}">${TABS.map((id) => `<button type="button" class="aw-tab" role="tab" data-aw-tab="${id}" aria-selected="${id === tab}">${t('Tab.' + id)}${counts[id] ? ` <span class="aw-tab-count${counts[id][1]}">${counts[id][0]}</span>` : ''}</button>`).join('')}</div>
-            ${detail ? panes[tab]() : state.detailError ? `<div class="aw-pane">${failed(state.detailError, 'detail')}</div>` : skeleton(6)}`;
+            <div class="aw-tabs" role="tablist" aria-label="${t('Tabs')}">${tabsOf(row).map((id) => `<button type="button" class="aw-tab" role="tab" data-aw-tab="${id}" aria-selected="${id === tab}">${t('Tab.' + id)}${counts[id] ? ` <span class="aw-tab-count${counts[id][1]}">${counts[id][0]}</span>` : ''}</button>`).join('')}</div>
+            ${detail || ['issue', 'subtasks', 'ai'].includes(tab) ? panes[tab]() : state.detailError ? `<div class="aw-pane">${failed(state.detailError, 'detail')}</div>` : skeleton(6)}`;
         all('.aw-change', host).forEach((x) => { if (host.dataset.place === place && closed.has(x.dataset.awFile)) x.open = false; });
         host.dataset.place = place;
         host.scrollTop = top;
         if (board) document.querySelector('[data-aw-drawer-title]').textContent = row.key;
-        if (tab === 'docs') renderDoc();
+        if (tab === 'issue') issues.mount(host.querySelector('[data-aw-issue]'), row);
+        if (tab === 'docs' && detail) renderDoc();
         if (tab === 'decisions' && detail) watchProposals(row, detail.dossier, host);
         if (tab === 'ai') renderAnswers(host);
     }
@@ -845,7 +877,7 @@
     // ------------------------------------------------------------------ reading
 
     let listing = null;
-    const isTyping = () => Boolean(document.activeElement?.matches?.('[data-aw-note], [data-aw-fail], [data-aw-words]'));
+    const isTyping = () => Boolean(document.activeElement?.matches?.('[data-aw-note], [data-aw-fail], [data-aw-words]')) || issues.isBusy();
 
     function loadList(quiet) {
         listing ??= (async () => {
@@ -854,8 +886,9 @@
                 state.error = '';
                 if (!answer.rows) return;
                 const before = rowOf(state.picked)?.changedAt;
-                Object.assign(state, { rows: answer.rows, stamp: answer.stamp, skipped: answer.skipped });
-                if (!state.picked && window.innerWidth >= 900) state.picked = sorted(state.rows.filter((x) => groupOf(x) !== 'closed'))[0]?.key || null;
+                Object.assign(state, { files: answer.rows, stamp: answer.stamp, skipped: answer.skipped });
+                merge();
+                if (!state.picked && window.innerWidth >= 900) state.picked = firstKey();
                 const row = rowOf(state.picked);
                 const changed = row && row.changedAt !== before;
                 if (prefs.view === 'compare') loadCompare();
@@ -888,7 +921,7 @@
             state.live = { version: answer.version, lastSignalAt: answer.lastSignalAt, sessions: answer.sessions || state.live.sessions, runs: answer.sessions ? answer.runs || [] : state.live.runs, paused: answer.sessions ? answer.paused : state.live.paused };
             if (heard && state.rows) {
                 // A new issue has a folder only once the AI made it.
-                if (answer.sessions?.some((x) => x.key && !rowOf(x.key))) loadList(true);
+                if (answer.sessions?.some((x) => x.key && !state.files.some((y) => y.key === x.key))) loadList(true);
                 prefs.seenRuns = prefs.seenRuns.filter((id) => state.live.runs.some((x) => x.id === id));
                 render(isTyping());
                 if (hookDialog.classList.contains('show')) renderHook();
@@ -901,6 +934,7 @@
 
     async function loadDetail(key) {
         state.detailError = '';
+        if (rowOf(key)?.isNew) { state.detail = null; return; }
         try {
             const detail = await request('Issue' + query({ key }));
             if (key !== state.picked) return;
@@ -947,16 +981,24 @@
         state.syncing = true;
         renderToolbar();
         try {
-            const rows = await request('Jira', { keys: state.rows.map((x) => x.key) });
-            jira = { at: new Date().toISOString(), issues: Object.fromEntries(rows.map(({ key, ...rest }) => [key, rest])) };
+            const { jql, mineOnly } = issues.from();
+            const keys = state.files.map((x) => x.key);
+            const answer = await request('Jira', { keys, jql, mineOnly });
+            jira = { at: new Date().toISOString(), issues: Object.fromEntries(answer.issues.map(({ key, ...rest }) => [key, rest])), listed: answer.listed, asked: keys, jql, truncated: answer.truncated, warnings: answer.warnings };
             write(config.jiraKey, jira);
-            if (!quiet) Toolbox.notify(fmt(text['Jira.Done'], rows.length), 'success');
+            issues.forget();
+            merge();
+            if (!rowOf(state.picked)) Object.assign(state, { picked: window.innerWidth >= 900 ? firstKey() : null, tab: null, detail: null });
+            if (!quiet) Toolbox.notify(fmt(text['Jira.Done'], answer.listed.length), 'success');
         } catch (error) {
             Toolbox.notify(error.message || text.LoadFailed, 'error');
         }
         state.syncing = false;
+        if (state.picked && !state.detail) await loadDetail(state.picked);
         render();
     }
+
+    const firstKey = () => sorted(state.rows.filter((x) => groupOf(x) !== 'closed'))[0]?.key || null;
 
     // ------------------------------------------------------------------ what the person does
 
@@ -1042,6 +1084,8 @@
         else if (verb === 'detail') { await loadDetail(row.key); renderDetail(); }
         else if (verb === 'hide') { prefs.hidden[row.key] = row.changedAt; savePrefs(); render(); }
         else if (verb === 'unhide') { delete prefs.hidden[row.key]; savePrefs(); render(); }
+        else if (verb === 'settle') { if (await Toolbox.confirm({ title: fmt(text['Settle.Title'], row.key), message: text['Settle.Message'], okText: text.Settle, tone: 'primary' })) await issues.choose(row, { closedAt: new Date().toISOString() }); }
+        else if (verb === 'reopen') await issues.choose(row, { closedAt: null });
         else if (verb.startsWith('setup')) setupAct(verb);
     }
 
@@ -1064,6 +1108,7 @@
         else if ((target = on('[data-aw-tab]'))) { state.tab = target.dataset.awTab; renderDetail(); all(`[data-aw-tab="${target.dataset.awTab}"]`)[0]?.focus(); }
         else if ((target = on('[data-aw-answer]'))) setAnswer(target.closest('[data-aw-dec]').dataset.awDec, target.dataset.awAnswer);
         else if (on('[data-aw-sync]')) syncJira();
+        else if (on('[data-aw-from]')) issues.openFrom();
         else if (on('[data-aw-folder]')) openSetup();
         else if (on('[data-aw-hook]')) openHook();
         else if ((target = on('[data-aw-act]'))) act(target.dataset.awAct);
@@ -1104,6 +1149,8 @@
         refreshDraft(row, state.detail.dossier, decision);
     });
 
+    issues.bind(() => rowOf(state.picked));
+
     el('search').addEventListener('input', (event) => {
         state.query = event.target.value;
         renderCounts();
@@ -1141,6 +1188,7 @@
             state.runner = { program: { isReady: false, needed: '', version: null, path: null }, repos: [], error: error.message || text.LoadFailed };
         }
         if (runDialog.classList.contains('show')) renderRun();
+        if (state.rows) render(isTyping());
     }
 
     // With its whole path: the installer of Claude Code does not always add it to PATH. For PowerShell.
@@ -1200,7 +1248,7 @@
             const lost = files.filter((x) => !x.repo);
             const checks = rules.approvalChecks(row, {
                 shared: openKeys([...new Set(state.detail.shared.flatMap((x) => x.keys))]), open: changes?.repos ? changes.repos.flatMap((r) => r.files.map((f) => f.file.path)) : null,
-                scripts: dossier.scope.filter((x) => x.kind === 'script' && /\.sql$/i.test(x.path)).map((x) => x.path), busy: rules.busyWith(row, state.rows, state.live.sessions, new Date(), state.live.runs)
+                scripts: dossier.scope.filter((x) => x.kind === 'script' && /\.sql$/i.test(x.path)).map((x) => x.path), busy: rules.busyWith(row, state.files, state.live.sessions, new Date(), state.live.runs)
             });
             const blocked = !changes || !files.some((x) => x.repo) || checks.some((x) => !x.ok && x.level === 'danger');
             body.innerHTML = `<p class="aw-title m-0">${esc(titleOf(row))}</p>${checksHtml(checks)}
@@ -1409,7 +1457,7 @@
     const PARTS = { eight: ['eight'], docs: ['agents', 'prompts', 'template'] };
 
     function openSetup() {
-        Object.assign(setup, { path: config.workspace || '', error: '', check: null });
+        Object.assign(setup, { path: config.workspace || prefs.folder || '', error: '', check: null });
         page.hidden = true;
         setup.box.hidden = false;
         renderSetup();
@@ -1465,6 +1513,9 @@
         try {
             setup.check = await request('Check', { path: setup.path });
             setup.path = setup.check.workspace;
+            // Only looked at so far: the next visit begins with it, using it still takes the button.
+            prefs.folder = setup.path;
+            savePrefs();
             setup.missing = await request('Missing', { path: setup.path });
         } catch (error) {
             setup.error = error.message;
@@ -1525,7 +1576,7 @@
         render();
         loadHook();
         loadRunner();
-        await Promise.all([loadList(), loadLive(), prefs.view === 'compare' ? loadCompare() : null]);
+        await Promise.all([issues.load().catch((error) => Toolbox.notify(error.message || text.LoadFailed, 'error')).then(() => loadList()), loadLive(), prefs.view === 'compare' ? loadCompare() : null]);
         state.started = true;
         render(isTyping());
         // Without Jira's statuses the finished issues stand among the open ones, so the first time reads them by itself.

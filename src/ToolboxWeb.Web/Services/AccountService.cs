@@ -62,6 +62,7 @@ public class AccountService : IAccountService
         await _db.AiMcpClients.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AgentEvents.Where(x => x.Session!.UserId == userId).ExecuteDeleteAsync();
         await _db.AgentSessions.Where(x => x.UserId == userId).ExecuteDeleteAsync();
+        await _db.AgentIssues.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.AgentRuns.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.SyncRequests.Where(x => x.UserId == userId).ExecuteDeleteAsync();
         await _db.SyncDevices.Where(x => x.UserId == userId).ExecuteDeleteAsync();

@@ -117,6 +117,13 @@ public sealed class AgentRunService(
             throw Fail("AgentWork.Error.Write.TwoFolders");
         }
 
+        if (request?.PromptId is { } promptId)
+        {
+            var userId = currentUser.UserId;
+            var prompt = await db.PromptTemplates.AsNoTracking().Where(x => x.Id == promptId && x.UserId == userId).Select(x => x.Content).FirstOrDefaultAsync(cancellationToken) ?? throw Fail("AgentWork.Error.Run.Prompt");
+            question = string.Join("\n\n", new[] { question, prompt.Trim() }.Where(x => x.Length > 0));
+        }
+
         var scope = steps == flow.Approve ? ScopeOf(entry!.Dossier) : [];
         var command = flow.Command(picked.Count > 0 ? picked : entry?.Dossier.Sources ?? [], key, steps);
         var run = new AgentRun { UserId = currentUser.UserId, IssueKey = key, Workflow = flow.Id, Steps = steps, Command = command, State = AgentRunStates.Queued, SessionId = Guid.NewGuid().ToString(), QueuedAt = DateTime.UtcNow, Follow = request?.Follow == true };

@@ -25,6 +25,7 @@ namespace ToolboxWeb.Web.Controllers;
 [AutoValidateAntiforgeryToken]
 public class AgentWorkController(
     IAgentWorkService work,
+    IAgentIssueService issues,
     IAgentSessionService sessions,
     IAgentRunService runs,
     IAgentCompareService compare,
@@ -142,16 +143,30 @@ public class AgentWorkController(
             return true;
         }, "AgentWork.Error.Write.Busy");
 
-    /// <summary>Statuses of the listed issues, read when the person presses Sync. A POST for its many keys; it changes nothing.</summary>
+    /// <summary>The person's issues, or those of a query, with their subtasks, read when they press Sync. A POST for its many keys; it changes nothing.</summary>
     [HttpPost("/AgentWork/Jira")]
     [AllowWhenUnlicensed]
     public Task<IActionResult> Jira([FromBody] AgentWorkJiraRequest? request) =>
+        FromJiraAsync(async session => await issues.ReadAsync(session, request, HttpContext.RequestAborted));
+
+    [HttpGet("/AgentWork/Filters")]
+    public Task<IActionResult> Filters() => FromJiraAsync(async session => await issues.GetFiltersAsync(session, HttpContext.RequestAborted));
+
+    /// <summary>What the person chose for their issues, and the prompts to choose from.</summary>
+    [HttpGet("/AgentWork/Choices")]
+    public Task<IActionResult> Choices() => AnswerAsync(async () => await issues.GetChoicesAsync(HttpContext.RequestAborted));
+
+    /// <summary>Keeps workflow, repositories and prompt of an issue, and whether the person is done with it. Writes nothing to Jira or the files.</summary>
+    [HttpPost("/AgentWork/Choice")]
+    public Task<IActionResult> Choice([FromBody] AgentWorkChoiceRequest? request) => AnswerAsync(async () => await issues.SaveChoiceAsync(request, HttpContext.RequestAborted));
+
+    private Task<IActionResult> FromJiraAsync(Func<JiraSession, Task<object>> read) =>
         AnswerAsync(async () =>
         {
             var session = await jiraAuth.GetCurrentSessionAsync(HttpContext) ?? throw new AiUserException(localizer["AgentWork.Error.Jira"].Value);
             try
             {
-                return await work.ReadJiraAsync(session, request?.Keys, HttpContext.RequestAborted);
+                return await read(session);
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or AiUserException))
             {

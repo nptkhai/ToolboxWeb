@@ -38,8 +38,13 @@ test('what comes next, step by step', () => {
 test('Jira closes an issue and shows where the files fell behind', () => {
   assert.equal(rules.reasonOf(row({ waiting: 2, unsettled: 2 }), CLOSED), 'closed');
   assert.equal(rules.groupOf(row({ waiting: 2, unsettled: 2 }), TESTING), 'drift');
-  // Written and only not verified: Jira being ahead is the usual case, not a mismatch.
-  assert.equal(rules.reasonOf(row({ steps: [D, D, D, 'ready', D, P] }), TESTING), 'verify');
+  // Written, and in Jira with the testers: a check that never ran or failed long ago holds nobody up.
+  const coded = { steps: [D, D, D, 'ready', D, P] };
+  assert.equal(rules.reasonOf(row(coded), DOING), 'verify');
+  assert.equal(rules.reasonOf(row(coded), TESTING), 'test');
+  assert.equal(rules.reasonOf(row({ ...coded, lastFailed: true, mineFailed: 1 }), TESTING), 'test');
+  assert.equal(rules.reasonOf(row({ ...coded, mine: 0 }), TESTING), 'handover');
+  assert.equal(rules.stageAt(row(coded), TESTING), 5);
   assert.equal(rules.reasonOf(row(), null), 'approve');
 });
 
@@ -68,6 +73,38 @@ test('a log without the table: a step that is not clear is behind when a later o
   assert.deepEqual(rules.nextSteps(read([D, 'unknown', D, P, P, P])), [3]);
   assert.deepEqual(rules.nextSteps(read([D, 'unknown', P, P, P, P])), [1, 2, 3]);
   assert.equal(rules.reasonOf(read([D, 'unknown', D, 'ready', 'unknown', P]), DOING), 'unread');
+});
+
+test('issues without files stand beside those that have some', () => {
+  const files = [row({ key: 'ABC-1' }), row({ key: 'ABC-2' })];
+  const choices = { 'ABC-2': { closedAt: '2026-12-30T01:00:00Z' }, 'ABC-3': { workflow: 'eight', sources: ['web'] } };
+  const all = rules.mergeRows(files, ['ABC-2', 'ABC-3', 'ABC-4'], { 'ABC-3': 'Ba' }, choices, 'docs', false);
+  assert.deepEqual(all.map((x) => [x.key, x.isNew]), [['ABC-1', false], ['ABC-2', false], ['ABC-3', true], ['ABC-4', true]]);
+  assert.deepEqual([all[2].title, all[2].workflow, all[2].sources, all[2].steps.length, all[3].workflow], ['Ba', 'eight', ['web'], 9, 'docs']);
+  assert.deepEqual(rules.mergeRows(files, ['ABC-2', 'ABC-3'], {}, choices, 'docs', true).map((x) => x.key), ['ABC-2', 'ABC-3']);
+
+  assert.deepEqual([null, DOING, TESTING, CLOSED, { gone: true }].map((jira) => rules.reasonOf(all[2], jira)), ['start', 'start', 'passed', 'closed', 'gone']);
+  assert.equal(rules.groupOf(all[2], DOING), 'new');
+  assert.equal(rules.reasonOf(all[1], DOING), 'settled');
+  assert.equal(rules.groupOf(row({ waiting: 9, unsettled: 9 }), { gone: true }), 'closed');
+  assert.equal(rules.stageAt(all[2], DOING), 0);
+});
+
+test('as many steps as were asked for, never past the approval', () => {
+  const fresh = rules.newRow('ABC-1', '', null, 'docs');
+  assert.deepEqual([1, 2, 3, 9, 0].map((n) => rules.stepsFor(fresh, n)), ['1', '1,2', '1,2,3', '1,2,3', '1']);
+  assert.equal(rules.stepsFor(row({ steps: [D, D, P, P, P, P] }), 2), '2,3');
+});
+
+test('what was worked on in the last days is on top of its group', () => {
+  const now = new Date('2026-12-20T09:00:00Z');
+  const item = (key, changedAt, more, jira = DOING) => ({ row: row({ key, changedAt, ...more }), jira, live: null });
+  const items = [
+    item('ABC-1', '2026-11-01T02:00:00Z', { steps: [D, D, D, 'ready', D, P], lastFailed: true }), item('ABC-2', '2026-11-05T02:00:00Z'), item('ABC-3', '2026-12-18T02:00:00Z'), item('ABC-4', '2026-12-20T02:00:00Z'), item('ABC-5', '2026-10-01T02:00:00Z')
+  ];
+  assert.deepEqual(items.sort((a, b) => rules.compare(a, b, now)).map((x) => x.row.key), ['ABC-4', 'ABC-3', 'ABC-1', 'ABC-5', 'ABC-2']);
+  const fresh = [['ABC-1', null], ['ABC-2', '2026-12-28'], ['ABC-3', '2026-12-21']].map(([key, dueDate]) => ({ row: rules.newRow(key, '', null, 'docs'), jira: { ...DOING, dueDate }, live: null }));
+  assert.deepEqual(fresh.sort((a, b) => rules.compare(a, b, now)).map((x) => x.row.key), ['ABC-3', 'ABC-2', 'ABC-1']);
 });
 
 test('stages follow the steps', () => {

@@ -56,8 +56,11 @@
         "Compare.Moment", "Compare.Minutes", "Compare.Hours", "Compare.Days", "Compare.Times", "Compare.StrayText",
         "Compare.coded", "Compare.coded.How", "Compare.wait", "Compare.wait.How", "Compare.work", "Compare.work.How", "Compare.repeats", "Compare.repeats.How", "Compare.stray", "Compare.stray.How", "Compare.questions", "Compare.questions.How",
         "Compare.agreed", "Compare.agreed.How", "Compare.verified", "Compare.verified.How", "Compare.tests", "Compare.tests.How", "Compare.cost", "Compare.cost.How", "Cmd.Compare",
+        "Group.new", "Sub.new", "Need.start", "Need.passed", "Need.settled", "Need.gone", "Now.startText", "Now.passedText", "Now.settledText", "Now.goneText", "Age.due", "Row.Subtasks", "Row.NoSubtasks", "Assigned.Mine", "Assigned.Other", "Tab.issue", "Tab.subtasks", "Issue.NoJira", "Subtasks.NotRead", "Subtasks.None", "Subtasks.Total", "Subtasks.Name", "Subtasks.Assignee", "Subtasks.Status", "Subtasks.Estimate", "Subtasks.Logged", "Subtasks.Due", "Subtasks.Mine", "Subtasks.Nobody", "Bar.Label", "Bar.Repos", "Bar.ReposNone", "Bar.Prompt", "Bar.PromptNone", "Bar.Steps", "Bar.Go", "Bar.Note", "Bar.NoteHint", "Bar.NeedRepo", "Bar.FlowMissing", "From.Mine", "From.MineText", "From.Jql", "From.JqlText", "From.MineOnly", "From.MineOnlyText", "From.SaveName", "From.Save", "From.Saved", "From.Delete", "From.Favourites", "From.None", "From.NeedJql", "From.Truncated", "Settle", "Settle.Title", "Settle.Message", "Reopen", "OldFail",
         "Keys.NextPrev", "Keys.Answer", "Cmd.List", "Cmd.Board", "Cmd.Sync", "Cmd.Hook", "Cmd.Folder"
     ];
+    // Without a Jira connection the screen shows the files alone.
+    var hasJira = Model.JiraBaseUrl is not null;
     var markdown = new[] { "Md.TaskDone", "Md.TaskOpen", "Md.CopyCode", "Md.Copied", "Doc.CopyFailed", "Md.Callout.note", "Md.Callout.tip", "Md.Callout.important", "Md.Callout.warning", "Md.Callout.caution" };
     var config = new
     {
@@ -65,7 +68,7 @@
         jiraBase = Model.JiraBaseUrl?.TrimEnd('/'),
         canPick = Model.HasWindowsDialog,
         prefsKey = BrowserStorageKey.ForUser("toolbox.agentWork.prefs.v1", CurrentUser.UserId),
-        jiraKey = BrowserStorageKey.ForUser("toolbox.agentWork.jira.v1", CurrentUser.UserId),
+        jiraKey = BrowserStorageKey.ForUser("toolbox.agentWork.jira.v2", CurrentUser.UserId),
         filesUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.FilesHtml),
         token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
         text = keys.ToDictionary(k => k, k => T["AgentWork." + k].Value),
@@ -75,6 +78,14 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/files.css" asp-append-version="true" />
+    @if (hasJira)
+    {
+        <link rel="stylesheet" href="~/vendor/kendo/icons/index.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/vendor/kendo/theme/default-main.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/jira-workflow.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/jira-requests.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/jira-issue-view.css" asp-append-version="true" />
+    }
     <link rel="stylesheet" href="~/css/agent-work.css" asp-append-version="true" />
 }
 
@@ -87,6 +98,7 @@
             <tbx-icon name="search" />
             <input class="form-control form-control-sm" id="aw-search" type="search" autocomplete="off" placeholder="@T["AgentWork.SearchPlaceholder"]" data-aw-search />
         </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm aw-from" title="@T["AgentWork.From.Button"]" aria-haspopup="dialog" data-aw-from><tbx-icon name="inbox" /><span data-aw-from-text>@T["AgentWork.From.Mine"]</span></button>
         <div class="dropdown aw-source">
             <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="@T["AgentWork.Sources"]">
                 <span data-aw-source-text></span><tbx-icon name="chevron-down" />
@@ -95,7 +107,6 @@
         </div>
         <button type="button" class="btn btn-link btn-sm aw-folder" title="@T["AgentWork.Folder"]" aria-label="@T["AgentWork.Folder"]" data-aw-folder><tbx-icon name="folder" /><span data-aw-folder-text></span></button>
         <span class="tbx-toolbar-spacer"></span>
-        <button type="button" class="btn btn-outline-secondary btn-sm" aria-haspopup="dialog" data-aw-act="order"><tbx-icon name="plus" />@T["AgentWork.Order.Button"]</button>
         <button type="button" class="btn btn-outline-secondary btn-sm aw-hook" aria-haspopup="dialog" data-aw-hook><span class="aw-hook-dot" aria-hidden="true"></span><span data-aw-hook-text>@T["AgentWork.Hook.Button"]</span></button>
         <button type="button" class="btn btn-outline-secondary btn-sm" title="@T["AgentWork.SyncHint"]" data-aw-sync><tbx-icon name="refresh-cw" /><span aria-live="polite" data-aw-jira>@T["AgentWork.Sync"]</span></button>
         <div class="tbx-segmented" role="group" aria-label="@T["AgentWork.View"]">
@@ -148,6 +159,22 @@
         </div>
     </div>
 
+    <div class="modal fade aw-dialog" tabindex="-1" id="aw-from-modal" aria-labelledby="aw-from-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="aw-from-title">@T["AgentWork.From.Title"]</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+                </div>
+                <div class="modal-body aw-hook-body" data-aw-from-body></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@T["AgentWork.Setup.Cancel"]</button>
+                    <button type="button" class="btn btn-primary" data-aw-from-apply>@T["AgentWork.From.Apply"]</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade aw-dialog" tabindex="-1" id="aw-hook-modal" aria-labelledby="aw-hook-title" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
@@ -162,15 +189,28 @@
     </div>
 </div>
 
+@if (hasJira)
+{
+    <partial name="_JiraMoveDialog" model="Model.JiraBaseUrl" />
+}
+
 <script id="agent-work-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
 
 @section Scripts {
     <script src="~/js/jira-common.js" asp-append-version="true"></script>
     <script src="~/js/split-pane.js" asp-append-version="true"></script>
+    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
+    @if (hasJira)
+    {
+        <partial name="_KendoScripts" />
+        <partial name="_JiraCatalogScript" model="Model.JiraBaseUrl" />
+        <partial name="_JiraIssueView" />
+        <script src="~/js/jira-move.js" asp-append-version="true"></script>
+    }
     <script src="~/vendor/highlightjs/js/highlight.min.js" asp-append-version="true"></script>
     <script src="~/vendor/markdown-it/markdown-it.min.js" asp-append-version="true"></script>
-    <script src="~/vendor/dompurify/purify.min.js" asp-append-version="true"></script>
     <script src="~/js/files/files-markdown.js" asp-append-version="true"></script>
     <script src="~/js/agent-work-rules.js" asp-append-version="true"></script>
+    <script src="~/js/agent-work-issues.js" asp-append-version="true"></script>
     <script src="~/js/agent-work.js" asp-append-version="true"></script>
 }

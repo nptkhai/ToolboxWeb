@@ -54,7 +54,7 @@ public sealed class AgentWorkServiceTests : IDisposable
 
     private AppModeInfo Mode => AppModeInfo.Create(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:Mode"] = "Desktop", ["Desktop:DataRoot"] = Path.Combine(_root, "data") }).Build(), _root);
 
-    private AgentWorkService Service(AiAccess access) => new(Rules(access), access, new AgentWorkspace(), new DossierStore(Mode), new AgentHookSetup(Mode, new ConfigurationBuilder().Build(), Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentHookSetup>.Instance), _git, null!, new TestTexts<ToolboxWeb.Web.SharedResource>());
+    private AgentWorkService Service(AiAccess access) => new(Rules(access), access, new AgentWorkspace(), new DossierStore(Mode), new AgentHookSetup(Mode, new ConfigurationBuilder().Build(), Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentHookSetup>.Instance), _git, new TestTexts<ToolboxWeb.Web.SharedResource>());
 
     private AiConnectionService Rules(AiAccess access) =>
         new(_db, new TestAccess.JiraPerson(), new AiSecretProtector(new EphemeralDataProtectionProvider()), null!, new AiCliPrograms(_ => []), access, new NoOpActivityLogService(), new TestTexts<ToolboxWeb.Web.SharedResource>());

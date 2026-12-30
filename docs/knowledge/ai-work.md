@@ -13,12 +13,22 @@ paths:
 
 # AI work screen
 
-Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md).
+Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md) (section 14 is the current plan, owner 2026-12-30).
+
+## Which issues are listed
+
+- The list is the person's Jira work, not the folders (owner decision 2026-12-30): issues assigned to them and issues with a subtask of theirs, plus every issue that has files; or what a JQL query finds, a subtask standing for its parent. `AgentIssueService` reads, `mergeRows` in `agent-work-rules.js` puts files and Jira together, `agent-work-issues.js` draws the run bar, the subtasks and the query dialog.
+- Everybody's subtasks are listed here with their person, status, hours and due date. The Requests screen still only counts those of others.
+- `AgentIssue` keeps what the person chose for an issue (workflow, repositories, prompt, done). It never says where the work stands: that is in the files.
+- "Mark done" (Chốt xong) is the person's word in Toolkit alone: it writes neither to Jira nor to the files, and can be taken back.
+- The bar on an issue starts its next steps. The number of steps is 1 unless picked, and 1 again after a run; it never reaches past the approval.
+- An issue Jira does not find any more is "gone" and counts as closed.
+- From Ready To Test on, an issue whose code is written waits for tests, whatever the log says of older checks. What changed in the last three days stands on top of its group.
 
 ## The files are the truth
 
 - AI work screen (**AI work** / "Điều phối AI", `/ai-work.html`, `AgentWorkController`, `AgentWorkService`, `Infrastructure/Agents/`, `Views/AgentWork/`, `Content/js/agent-work.js`, `Content/js/agent-work-rules.js`, `Content/css/agent-work.css` (prefix `aw-`), G then V, Desktop only: `[AiLocalOnly]` and `[NotInWebMode]`; plan, stages and owner decisions 2026-12-28 in `docs/AI_WORK_PLAN.md`; all four stages are done): the issues an AI agent works on, read from the workflow's Markdown files in the person's workspace (`TASK/issues/<PROJECT>/<KEY>`, older ones in `TASK/<KEY>`).
-- **The files are the truth**: Toolkit keeps no copy of a status in the database, only the folder's path (`AiRules.AgentWorkspace`).
+- **The files are the truth**: Toolkit keeps no copy of a status in the database, only the folder's path (`AiRules.AgentWorkspace`) and the person's choices (`AgentIssue`).
 - **Only what the person presses for is written into the workspace**: two cells of an open decision (Confirm, note) and two of a test they run (Status, Evidence), by `DossierWriter` (pure: every other character stays, and the result is read back before it counts) through `DossierStore` (refuses a file that is another one than the page showed, copies it into `agent-backup` of the data folder first, keeps BOM and line endings).
 - The status of a decision and its hash belong to the AI.
 - Never write `AGENTS.md`, the prompts, the template or the rule files of the workspace.
@@ -52,7 +62,7 @@ Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md).
 
 - Which group and stage an issue is in is decided by `agent-work-rules.js` in the browser; change it only together with `tests/js/agent-work-rules.test.js`.
 - Git is only read (`GitReader`: `--no-optional-locks`, no external diff or textconv, merges left out).
-- Jira is read by the "Sync" button; only the first visit of a folder reads it by itself.
+- Jira is read by the "Sync" button and when the person applies another query; only the first visit of a folder reads it by itself.
 
 ## Checks
 
