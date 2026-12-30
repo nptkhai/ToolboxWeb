@@ -20,7 +20,7 @@ Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md) (section 14 is the current plan, o
 - The list is the person's Jira work, not the folders (owner decision 2026-12-30): issues assigned to them and issues with a subtask of theirs, plus every issue that has files; or what a JQL query finds, a subtask standing for its parent. `AgentIssueService` reads, `mergeRows` in `agent-work-rules.js` puts files and Jira together, `agent-work-issues.js` draws the run bar, the subtasks and the query dialog.
 - Everybody's subtasks are listed here with their person, status, hours and due date. The Requests screen still only counts those of others.
 - `AgentIssue` keeps what the person chose for an issue (workflow, repositories, prompt, done). It never says where the work stands: that is in the files.
-- "Mark done" (Chốt xong) is the person's word in Toolkit alone: it writes neither to Jira nor to the files, and can be taken back.
+- "Mark done" (Chốt xong) has two forms (owner decision 2026-12-30): with a work log in Jira, and a status when the person picks one; or in Toolkit alone, however far the AI came. Neither touches the files, and both can be taken back in Toolkit (a log only in the dialog that wrote it).
 - The bar on an issue starts its next steps. The number of steps is 1 unless picked, and 1 again after a run; it never reaches past the approval.
 - An issue Jira does not find any more is "gone" and counts as closed.
 - From Ready To Test on, an issue whose code is written waits for tests, whatever the log says of older checks. What changed in the last three days stands on top of its group.
@@ -76,6 +76,16 @@ Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md) (section 14 is the current plan, o
 - Results of scripts and pictures go into `attachments` of the issue's folder (`AttachAsync`): new names only, nothing that runs.
 - The AI never runs SQL. A script that is only to look is `07-check_KEY.sql`; `SqlScriptCheck` names the words in it that change something, before the person runs it.
 - `06-subtasks.md` is a proposal: Toolkit shows it and marks what is over 8 hours; nothing makes subtasks by itself.
+
+## Writing to Jira
+
+- Everything this screen writes to Jira is in `agent-work-jira.js`, each time after the person pressed for it in a dialog that names the issue. The AI never writes to Jira.
+- It has no write of its own: subtasks go through `ToolboxJiraSubtask.write`, hours of a subtask without any through `POST /JiraSchedule/Save`, logs and statuses through `jira-worklog.js` and `jira-move.js`. Their rules in [jira-requests](jira-requests.md) and [jira-schedule](jira-schedule.md) hold here.
+- A subtask of more than 8 hours is refused (split or lowered first, owner decision 2026-12-30). A day that gets more work than it holds is only a warning; days are suggested by `placeNew` with the settings and the work of the Schedule screen.
+- A proposed title that begins with the key of a subtask of the issue only fills in that one's hours.
+- An issue is marked done with a log only when nothing asked for was left behind (`settledIssues`); a cancelled dialog marks nothing.
+- What was written is put into the kept sync (`onWritten`), not read again by a search: Jira's index can lag. What was made from a proposal under another title is kept in the browser (`prefs.made`).
+- One `ToolboxJiraMove` for the whole page: a second one would take its dialog away from the first.
 
 ## Groups, git and Jira
 

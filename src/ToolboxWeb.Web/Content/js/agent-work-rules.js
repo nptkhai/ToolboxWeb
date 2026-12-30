@@ -300,6 +300,44 @@
     const MAX_HOURS = 8;
     const isTooLong = (x) => !(x.hours > 0) || x.hours > MAX_HOURS;
 
+    /**
+     * The proposed subtasks against those Jira has. A title that begins with the key of a subtask asks
+     * for that one's hours (kind "estimate"); any other is a new one, unless its title is there already.
+     * made: proposed title → the key made from it, for one that got another title or was split.
+     * done: the key it has in Jira, when nothing is left to do for it.
+     */
+    function proposedRows(proposed, subtasks, made) {
+        const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+        return (proposed || []).map((x) => {
+            const [, key, rest] = /^[`[]?([A-Z][A-Z0-9_]*-\d+)[`\]]?[\s:–-]*(.*)$/s.exec(x.title.trim()) || [];
+            const named = key && subtasks.find((s) => s.key === key);
+            const twin = named || subtasks.find((s) => same(s.summary, x.title) || s.key === made?.[x.title]);
+            const isDone = named ? named.estimateHours > 0 : Boolean(twin);
+            return {
+                source: x.title, kind: named ? 'estimate' : 'new', key: named ? key : '', title: named ? rest || named.summary : x.title.trim(), work: x.work || '', hours: x.hours ?? '',
+                done: isDone ? twin.key : '', on: !isDone && (!named || Boolean(named.mine)), due: named?.dueDate || '', isDated: Boolean(named?.dueDate)
+            };
+        });
+    }
+
+    /** A row that is too long in as few parts as fit a day each, in quarters of an hour. */
+    function splitRow(row, hours, name) {
+        const count = Math.ceil(hours / MAX_HOURS);
+        const part = Math.ceil((hours / count) * 4) / 4;
+        return Array.from({ length: count }, (_, n) => ({ ...row, title: `${row.title.trim()} ${name.replace('{0}', n + 1)}`, hours: Math.round(Math.min(part, hours - part * n) * 100) / 100, due: '' }));
+    }
+
+    /**
+     * Which issues are done after their subtasks were logged or moved. rows: { key, written, left };
+     * own: the person's subtasks with their parents. One row left behind keeps its issue open.
+     */
+    function settledIssues(rows, own) {
+        const parentOf = (key) => own.find((x) => x.key === key)?.parent;
+        const of = (list) => [...new Set(list.map((x) => parentOf(x.key)).filter(Boolean))];
+        const left = of(rows.filter((x) => x.left));
+        return { done: of(rows.filter((x) => x.written)).filter((x) => !left.includes(x)), left };
+    }
+
     // ------------------------------------------------------------------ answers to decisions
 
     // "yes": the proposal; "add": the proposal and the note; "other": the note instead of it;
@@ -398,5 +436,5 @@
         });
     }
 
-    return { WORKFLOWS, flowOf, stateAt, stepOf, canRepair, figuresOf, CHOICES, needsNote, isSettled, answerOf, isComplete, isSameAnswer, questionMark, liveReason, liveOf, isOpenRun, strayChanges, runSteps, busyWith, turnsOf, STAGES, GROUPS, reasonOf, groupOf, stageAt, stagesOf, shownOf, nextSteps, barOf, isTooLong, newRow, mergeRows, commandOf, daysSince, compare, approvalChecks, isClosed, isLater };
+    return { WORKFLOWS, flowOf, stateAt, stepOf, canRepair, figuresOf, CHOICES, needsNote, isSettled, answerOf, isComplete, isSameAnswer, questionMark, liveReason, liveOf, isOpenRun, strayChanges, runSteps, busyWith, turnsOf, STAGES, GROUPS, reasonOf, groupOf, stageAt, stagesOf, shownOf, nextSteps, barOf, MAX_HOURS, isTooLong, proposedRows, splitRow, settledIssues, newRow, mergeRows, commandOf, daysSince, compare, approvalChecks, isClosed, isLater };
 });

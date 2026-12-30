@@ -410,3 +410,15 @@ test('any week: no overload, no day off, nothing lost, locks hold, same answer t
     }
     assert.ok(waiting > 500, `only ${waiting} tasks waited for a log`);
 });
+
+test('new work goes on the first days with room, in its order', () => {
+    const settings = rules.normalise({ off: ['2027-01-06'] }, '2027-01-04');
+    const context = { settings, today: '2027-01-04', minute: 480 };   // a Monday morning
+    const busy = [{ open: true, date: '2027-01-04', need: 5, load: 5 }, { open: false, date: '2027-01-05', need: 0, load: 2 }];
+    assert.equal(rules.hoursPerDay(settings), 8);
+    assert.deepEqual(rules.placeNew([4, 2, 3, 8, 0, 1], busy, context), ['2027-01-05', '2027-01-05', '2027-01-07', '2027-01-08', null, '2027-01-11']);
+    // The evening of the first day has no hours left.
+    assert.deepEqual(rules.placeNew([1], [], { ...context, minute: 1100 }), ['2027-01-05']);
+    assert.deepEqual(rules.fullDays([{ date: '2027-01-04', hours: 4 }, { date: '2027-01-05', hours: 6 }, { date: '2027-01-06', hours: 1 }], busy, context),
+        [{ date: '2027-01-04', hours: 9, limit: 8 }, { date: '2027-01-06', hours: 1, limit: 0 }]);
+});

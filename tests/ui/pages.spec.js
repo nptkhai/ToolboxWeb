@@ -73,6 +73,8 @@ const DESKTOP_EXTRA_PAGES = [
   { name: 'ai-work-scope', path: '/ai-work.html?key=GDUM-115' },
   { name: 'ai-work-changes', path: '/ai-work.html?key=DNTUM-112', click: '[data-aw-tab="changes"]' },
   { name: 'ai-work-files', path: '/ai-work.html?key=VLUM-103', click: '[data-aw-tab="docs"]' },
+  { name: 'ai-work-make', path: '/ai-work.html?key=VLUM-157', click: '[data-aw-act="make"]' },
+  { name: 'ai-work-settle', path: '/ai-work.html?key=VLUM-187', click: '[data-aw-act="settle"]' },
   { name: 'ai-work-ai', path: '/ai-work.html?key=DNTUM-112', click: '[data-aw-tab="ai"]' },
   { name: 'ai-work-run-asks', path: '/ai-work.html?key=VLUM-106' },
   { name: 'ai-work-run-outside', path: '/ai-work.html?key=HUFI-121' },

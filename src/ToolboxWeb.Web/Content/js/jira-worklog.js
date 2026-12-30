@@ -9,6 +9,7 @@
 //   onLogged(keys, times),   // time was logged on these issues, or taken back; times: key → JiraIssueTime
 //   others(keys),         // the page's other subtasks, to add to the dialog
 //   parentsReady(keys),   // parents whose subtasks are all done: a promise of [{ key, to, push() }]
+//   onClosed(rows),       // optional: the dialog is gone; rows: { key, issue, spentSeconds, written, left }, left: asked for but not all of it is in Jira
 // });
 // dialog.open({ issues, today, choice, dates, placed })
 //   choice: the status picked before the dialog opened; its notes, if any, are shown as warnings
@@ -37,7 +38,7 @@
 (function (window, document) {
     'use strict';
 
-    function create({ config, mover, choicesFor, onMoveOnly, onLogged, others, parentsReady }) {
+    function create({ config, mover, choicesFor, onMoveOnly, onLogged, others, parentsReady, onClosed }) {
         const J = window.ToolboxJira;
         const rules = window.ToolboxJiraRequestRules;
         const $ = window.jQuery;
@@ -1190,6 +1191,7 @@
             now = null;
             const lost = current.rows.filter((row) => row.log === 'unknown').map((row) => row.issue.key);
             if (lost.length) notify(fmt(text['Log.LeftUnknown'], lost.join(', ')), 'error');
+            onClosed?.(current.rows.map((row) => ({ key: row.issue.key, issue: row.issue, spentSeconds: row.time.spentSeconds, written: logged(row) || row.move === 'ok', left: row.tried && !settled(row) })));
         });
 
         return {

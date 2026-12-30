@@ -438,8 +438,8 @@ Phần này thay các phần trước ở những chỗ khác nhau.
 | GĐ | Trạng thái |
 |---|---|
 | 1. Danh sách theo Jira, thanh chạy trên issue | Xong ngày 30/12/2026 |
-| 2. Quy trình 6 và 3 bước, vai trò, chạy cụm | Code xong ngày 30/12/2026, chờ chủ dự án thử |
-| 3. Subtask và chốt xong lên Jira | Chưa làm |
+| 2. Quy trình 6 và 3 bước, vai trò, chạy cụm | Xong ngày 30/12/2026 |
+| 3. Subtask và chốt xong lên Jira | Code xong ngày 30/12/2026, chờ chủ dự án thử trên Jira thật |
 | 4. Chạy song song và chia nhánh | Chưa làm |
 
 Khác với kế hoạch ở GĐ 2:
@@ -456,6 +456,15 @@ Kết quả kiểm GĐ 2 với Claude Code thật (2.1.358, model nhỏ, thư m�
 - Yêu cầu mơ hồ bị hỏi lại đúng ba ý M1, M2, M3.
 - Mỗi lượt mất 20 giây đến gần 2 phút với model nhỏ. Model lớn và repo thật sẽ lâu và tốn hơn; chưa đo.
 - Chưa kiểm: repo thật của công ty, issue nhiều repo, chụp ảnh ở Bước 5.
+
+GĐ 3, ngoài kế hoạch:
+
+- Subtask đã có mà thiếu ước lượng thì được điền giờ, vì prompt Bước 2 cho AI đề xuất cả loại này.
+- Subtask quá 8 giờ có nút Chia nhỏ ngay trong hộp tạo.
+- Ô chọn nhiều issue trong danh sách làm trước ở đây; GĐ 4 dùng lại để chạy nhiều issue.
+- Chưa làm: tạo subtask không tự chuyển trạng thái issue cha.
+
+GĐ 3 mới thử với Jira giả: tạo, chia nhỏ, điền giờ, mất kết nối giữa chừng, log giờ, chỉ đổi trạng thái, hủy. Chưa ghi gì lên Jira thật.
 
 Kết quả kiểm GĐ 1 với Jira thật (chỉ đọc, chạy bằng chính `AgentIssueService`): 155 issue của chủ dự án, khớp với cách đếm độc lập; gồm cả issue còn mở mà subtask của chủ dự án đã xong trong 90 ngày. Một số issue có hàng trăm subtask, nên phần đọc subtask tự chia nhỏ khi Jira không trả hết trong một lần.
 

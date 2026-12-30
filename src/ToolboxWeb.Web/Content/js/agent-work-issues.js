@@ -2,18 +2,18 @@
 // (the person's own, or those a query finds), the choices kept for each (workflow, repositories, prompt,
 // done; /AgentWork/Choice), the bar that starts the next steps, everybody's subtasks and the shared
 // issue view. The page (agent-work.js) draws the list and the rest of the detail and calls this:
-//   const issues = ToolboxAgentWorkIssues.create({ config, prefs, savePrefs, request, runner, jiraOf, liveOf, canRun, startRun, onChange, onFrom })
+//   const issues = ToolboxAgentWorkIssues.create({ config, prefs, savePrefs, request, runner, mover, jiraOf, liveOf, canRun, startRun, onChange, onFrom })
 //   issues.load()                choices and prompts; issues.choices: key → { workflow, sources, promptId, target, closedAt }
 //   issues.setTargets(targets)   where the batches go now (they change while runs go on)
 //   issues.barHtml(row), issues.subtasksHtml(row), issues.rowHtml(row), issues.mount(host, row), issues.hold()
 //   issues.from(), issues.fromLabel(), issues.openFrom()      which issues are listed
-// Nothing here writes to Jira.
+// Nothing here writes to Jira: that is agent-work-jira.js.
 (function (window, document) {
     'use strict';
 
     const MAX_SAVED = 20;
 
-    function create({ config, prefs, savePrefs, request, runner, jiraOf, liveOf, canRun, startRun, onChange, onFrom }) {
+    function create({ config, prefs, savePrefs, request, runner, mover, jiraOf, liveOf, canRun, startRun, onChange, onFrom }) {
         const rules = window.ToolboxAgentWorkRules;
         const J = window.ToolboxJira;
         const Toolbox = window.Toolbox;
@@ -160,20 +160,30 @@
             return `<span>${subtasks.length ? t('Row.Subtasks', subtasks.length, subtasks.filter((x) => x.mine).length, subtasks.filter((x) => x.statusCategory === 'done').length) : t('Row.NoSubtasks')}</span>`;
         }
 
-        /** What the AI proposes: only looked at here, the person makes them in Jira. */
-        function proposedHtml(dossier) {
+        /** The proposed subtasks that are not in Jira yet; none while Jira was not read. */
+        const leftOf = (row, dossier) => (jiraOf(row)?.subtasks && dossier ? rules.proposedRows(dossier.proposed, jiraOf(row).subtasks, prefs.made?.[row.key]).filter((x) => !x.done) : []);
+
+        /** Says above the tabs that a proposal waits for the person. */
+        function proposalHtml(row, dossier) {
+            const left = leftOf(row, dossier).length;
+            return left ? `<p class="aw-batch">${icon('list-checks')}<span>${t('Proposed.Left', left)}</span><button type="button" class="btn btn-outline-secondary btn-sm" data-aw-act="make">${t('Proposed.Make')}</button></p>` : '';
+        }
+
+        /** What the AI proposes; the person makes them in Jira (agent-work-jira.js). */
+        function proposedHtml(row, dossier) {
             const list = dossier?.proposed || [];
             if (!list.length) return '';
-            const long = list.filter(rules.isTooLong).length;
-            return `<h3 class="aw-h">${t('Proposed.Title', list.length)}</h3><p class="aw-muted m-0">${t('Proposed.Hint')}</p>
+            const there = rules.proposedRows(list, jiraOf(row)?.subtasks || [], prefs.made?.[row.key]);
+            const long = list.filter((x, n) => !there[n].done && rules.isTooLong(x)).length;
+            return `<h3 class="aw-h">${t('Proposed.Title', list.length)}</h3>
                 ${long ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Proposed.TooLong', long)}</span></p>` : ''}
                 <div class="aw-table-wrap"><table class="aw-table aw-subtasks"><thead><tr><th>${t('Subtasks.Name')}</th><th>${t('Proposed.Work')}</th><th>${t('Proposed.Points')}</th><th>${t('Subtasks.Estimate')}</th><th>${t('Proposed.Reason')}</th></tr></thead><tbody>
-                ${list.map((x) => `<tr><td>${esc(x.title)}</td><td>${esc(x.work)}</td><td class="is-mid">${esc(x.points ?? '–')}</td><td class="is-number${rules.isTooLong(x) ? ' aw-late' : ''}">${esc(x.hours == null ? '–' : hours(x.hours))}</td><td>${esc(x.reason)}</td></tr>`).join('')}
+                ${list.map((x, n) => `<tr><td>${esc(x.title)}${there[n].done ? ` <span class="aw-flow">${t('Proposed.There', there[n].done)}</span>` : ''}</td><td>${esc(x.work)}</td><td class="is-mid">${esc(x.points ?? '–')}</td><td class="is-number${rules.isTooLong(x) ? ' aw-late' : ''}">${esc(x.hours == null ? '–' : hours(x.hours))}</td><td>${esc(x.reason)}</td></tr>`).join('')}
                 </tbody></table></div>`;
         }
 
         function subtasksHtml(row, dossier) {
-            return ownSubtasksHtml(row) + proposedHtml(dossier);
+            return ownSubtasksHtml(row) + proposedHtml(row, dossier);
         }
 
         function ownSubtasksHtml(row) {
@@ -200,7 +210,7 @@
                 return;
             }
             view ||= window.ToolboxJiraIssueView.create({
-                config: { browseBase: config.jiraBase }, mover: window.ToolboxJiraMove.create({ onDone() {}, onLive() {} }),
+                config: { browseBase: config.jiraBase }, mover: mover(),
                 // The list has too little of an issue for its workflow tab: the issue itself has it all.
                 onRead: (kind, key) => { if (kind === 'issue' && shown?.key === key && shown.host.isConnected) mount(shown.host, shown.row); }
             });
@@ -291,7 +301,7 @@
             }
         });
 
-        return { choices, load, setTargets, targetOf, choose, barHtml, bind, isBusy, rowHtml, subtasksHtml, mount, hold, forget, from, fromLabel, openFrom };
+        return { choices, load, setTargets, targetOf, choose, barHtml, bind, isBusy, rowHtml, subtasksHtml, proposalHtml, mount, hold, forget, from, fromLabel, openFrom };
     }
 
     window.ToolboxAgentWorkIssues = { create };

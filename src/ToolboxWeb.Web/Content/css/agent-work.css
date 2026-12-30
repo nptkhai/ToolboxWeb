@@ -1079,6 +1079,112 @@
     padding: 0 var(--space-4) var(--space-3);
 }
 
+/* Several issues at once, and what is written to Jira from here (agent-work-jira.js). */
+.aw-line {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+}
+
+.aw-tick {
+    align-items: flex-start;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    display: flex;
+    justify-content: flex-end;
+    padding-top: var(--row-pad);
+}
+
+    .aw-tick > .form-check-input.form-check-input {
+        margin: 2px 0 0;
+    }
+
+.aw-ticked {
+    align-items: center;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+
+    .aw-ticked[hidden] {
+        display: none;
+    }
+
+.aw-settle-list,
+.aw-make {
+    display: grid;
+    gap: var(--space-1);
+    list-style: none;
+    margin: 0;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 0;
+}
+
+.aw-make {
+    gap: 0;
+    max-height: none;
+}
+
+.aw-make-row {
+    border-top: 1px solid var(--line);
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: 20px minmax(0, 1fr);
+    padding: var(--space-3) 0;
+}
+
+    .aw-make-row.is-off .aw-make-main {
+        opacity: .65;
+    }
+
+.aw-make-main,
+.aw-make-field {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.aw-make-main {
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+}
+
+    .aw-make-main .tbx-field-error[hidden] {
+        display: none;
+    }
+
+.aw-make-fields {
+    align-items: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+}
+
+.aw-make-field label {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.aw-make-field.is-hours {
+    width: 80px;
+}
+
+.aw-make-field.is-due {
+    width: 150px;
+}
+
+.aw-make-state {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+}
+
 /* Files of the person for the AI: dropped, pasted or picked. */
 .aw-drop {
     align-items: center;

@@ -12,6 +12,39 @@ const DOING = { status: 'In Developing', statusCategory: 'indeterminate' };
 const TESTING = { status: 'In Testing', statusCategory: 'indeterminate' };
 const CLOSED = { status: 'Done', statusCategory: 'done' };
 
+test('proposed subtasks against what Jira has', () => {
+  const there = [{ key: 'ABC-2', summary: 'Sửa màn hình', estimateHours: 3, mine: true }, { key: 'ABC-3', summary: 'Viết script', estimateHours: null, mine: true, dueDate: '2027-01-05' }, { key: 'ABC-4', summary: 'Khác', estimateHours: 0, mine: false }];
+  const rows = rules.proposedRows([
+    { title: ' sửa MÀN hình ', hours: 3 }, { title: 'ABC-3 Viết script', hours: 2, work: 'Chỉ đọc' }, { title: '[ABC-4]: Khác', hours: 1 }, { title: 'ABC-9 lạ', hours: 1 }, { title: 'Kiểm thử', hours: null }, { title: 'ABC-2', hours: 5 }
+  ], there);
+  assert.deepEqual(rows.map((x) => [x.kind, x.key, x.title, x.done, x.on]), [
+    ['new', '', 'sửa MÀN hình', 'ABC-2', false], ['estimate', 'ABC-3', 'Viết script', '', true], ['estimate', 'ABC-4', 'Khác', '', false], ['new', '', 'ABC-9 lạ', '', true], ['new', '', 'Kiểm thử', '', true], ['estimate', 'ABC-2', 'Sửa màn hình', 'ABC-2', false]
+  ]);
+  assert.deepEqual([rows[1].due, rows[1].isDated, rows[4].hours, rows[4].isDated], ['2027-01-05', true, '', false]);
+  assert.deepEqual(rules.proposedRows(undefined, []), []);
+  // One that got another title is known by the key it was made as, while Jira has it.
+  const made = { 'Kiểm thử': 'ABC-4' };
+  assert.equal(rules.proposedRows([{ title: 'Kiểm thử', hours: 1 }], there, made)[0].done, 'ABC-4');
+  assert.equal(rules.proposedRows([{ title: 'Kiểm thử', hours: 1 }], [], made)[0].done, '');
+});
+
+test('a long subtask is split into parts that fit a day and add up', () => {
+  const split = (hours) => rules.splitRow({ title: 'Việc ', on: true, due: '2027-01-05' }, hours, '(phần {0})');
+  assert.deepEqual(split(12).map((x) => [x.title, x.hours, x.due]), [['Việc (phần 1)', 6, ''], ['Việc (phần 2)', 6, '']]);
+  for (const hours of [8.25, 9.1, 16, 17, 25, 40]) {
+    const parts = split(hours).map((x) => x.hours);
+    assert.ok(parts.every((x) => x > 0 && x <= 8), `${hours}: ${parts}`);
+    assert.ok(Math.abs(parts.reduce((a, b) => a + b, 0) - hours) < 0.011, `${hours}: ${parts}`);
+  }
+});
+
+test('an issue is done only when nothing asked for was left behind', () => {
+  const own = [{ key: 'A-2', parent: 'A-1' }, { key: 'A-3', parent: 'A-1' }, { key: 'B-2', parent: 'B-1' }, { key: 'C-2', parent: 'C-1' }];
+  const row = (key, written, left) => ({ key, written, left });
+  assert.deepEqual(rules.settledIssues([row('A-2', true, false), row('A-3', true, true), row('B-2', true, false), row('C-2', false, false)], own), { done: ['B-1'], left: ['A-1'] });
+  assert.deepEqual(rules.settledIssues([row('A-2', false, false)], own), { done: [], left: [] });
+});
+
 test('what comes next, step by step', () => {
   const cases = [
     ['next', { steps: [D, P, P, P, P, P] }],

@@ -57,9 +57,13 @@
         "Compare.coded", "Compare.coded.How", "Compare.wait", "Compare.wait.How", "Compare.work", "Compare.work.How", "Compare.repeats", "Compare.repeats.How", "Compare.stray", "Compare.stray.How", "Compare.questions", "Compare.questions.How",
         "Compare.agreed", "Compare.agreed.How", "Compare.verified", "Compare.verified.How", "Compare.tests", "Compare.tests.How", "Compare.cost", "Compare.cost.How", "Cmd.Compare",
         "Group.new", "Sub.new", "Need.start", "Need.passed", "Need.settled", "Need.gone", "Now.startText", "Now.passedText", "Now.settledText", "Now.goneText", "Age.due", "Row.Subtasks", "Row.NoSubtasks", "Assigned.Mine", "Assigned.Other", "Tab.issue", "Tab.subtasks", "Issue.NoJira", "Subtasks.NotRead", "Subtasks.None", "Subtasks.Total", "Subtasks.Name", "Subtasks.Assignee", "Subtasks.Status", "Subtasks.Estimate", "Subtasks.Logged", "Subtasks.Due", "Subtasks.Mine", "Subtasks.Nobody", "Bar.Label", "Bar.Repos", "Bar.ReposNone", "Bar.Prompt", "Bar.PromptNone", "Bar.Steps", "Bar.Go", "Bar.Note", "Bar.NoteHint", "Bar.NeedRepo", "Bar.FlowMissing", "From.Mine", "From.MineText", "From.Jql", "From.JqlText", "From.MineOnly", "From.MineOnlyText", "From.SaveName", "From.Save", "From.Saved", "From.Delete", "From.Favourites", "From.None", "From.NeedJql", "From.Truncated", "Settle", "Settle.Title", "Settle.Message", "Reopen", "OldFail",
-        "Flow.six", "Flow.sixFull", "Flow.three", "Flow.threeFull", "Step.Ask", "Step.six.1", "Step.six.2", "Step.six.3", "Step.six.4", "Step.six.5", "Step.six.6", "Step.three.1", "Step.three.2a", "Step.three.2b", "Step.three.2c", "Step.three.3", "Need.result", "Now.result", "Now.resultText", "Script.Reads", "Script.Writes", "Attach.Title", "Attach.Label", "Attach.Hint", "Attach.Pick", "Attach.Sending", "Attach.Done", "Dec.Ask", "Dec.AskLabel", "Dec.AskSend", "Dec.Field.Follow-up", "Dec.Field.Answer", "Bar.UpTo", "Bar.GoOn", "Bar.Stops", "Batch.To", "Batch.End", "Run.Feedback", "Approve.Until", "Approve.Feedback", "Approve.FeedbackHint", "Proposed.Title", "Proposed.Hint", "Proposed.TooLong", "Proposed.Work", "Proposed.Points", "Proposed.Reason", "Check.six", "Check.three", "Check.roles", "Detail.six", "Detail.three", "Detail.roles", "Detail.flowNone", "Create.Flows", "Create.flows.About",
+        "Flow.six", "Flow.sixFull", "Flow.three", "Flow.threeFull", "Step.Ask", "Step.six.1", "Step.six.2", "Step.six.3", "Step.six.4", "Step.six.5", "Step.six.6", "Step.three.1", "Step.three.2a", "Step.three.2b", "Step.three.2c", "Step.three.3", "Need.result", "Now.result", "Now.resultText", "Script.Reads", "Script.Writes", "Attach.Title", "Attach.Label", "Attach.Hint", "Attach.Pick", "Attach.Sending", "Attach.Done", "Dec.Ask", "Dec.AskLabel", "Dec.AskSend", "Dec.Field.Follow-up", "Dec.Field.Answer", "Bar.UpTo", "Bar.GoOn", "Bar.Stops", "Batch.To", "Batch.End", "Run.Feedback", "Approve.Until", "Approve.Feedback", "Approve.FeedbackHint", "Proposed.Title", "Proposed.TooLong", "Proposed.Left", "Proposed.Make", "Proposed.There", "Tick", "Ticked", "Ticked.Hidden", "Ticked.Clear", "Settle.TitleMany", "Settle.Log", "Settle.LogText", "Settle.LogNone", "Settle.LogRest", "Settle.Mark", "Settle.OpenLog", "Settle.Reading", "Settle.Logged", "Settle.TooMany", "Settle.Left", "Settle.Done", "Make.Title", "Make.Hint", "Make.Reading", "Make.Name", "Make.Type", "Make.Hours", "Make.Pick", "Make.OnlyHours", "Make.HasHours", "Make.There", "Make.Saved", "Make.Split", "Make.Part", "Make.Suggest", "Make.Go", "Make.GoHours", "Make.GoBoth", "Make.Edit", "Make.Again", "Make.NeedTitle", "Make.LongTitle", "Make.SameTitle", "Make.NeedHours", "Make.TooLong", "Make.NoPlan", "Make.FullDay", "Make.DayOff", "Make.PastDay", "Make.NoDay", "Make.PlanCut", "Make.AfterParent", "Make.LeftUnknown", "Proposed.Work", "Proposed.Points", "Proposed.Reason", "Check.six", "Check.three", "Check.roles", "Detail.six", "Detail.three", "Detail.roles", "Detail.flowNone", "Create.Flows", "Create.flows.About",
         "Keys.NextPrev", "Keys.Answer", "Cmd.List", "Cmd.Board", "Cmd.Sync", "Cmd.Hook", "Cmd.Folder"
     ];
+    // The dialogs that make subtasks and log time are the Requests screen's.
+    string[] requests = ["Loading", "Retry", "Truncated", "NoDue", "NoEstimate", "OpenInJira", "Skip.there", "Skip.noroute", "Bulk.Some", "Field.Parent", .. JiraDialogTexts.Create, .. JiraDialogTexts.Log];
+    string[] workflow = ["Move.Label", "Move.LoadingSteps", "Move.NoSteps", "Move.ResolutionNeeded", "Move.ResolutionOptional"];
+    var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
     // Without a Jira connection the screen shows the files alone.
     var hasJira = Model.JiraBaseUrl is not null;
     var markdown = new[] { "Md.TaskDone", "Md.TaskOpen", "Md.CopyCode", "Md.Copied", "Doc.CopyFailed", "Md.Callout.note", "Md.Callout.tip", "Md.Callout.important", "Md.Callout.warning", "Md.Callout.caution" };
@@ -71,7 +75,29 @@
         prefsKey = BrowserStorageKey.ForUser("toolbox.agentWork.prefs.v1", CurrentUser.UserId),
         jiraKey = BrowserStorageKey.ForUser("toolbox.agentWork.jira.v2", CurrentUser.UserId),
         filesUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.FilesHtml),
-        token = Antiforgery.GetAndStoreTokens(Context).RequestToken,
+        token,
+        jira = hasJira ? new
+        {
+            browseBase = Model.JiraBaseUrl!.TrimEnd('/'),
+            token,
+            // Working hours and days off are those of the Schedule screen; only read here.
+            scheduleKey = BrowserStorageKey.ForUser("toolbox.jiraSchedule.prefs.v1", CurrentUser.UserId),
+            dataUrl = Url.Action("Data", "JiraRequests"),
+            historyUrl = Url.Action("History", "JiraRequests"),
+            subtaskFormUrl = Url.Action("SubtaskForm", "JiraRequests"),
+            subtaskUrl = Url.Action("Subtask", "JiraRequests"),
+            scheduleUrl = Url.Action("Data", "JiraSchedule"),
+            saveUrl = Url.Action("Save", "JiraSchedule"),
+            logFormUrl = Url.Action("LogForm", "JiraRequests"),
+            logDayUrl = Url.Action("LogDay", "JiraRequests"),
+            logUrl = Url.Action("Worklog", "JiraRequests"),
+            logDeleteUrl = Url.Action("DeleteWorklog", "JiraRequests"),
+            loginUrl = Url.RouteUrl(ToolboxRouteSlugs.RouteNames.SettingsHtml),
+            maxLogIssues = JiraWorklogService.MaxIssues,
+            maxLogComment = JiraWorklogService.MaxCommentLength,
+            maxTitleLength = JiraSubtaskService.MaxTitleLength,
+            text = requests.Select(k => (Key: k, Name: "JiraRequests." + k)).Concat(workflow.Select(k => (Key: k, Name: "JiraWorkflow." + k))).ToDictionary(x => x.Key, x => T[x.Name].Value)
+        } : null,
         text = keys.ToDictionary(k => k, k => T["AgentWork." + k].Value),
         markdown = markdown.ToDictionary(k => k, k => T["Files." + k].Value)
     };
@@ -123,6 +149,7 @@
         <div class="aw-counts" role="group" aria-label="@T["AgentWork.Counts"]" data-aw-counts></div>
         <div class="aw-body" data-aw-body>
             <section class="aw-list-panel" aria-label="@T["AgentWork.List"]">
+                <div class="aw-ticked" data-aw-ticked hidden></div>
                 <div class="aw-list" data-aw-list></div>
                 <div class="aw-list-foot" data-aw-foot></div>
             </section>
@@ -176,6 +203,19 @@
         </div>
     </div>
 
+    <div class="modal fade aw-dialog" tabindex="-1" id="aw-jira-modal" aria-labelledby="aw-jira-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="aw-jira-title" data-aw-jira-title></h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@T["Action.Close"]"></button>
+                </div>
+                <div class="modal-body aw-hook-body" data-aw-jira-body></div>
+                <div class="modal-footer" data-aw-jira-foot></div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade aw-dialog" tabindex="-1" id="aw-hook-modal" aria-labelledby="aw-hook-title" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
@@ -193,6 +233,7 @@
 @if (hasJira)
 {
     <partial name="_JiraMoveDialog" model="Model.JiraBaseUrl" />
+    <partial name="~/Views/JiraRequests/_LogDialog.cshtml" />
 }
 
 <script id="agent-work-config" type="application/json">@Html.Raw(JsonSerializer.Serialize(config))</script>
@@ -206,12 +247,17 @@
         <partial name="_KendoScripts" />
         <partial name="_JiraCatalogScript" model="Model.JiraBaseUrl" />
         <partial name="_JiraIssueView" />
+        <script src="~/js/jira-request-rules.js" asp-append-version="true"></script>
+        <script src="~/js/jira-schedule-rules.js" asp-append-version="true"></script>
         <script src="~/js/jira-move.js" asp-append-version="true"></script>
+        <script src="~/js/jira-subtask.js" asp-append-version="true"></script>
+        <script src="~/js/jira-worklog.js" asp-append-version="true"></script>
     }
     <script src="~/vendor/highlightjs/js/highlight.min.js" asp-append-version="true"></script>
     <script src="~/vendor/markdown-it/markdown-it.min.js" asp-append-version="true"></script>
     <script src="~/js/files/files-markdown.js" asp-append-version="true"></script>
     <script src="~/js/agent-work-rules.js" asp-append-version="true"></script>
+    <script src="~/js/agent-work-jira.js" asp-append-version="true"></script>
     <script src="~/js/agent-work-issues.js" asp-append-version="true"></script>
     <script src="~/js/agent-work.js" asp-append-version="true"></script>
 }

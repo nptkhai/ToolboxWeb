@@ -316,6 +316,34 @@
         return null;
     }
 
+    /**
+     * Days for new work: the first with room for each, in the order given, never before the one ahead of
+     * it. hours: of each; null where no day of the next weeks takes it.
+     */
+    function placeNew(hours, tasks, context) {
+        const room = roomFor(tasks, context);
+        const to = horizon(context.today, COMPACT_WEEKS);
+        let from = context.today;
+        return hours.map((need) => {
+            const task = { open: true, need, load: need };
+            const date = need > 0 ? firstDay(task, room, from, to) : null;
+            if (date) {
+                room.put(task, date, need);
+                from = date;
+            }
+            return date;
+        });
+    }
+
+    /** The days that new work ([{ date, hours }]) fills beyond their hours: [{ date, hours, limit }]; limit 0 is a day off. */
+    function fullDays(added, tasks, context) {
+        const room = roomFor(tasks, context);
+        added.forEach((x) => room.put({ open: true }, x.date, x.hours));
+        return Array.from(new Set(added.map((x) => x.date))).sort()
+            .map((date) => ({ date, hours: room.loads.get(date), limit: isWorkday(date, context.settings) ? room.limit : 0 }))
+            .filter((x) => !fits(x.hours, x.limit));
+    }
+
     const movable = (task) => task.open && !task.locked && !task.waiting && !task.held && task.estimated;
 
     // ---------------------------------------------------------------- the two ways of planning
@@ -453,6 +481,6 @@
         DEFAULTS, GROUPS, LATE_KINDS, addDays, weekday, monday, daysBetween, weekNumber, isDate, fixedHolidays,
         normalise, hoursPerDay, hoursAfter, isWorkday, columns, dayState, round, inDay, lateKinds, normaliseOrder, prioritise,
         HOLD_DAYS, pastOf, isRead, loggedOn, canLog, heldFor, pastRoom, pastRefusal, isOpenDay, fillCandidates, suggestFill, logReminders, weekLoad,
-        roomFor, horizon, movable, ofEarlierWeek, autoPlan, compactPlan, parentDues, pastParent, writtenHours
+        roomFor, placeNew, fullDays, horizon, movable, ofEarlierWeek, autoPlan, compactPlan, parentDues, pastParent, writtenHours
     };
 });

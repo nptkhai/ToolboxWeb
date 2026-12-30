@@ -7,7 +7,8 @@
 // in Claude Code with the command copied from here; what its sessions do comes from its hooks
 // (AgentHookSetup), asked for every few seconds. The next step can also be run from here
 // (AgentRunWorker): then the AI's questions are answered here too. While the page is on screen it asks every few seconds whether a file changed. Jira is
-// read by the Sync button, and once by itself the first time; its statuses stay in this browser.
+// read by the Sync button, and once by itself the first time; its statuses stay in this browser. What is
+// written to Jira (subtasks, work logs, a status) is in agent-work-jira.js.
 (function (window, document) {
     'use strict';
 
@@ -61,7 +62,7 @@
         detail: null, detailError: '', changes: new Map(), doc: null, seen: new Map(), syncing: false,
         drafts: new Map(), read: new Set(), lines: null, failing: null, asking: null, sendingFiles: false, saving: false,
         live: { version: '', sessions: [], lastSignalAt: null, runs: [], paused: null }, hook: null, timeline: null, started: false,
-        runner: null, reply: new Map(), sending: false, compare: null, compareError: ''
+        runner: null, reply: new Map(), sending: false, compare: null, compareError: '', ticked: new Set()
     };
 
     const request = (path, body) => J.request('/AgentWork/' + path, body, { token: config.token });
@@ -74,11 +75,40 @@
     const jiraOf = (row) => jira.issues[row.key] || (jira.asked.includes(row.key) ? GONE : null);
     // state.files: the issues that have files, all of them. state.rows: what is listed.
     const merge = () => { if (state.files) state.rows = rules.mergeRows(state.files, jira.listed, Object.fromEntries(jira.listed.map((key) => [key, jira.issues[key]?.summary])), issues.choices, prefs.workflow, Boolean(jira.jql)); };
+    const jiraPart = config.jiraBase ? window.ToolboxAgentWorkJira.create({ config, jiraOf, titleOf: (row) => titleOf(row), madeOf: (key) => prefs.made?.[key], onMade, markDone, onWritten }) : null;
     const issues = window.ToolboxAgentWorkIssues.create({
-        config, prefs, savePrefs, request, jiraOf, runner: () => state.runner, liveOf: (row) => liveOf(row), canRun: (row) => canRun(row), startRun: (body) => startRun(body),
+        config, prefs, savePrefs, request, jiraOf, mover: () => jiraPart?.mover, runner: () => state.runner, liveOf: (row) => liveOf(row), canRun: (row) => canRun(row), startRun: (body) => startRun(body),
         onChange(force) { merge(); render(!force && issues.isBusy()); },
         onFrom() { syncJira(true); }
     });
+    function onMade(key, made) {
+        prefs.made = { ...prefs.made, [key]: { ...prefs.made?.[key], ...made } };
+        savePrefs();
+        render();
+    }
+
+    async function markDone(keys) {
+        const rows = keys.map(rowOf).filter(Boolean);
+        rows.forEach((row) => state.ticked.delete(row.key));
+        for (const row of rows) await issues.choose(row, { closedAt: new Date().toISOString() });
+        if (rows.some((row) => issues.choices[row.key]?.closedAt)) Toolbox.notify(fmt(text['Settle.Done'], rows.map((x) => x.key).join(', ')), 'success');
+    }
+
+    /** What was just written is put into the last sync: a search in Jira can be a moment behind. */
+    function onWritten(parentKey, list) {
+        list.forEach((x) => {
+            const subtasks = jira.issues[parentKey]?.subtasks;
+            const now = { status: x.status, statusCategory: x.statusCategory, dueDate: x.dueDate, daysLate: x.daysLate || 0, estimateHours: x.estimateHours, loggedHours: x.loggedHours };
+            const known = x.key === parentKey ? jira.issues[x.key] : subtasks?.find((s) => s.key === x.key);
+            if (known) Object.assign(known, now);
+            else if (x.key !== parentKey) subtasks?.push({ key: x.key, summary: x.summary, assignee: x.assignee, mine: true, ...now });
+        });
+        write(config.jiraKey, jira);
+        issues.forget();
+        merge();
+        render();
+    }
+
     // "Stop following" lasts until one of the issue's files changes.
     const isHidden = (row) => prefs.hidden[row.key] === row.changedAt;
     const liveOf = (row) => rules.liveOf(state.live.sessions, row.key, new Date(), state.live.runs, (id) => prefs.seenRuns.includes(id));
@@ -205,13 +235,14 @@
         const old = row.isNew ? jiraOf(row)?.daysLate > 0 : groupOf(row) === 'you' && rules.daysSince(row.changedAt, new Date()) >= 3;
         const picked = row.key === state.picked;
         const at = jiraOf(row);
-        return `<button type="button" class="aw-row${picked ? ' is-selected' : ''}" data-aw-pick="${esc(row.key)}"${picked ? ' aria-current="true"' : ''}>
+        const line = (html) => (groupOf(row) === 'closed' ? html : `<div class="aw-line"><label class="aw-tick"><input class="form-check-input" type="checkbox" value="${esc(row.key)}" data-aw-tick aria-label="${t('Tick', row.key)}"${state.ticked.has(row.key) ? ' checked' : ''}></label>${html}</div>`);
+        return line(`<button type="button" class="aw-row${picked ? ' is-selected' : ''}" data-aw-pick="${esc(row.key)}"${picked ? ' aria-current="true"' : ''}>
             <span class="aw-row-icon is-${tone}">${icon(name)}</span>
             <span class="aw-row-main">
                 <span class="aw-row-top"><span class="aw-key">${esc(row.key)}</span><span class="aw-row-need">${esc(needOf(row, reason))}</span><span class="aw-row-age${old ? ' is-old' : ''}">${esc(ageOf(row))}</span></span>
                 <span class="aw-row-title">${esc(titleOf(row))}</span>
                 <span class="aw-row-meta">${at?.status ? `<span>${esc(at.status)}</span>` : ''}${issues.rowHtml(row)}${row.sources.length ? `<span>${esc(row.sources.join(', '))}</span>` : ''}${flowTag(row)}${row.isNew ? '' : mini(row)}</span>
-            </span></button>`;
+            </span></button>`);
     }
 
     const empty = (name, message, action) => `<div class="tbx-empty"><span class="tbx-empty-icon">${icon(name, 20)}</span><p class="tbx-empty-text">${message}</p>${action || ''}</div>`;
@@ -229,6 +260,7 @@
         const rows = shown();
         const top = box.scrollTop;
         const focused = document.activeElement?.closest?.('[data-aw-list] [data-aw-pick]')?.dataset.awPick;
+        const ticking = document.activeElement?.matches?.('[data-aw-tick]') && document.activeElement.value;
         const filtered = Boolean(state.filter || state.query || prefs.sources.length);
         box.innerHTML = rules.GROUPS.filter((group) => (state.filter ? group === state.filter : group !== 'closed' || state.closed)).map((group) => {
             const own = sorted(rows.filter((x) => groupOf(x) === group));
@@ -236,9 +268,22 @@
         }).join('') || empty('circle-check', t(filtered ? 'List.NoMatch' : 'List.Empty'), filtered ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-aw-act="clear">${t('ClearFilters')}</button>` : '');
         box.scrollTop = top;
         if (focused) box.querySelector(`[data-aw-pick="${focused}"]`)?.focus({ preventScroll: true });
+        if (ticking) box.querySelector(`[data-aw-tick][value="${ticking}"]`)?.focus({ preventScroll: true });
+        renderTicked();
         const closed = rows.filter((x) => groupOf(x) === 'closed').length;
         el('foot').innerHTML = (closed && !state.filter ? `<button type="button" class="btn btn-link" data-aw-act="closed">${t(state.closed ? 'List.HideClosed' : 'List.ShowClosed', closed)}</button>` : '')
             + (state.skipped ? `<span>${t('List.Skipped', state.skipped)}</span>` : '') + (jira.truncated ? `<span>${t('From.Truncated')}</span>` : '') + jira.warnings.map((x) => `<span>${esc(x)}</span>`).join('');
+    }
+
+    /** The issues ticked in the list, also those a filter hides now. */
+    function renderTicked() {
+        const open = new Set(state.rows.filter((x) => groupOf(x) !== 'closed').map((x) => x.key));
+        state.ticked.forEach((key) => { if (!open.has(key)) state.ticked.delete(key); });
+        const count = state.ticked.size;
+        const seen = all('[data-aw-tick]:checked').length;
+        const box = el('ticked');
+        box.hidden = !count;
+        box.innerHTML = count ? `<span role="status">${t('Ticked', count)}${seen < count ? ` ${t('Ticked.Hidden', count - seen)}` : ''}</span><span class="tbx-toolbar-spacer"></span>${button('settleticked', t('Settle'), 'check')}${button('untick', t('Ticked.Clear'), 'x')}` : '';
     }
 
     function renderBoard() {
@@ -884,6 +929,7 @@
             <ol class="aw-stepper" aria-label="${t('Stepper')}">${(rules.shownOf(row, at, liveOf(row))?.map((s) => ({ ...s, name: t(`Step.${row.workflow}.${s.label}`) })) || rules.stagesOf(row, at, liveOf(row)).map((s, n) => ({ ...s, label: n + 1, name: t('Stage.' + s.id) }))).map((s) => `<li class="aw-stage is-${s.state}${s.now ? ' is-now' : ''}${s.now || s.state === 'done' ? ' is-reached' : ''}"${s.now ? ' aria-current="step"' : ''}><span class="aw-stage-dot">${s.state === 'done' ? icon('check', 14) : s.state === 'err' ? icon('x', 14) : s.label}</span><span class="aw-stage-name">${s.name}</span><span class="aw-stage-by">${t('By.' + s.by)}</span></li>`).join('')}</ol>
             ${groupOf(row) === 'closed' || openRun(row) ? '' : issues.barHtml(row)}
             ${nowHtml(row, detail?.dossier)}
+            ${groupOf(row) === 'closed' ? '' : issues.proposalHtml(row, detail?.dossier)}
             ${rules.isLater(at) && !row.isNew && (row.lastFailed || row.mineFailed) ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('OldFail')}</span></p>` : ''}
             ${row.problems.length && reasonOf(row) !== 'unread' ? `<p class="aw-warn aw-problems">${icon('triangle-alert')}<span>${row.problems.map((x) => t('Problem.' + x)).join('<br>')}</span></p>` : ''}
             <div class="aw-tabs" role="tablist" aria-label="${t('Tabs')}">${tabsOf(row).map((id) => `<button type="button" class="aw-tab" role="tab" data-aw-tab="${id}" aria-selected="${id === tab}">${t('Tab.' + id)}${counts[id] ? ` <span class="aw-tab-count${counts[id][1]}">${counts[id][0]}</span>` : ''}</button>`).join('')}</div>
@@ -1088,6 +1134,11 @@
         }
     }
 
+    async function settle(rows) {
+        if (jiraPart) jiraPart.openSettle(rows);
+        else if (await Toolbox.confirm({ title: rows.length > 1 ? fmt(text['Settle.TitleMany'], rows.length) : fmt(text['Settle.Title'], rows[0].key), message: text['Settle.Message'], okText: text.Settle, tone: 'primary' })) await markDone(rows.map((x) => x.key));
+    }
+
     async function act(name) {
         const cut = name.indexOf(':');
         const verb = cut < 0 ? name : name.slice(0, cut);
@@ -1137,7 +1188,9 @@
         else if (verb === 'detail') { await loadDetail(row.key); renderDetail(); }
         else if (verb === 'hide') { prefs.hidden[row.key] = row.changedAt; savePrefs(); render(); }
         else if (verb === 'unhide') { delete prefs.hidden[row.key]; savePrefs(); render(); }
-        else if (verb === 'settle') { if (await Toolbox.confirm({ title: fmt(text['Settle.Title'], row.key), message: text['Settle.Message'], okText: text.Settle, tone: 'primary' })) await issues.choose(row, { closedAt: new Date().toISOString() }); }
+        else if (verb === 'settle' || verb === 'settleticked') await settle(verb === 'settle' ? [row] : state.rows.filter((x) => state.ticked.has(x.key)));
+        else if (verb === 'untick') { state.ticked.clear(); renderList(); }
+        else if (verb === 'make') jiraPart?.openSubtasks(row, state.detail.dossier);
         else if (verb === 'reopen') await issues.choose(row, { closedAt: null });
         else if (verb.startsWith('setup')) setupAct(verb);
     }
@@ -1168,6 +1221,10 @@
     });
 
     document.addEventListener('change', (event) => {
+        if (event.target.matches('[data-aw-tick]')) {
+            state.ticked[event.target.checked ? 'add' : 'delete'](event.target.value);
+            renderTicked();
+        }
         if (event.target.matches('[data-aw-pick-answer]')) {
             const run = openRun(rowOf(state.picked));
             const n = event.target.dataset.awPickAnswer;
