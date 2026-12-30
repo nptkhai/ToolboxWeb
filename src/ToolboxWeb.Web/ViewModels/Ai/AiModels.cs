@@ -36,6 +36,13 @@ public sealed class AiRules
 
     /// <summary>A message next to the clock when an agent asks, is done or fails; changed by AgentWorkService only.</summary>
     public bool AgentNotify { get; set; } = true;
+
+    /// <summary>How many issues the AI works on at the same time; changed by AgentRunService only.</summary>
+    public int AgentParallel { get; set; } = 2;
+
+    /// <summary>Repository → whether an issue gets a copy of its own. One that is missing gets one unless it is huge (GitWorktrees.IsHuge).</summary>
+    public Dictionary<string, bool> AgentSplit { get; set; } = [];
+    public const int MaxAgentParallel = 4;
 }
 
 /// <summary>Toolkit's MCP server (Services/Ai/Mcp). It also needs <see cref="AiRules.Enabled"/>: one switch stops everything.</summary>

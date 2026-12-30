@@ -50,7 +50,8 @@ public sealed record AgentWorkChange(GitFile File, bool? InScope, IReadOnlyList<
 public sealed record AgentWorkCommit(string Hash, DateTime At, string Subject, IReadOnlyList<AgentWorkChange> Files);
 
 /// <param name="Branch">Null when the repository is not in the workspace or git cannot read it.</param>
-public sealed record AgentWorkRepo(string Repo, string? Branch, IReadOnlyList<AgentWorkChange> Files, IReadOnlyList<AgentWorkCommit> Commits);
+/// <param name="IsOwn">The open changes are those of the issue's own copy.</param>
+public sealed record AgentWorkRepo(string Repo, string? Branch, IReadOnlyList<AgentWorkChange> Files, IReadOnlyList<AgentWorkCommit> Commits, bool IsOwn = false);
 
 public sealed record AgentWorkCheck(string Workspace, IReadOnlyList<WorkspaceCheckItem> Items);
 
@@ -130,7 +131,64 @@ public sealed record AgentWorkRun(
 
 /// <param name="Repos">The repositories of the work folder.</param>
 /// <param name="Workflows">The ones whose prompts are in the work folder.</param>
-public sealed record AgentWorkRunner(AgentRunner Program, IReadOnlyList<string> Repos, string? Paused, IReadOnlyList<string> Workflows);
+/// <param name="Parallel">How many issues are worked on at once.</param>
+/// <param name="Splits">Which repositories an issue gets a copy of its own of.</param>
+public sealed record AgentWorkRunner(AgentRunner Program, IReadOnlyList<string> Repos, string? Paused, IReadOnlyList<string> Workflows, int Parallel, IReadOnlyList<AgentWorkSplit> Splits);
+
+/// <param name="IsHuge">A copy takes many minutes; without a choice of the person it gets none.</param>
+public sealed record AgentWorkSplit(string Repo, bool Split, bool IsHuge);
+
+public sealed class AgentWorkSettingsRequest
+{
+    public int Parallel { get; set; }
+
+    /// <summary>The repositories an issue gets a copy of its own of.</summary>
+    public List<string>? Split { get; set; }
+}
+
+/// <summary>An issue's own copy of a repository.</summary>
+/// <param name="From">The branch it was made from.</param>
+/// <param name="ReturnedTo">The branch its changes were brought to; null while they were not.</param>
+/// <param name="IsNewer">It was worked on after that.</param>
+/// <param name="NotCommitted">Files that were brought back and are in no commit as they were.</param>
+public sealed record AgentWorkBranch(string Repo, string Folder, string From, IReadOnlyList<AgentWorkBranchFile> Files, string? ReturnedTo, DateTime? ReturnedAt, bool IsNewer, IReadOnlyList<string> NotCommitted);
+
+public sealed record AgentWorkBranchFile(string Path, bool InScope);
+
+/// <param name="Done">False: nothing was changed, <paramref name="Repos"/> says what would be or what is in the way.</param>
+public sealed record AgentWorkReturn(bool Done, IReadOnlyList<AgentWorkReturnRepo> Repos);
+
+/// <param name="Into">The branch the person is on now.</param>
+/// <param name="Problem">"conflict", "dirty", "busy", "none", or null when it can be done.</param>
+/// <param name="Files">What it touches there, or with a problem what is in the way.</param>
+/// <param name="Changes">Everything the copy changed.</param>
+/// <param name="Picked">What of it is brought back.</param>
+public sealed record AgentWorkReturnRepo(string Repo, string From, string Into, string? Problem, IReadOnlyList<string> Files, IReadOnlyList<AgentWorkBranchFile> Changes, IReadOnlyList<string> Picked);
+
+public sealed class AgentWorkReturnRequest
+{
+    public string? Key { get; set; }
+
+    /// <summary>Repository → files to bring back; null takes those of the scope.</summary>
+    public Dictionary<string, List<string>>? Files { get; set; }
+
+    /// <summary>False only tries.</summary>
+    public bool Apply { get; set; }
+}
+
+public sealed class AgentWorkRemoveRequest
+{
+    public string? Key { get; set; }
+
+    /// <summary>Also when the changes are in no commit.</summary>
+    public bool Anyway { get; set; }
+}
+
+public sealed class AgentWorkBranchRequest
+{
+    public string? Key { get; set; }
+    public string? Repo { get; set; }
+}
 
 /// <param name="From">Issues begun since then (UTC); null for all.</param>
 /// <param name="Enough">So many verified issues on each side before the figures say something.</param>

@@ -12,9 +12,10 @@ public sealed record RepositoryPicture(string Head, IReadOnlyDictionary<string, 
 
 /// <param name="Repos">Null for a repository git could not read.</param>
 /// <param name="Tasks">Every file of TASK and right in the work folder: path from there → size and time.</param>
-public sealed record WorkspacePicture(IReadOnlyDictionary<string, RepositoryPicture?> Repos, IReadOnlyDictionary<string, string> Tasks);
+/// <param name="Copies">The issue's own copies of repositories (<see cref="GitWorktrees"/>), by the name of the repository.</param>
+public sealed record WorkspacePicture(IReadOnlyDictionary<string, RepositoryPicture?> Repos, IReadOnlyDictionary<string, string> Tasks, IReadOnlyDictionary<string, RepositoryPicture?> Copies);
 
-/// <param name="Place">"scope", "outside" (a repository), "issue" (the issue's own folder), "rules" (what all issues share) or "other" (another issue's folder).</param>
+/// <param name="Place">"scope", "outside" (a repository), "issue" (the issue's own folder), "rules" (what all issues share), "other" (another issue's folder) or "unsure" (a repository where another run or the person was at work too).</param>
 /// <param name="Change">"changed", "added", "deleted", "undone" (an open change of before is gone), or "git" for a commit, branch or stash that moved.</param>
 /// <param name="Named">A command of the run names the file, so the run most likely changed it.</param>
 public sealed record WorkspaceChange(string Repo, string Path, string Place, string Change, bool Named);
@@ -28,14 +29,16 @@ public sealed class WorkspacePictures(IGitReader git)
 {
     private const int MaxHashed = 20_000_000;
 
-    public async Task<WorkspacePicture> TakeAsync(string root, CancellationToken cancellationToken)
+    /// <param name="copies">Repository → folder of the issue's own copy.</param>
+    public async Task<WorkspacePicture> TakeAsync(string root, IReadOnlyDictionary<string, string> copies, CancellationToken cancellationToken)
     {
         var repos = new ConcurrentDictionary<string, RepositoryPicture?>(StringComparer.OrdinalIgnoreCase);
-        var reading = Parallel.ForEachAsync(AgentWorkspace.PlacesOf(root).Repos, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = cancellationToken },
-            async (repo, token) => repos[repo] = await RepositoryAsync(Path.Combine(root, repo), token));
+        var own = new ConcurrentDictionary<string, RepositoryPicture?>(StringComparer.OrdinalIgnoreCase);
+        var reading = Parallel.ForEachAsync(AgentWorkspace.PlacesOf(root).Repos.Select(x => (Name: x, Folder: Path.Combine(root, x), To: repos)).Concat(copies.Select(x => (Name: x.Key, Folder: x.Value, To: own))), new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = cancellationToken },
+            async (repo, token) => repo.To[repo.Name] = await RepositoryAsync(repo.Folder, token));
         var tasks = Task.Run(() => Files(root), cancellationToken);
         await Task.WhenAll(reading, tasks);
-        return new WorkspacePicture(repos, tasks.Result);
+        return new WorkspacePicture(repos, tasks.Result, own);
     }
 
     private async Task<RepositoryPicture?> RepositoryAsync(string folder, CancellationToken cancellationToken)
@@ -101,20 +104,23 @@ public sealed class WorkspacePictures(IGitReader git)
     /// <param name="scope">The approved files: repository and path.</param>
     /// <param name="issueFolder">The issue's folder, from the work folder on.</param>
     /// <param name="commands">The texts of the run's shell commands.</param>
-    public static IReadOnlyList<WorkspaceChange> Compare(WorkspacePicture before, WorkspacePicture after, IReadOnlyList<DossierPath> scope, string issueFolder, IReadOnlyList<string> commands)
+    /// <param name="isShared">Another run was at work at the same time.</param>
+    public static IReadOnlyList<WorkspaceChange> Compare(WorkspacePicture before, WorkspacePicture after, IReadOnlyList<DossierPath> scope, string issueFolder, IReadOnlyList<string> commands, bool isShared = false)
     {
         var changes = new List<WorkspaceChange>();
         bool Named(string path) => Path.GetFileName(path.Replace('/', '\\')) is { Length: > 0 } name && commands.Any(x => x.Contains(name, StringComparison.OrdinalIgnoreCase));
-        foreach (var (repo, now) in after.Repos.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        foreach (var (repo, now, own) in after.Copies.Select(x => (x.Key, x.Value, true)).Concat(after.Repos.Select(x => (x.Key, x.Value, false))).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-            if (now is null || !before.Repos.TryGetValue(repo, out var old) || old is null)
+            if (now is null || !(own ? before.Copies : before.Repos).TryGetValue(repo, out var old) || old is null)
             {
                 continue;
             }
 
+            // The person goes on in their own copy while the AI works in the issue's: only what a command names is held against the run.
+            var isUnsure = !own && (isShared || after.Copies.ContainsKey(repo));
             if (old.Head != now.Head)
             {
-                changes.Add(new WorkspaceChange(repo, string.Empty, "outside", "git", commands.Any(x => x.Contains("git", StringComparison.OrdinalIgnoreCase))));
+                changes.Add(new WorkspaceChange(repo, string.Empty, isUnsure ? "unsure" : "outside", "git", commands.Any(x => x.Contains("git", StringComparison.OrdinalIgnoreCase))));
             }
 
             foreach (var path in old.Files.Keys.Union(now.Files.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
@@ -126,8 +132,8 @@ public sealed class WorkspacePictures(IGitReader git)
                     continue;
                 }
 
-                var inScope = scope.Any(x => x.Kind == DossierPath.File && (x.Repo.Length == 0 || x.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)) && x.Path.Replace('\\', '/').Equals(path, StringComparison.OrdinalIgnoreCase));
-                changes.Add(new WorkspaceChange(repo, path, inScope ? "scope" : "outside", state is null ? "undone" : state.EndsWith(" -", StringComparison.Ordinal) ? "deleted" : state.StartsWith('?') ? "added" : "changed", Named(path)));
+                var inScope = (own || !after.Copies.ContainsKey(repo)) && scope.Any(x => x.Kind == DossierPath.File && (x.Repo.Length == 0 || x.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)) && x.Path.Replace('\\', '/').Equals(path, StringComparison.OrdinalIgnoreCase));
+                changes.Add(new WorkspaceChange(repo, path, inScope ? "scope" : isUnsure && !Named(path) ? "unsure" : "outside", state is null ? "undone" : state.EndsWith(" -", StringComparison.Ordinal) ? "deleted" : state.StartsWith('?') ? "added" : "changed", Named(path)));
             }
         }
 

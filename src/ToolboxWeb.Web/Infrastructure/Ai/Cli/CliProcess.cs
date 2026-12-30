@@ -26,7 +26,8 @@ internal static class CliProcess
     private static readonly HashSet<string> KeptVariables = new(StringComparer.OrdinalIgnoreCase) { "CODEX_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH" };
 
     /// <param name="onLine">Sees each line of output; false stops the program at once.</param>
-    public static async Task<CliOutput> RunAsync(string program, IEnumerable<string> arguments, string? input, string folder, Func<string, bool>? onLine, CancellationToken cancellationToken)
+    /// <param name="environment">Variables for this program alone.</param>
+    public static async Task<CliOutput> RunAsync(string program, IEnumerable<string> arguments, string? input, string folder, Func<string, bool>? onLine, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(program)
@@ -49,6 +50,11 @@ internal static class CliProcess
         foreach (var name in start.Environment.Keys.Where(IsDropped).ToList())
         {
             start.Environment.Remove(name);
+        }
+
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            start.Environment[name] = value;
         }
 
         using var process = new Process { StartInfo = start };

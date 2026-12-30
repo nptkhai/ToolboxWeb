@@ -30,10 +30,11 @@ public sealed class AgentRunBackup(DossierStore store)
 
         foreach (var file in order.Scope.Where(x => x.Repo.Length > 0))
         {
-            var source = Path.GetFullPath(Path.Combine(order.Root, file.Repo, file.Path));
-            if (FilePathGuard.IsInside(order.Root, source) && File.Exists(source))
+            var repo = order.Copies.GetValueOrDefault(file.Repo) ?? Path.Combine(order.Root, file.Repo);
+            var source = Path.GetFullPath(Path.Combine(repo, file.Path));
+            if (FilePathGuard.IsInside(repo, source) && File.Exists(source))
             {
-                Copy(new FileInfo(source), Path.Combine(target, "source", Path.GetRelativePath(order.Root, source)));
+                Copy(new FileInfo(source), Path.Combine(target, "source", file.Repo, Path.GetRelativePath(repo, source)));
             }
         }
 

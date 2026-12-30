@@ -1185,6 +1185,71 @@
     margin: 0;
 }
 
+/* The issue's own copies of repositories (agent-work-branches.js). */
+.aw-branch {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    display: grid;
+    gap: var(--space-2);
+    margin: 0 var(--space-4) var(--space-3);
+    padding: var(--space-3);
+}
+
+    .aw-branch > .aw-h {
+        align-items: center;
+        display: flex;
+        gap: var(--space-2);
+        margin: 0;
+    }
+
+    .aw-branch ul {
+        display: grid;
+        font-size: var(--text-sm);
+        gap: var(--space-1);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .aw-branch li {
+        align-items: baseline;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-3);
+    }
+
+.aw-branch-repo,
+.aw-branch-problem,
+.aw-splits {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.aw-branch-repo {
+    border-top: 1px solid var(--line);
+    padding-top: var(--space-3);
+}
+
+    .aw-branch-repo label {
+        align-items: baseline;
+        display: flex;
+        gap: var(--space-2);
+        min-width: 0;
+    }
+
+.aw-splits > div {
+    display: grid;
+    gap: var(--space-1) var(--space-4);
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.aw-splits label {
+    align-items: baseline;
+    display: flex;
+    gap: var(--space-2);
+}
+
 /* Files of the person for the AI: dropped, pasted or picked. */
 .aw-drop {
     align-items: center;

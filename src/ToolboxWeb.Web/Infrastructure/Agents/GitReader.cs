@@ -45,11 +45,14 @@ public sealed partial class GitReader : IGitReader
     private static readonly string[] Quiet = ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "-c", "color.ui=false"];
     private static readonly string[] Diff = ["--no-ext-diff", "--no-textconv", "--no-color", "-M", "-U3"];
 
-    private readonly Lazy<string?> _program = new(Find);
+    private static readonly Lazy<string?> Found = new(Find);
+
+    /// <summary>The person's own git; null without one.</summary>
+    internal static string? Program => Found.Value;
 
     public async Task<GitChanges> ReadAsync(string repository, IReadOnlyList<string> files, string issueKey, CancellationToken cancellationToken)
     {
-        if (_program.Value is null)
+        if (Program is null)
         {
             throw new AiException(AiErrorKind.CliMissing);
         }
@@ -67,7 +70,7 @@ public sealed partial class GitReader : IGitReader
     }
 
     public async Task<GitStatus?> StatusAsync(string repository, CancellationToken cancellationToken) =>
-        _program.Value is null ? null : await RunAsync(repository, ["status", "--porcelain=v2", "--branch", "--show-stash", "-z", "--untracked-files=all", "--no-renames"], cancellationToken) is { } text ? ParseStatus(text) : null;
+        Program is null ? null : await RunAsync(repository, ["status", "--porcelain=v2", "--branch", "--show-stash", "-z", "--untracked-files=all", "--no-renames"], cancellationToken) is { } text ? ParseStatus(text) : null;
 
     /// <summary>Reads "status --porcelain=v2 -z --no-renames".</summary>
     internal static GitStatus ParseStatus(string text)
@@ -243,7 +246,7 @@ public sealed partial class GitReader : IGitReader
     /// <summary>Null when git refuses: no repository, no commit yet.</summary>
     private async Task<string?> RunAsync(string repository, IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
-        var output = await CliProcess.RunAsync(_program.Value!, Quiet.Concat(arguments), null, repository, null, cancellationToken);
+        var output = await CliProcess.RunAsync(Program!, Quiet.Concat(arguments), null, repository, null, cancellationToken);
         return output.ExitCode == 0 ? output.Text : null;
     }
 

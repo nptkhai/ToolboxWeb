@@ -45,10 +45,26 @@ Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md) (section 14 is the current plan, o
 
 ## Runs
 
-- **Runs** (stage 3): `AgentRunWorker` runs one order after the other with `claude -p`: copies the files, looks at every repository and TASK (`WorkspacePictures`), sends the workflow's own short command over standard input, looks again and reports what changed outside the scope.
+- **Runs** (stage 3): `AgentRunWorker` runs a few issues at a time (`AiRules.AgentParallel`, 2 unless the person picks 1 to 4) with `claude -p`: copies the files, looks at every repository and TASK (`WorkspacePictures`), sends the workflow's own short command over standard input, looks again and reports what changed outside the scope.
 - Rules that must hold: `AgentRunGuard` answers every tool call through the run's own hook with `onFailure: "block"` (so Claude Code ≥ `AgentRunProgram.Needed`; never lower it), anything but 200 stops the call; files are written in the issue's folder, and in the Scope Lock only for the approval (`4 approve`, `2b approve`); git only looks; Toolkit reports stray changes and never undoes them.
 - Never start a run with `bypassPermissions`.
 - Tests play Claude Code with `tests/FakeCli` over real HTTP; a real program is tried with `Desktop:ClaudeProgram`, `Desktop:ClaudeModel` and a made-up work folder.
+
+- An issue has one run at a time, and so has a repository that is used without a copy (`AgentRunOrder.Whole`). An order that has to wait lets the others pass; a usage limit stops everything that has not begun.
+- What changed in a repository where another run or the person was at work too is "unsure": shown, but it neither stops a batch nor warns. Only what a command of the run names is held against it.
+
+## Copies of an issue
+
+- When code is approved, each repository of the scope gets a git worktree for the issue: `<work folder>.wt/<KEY>/<repo>` on the branch `ai/<KEY>`, from the commit the person stands on (owner decision 2026-12-30). Every later step works there; `CopiesText` tells the AI, and the guard refuses the person's own copy.
+- `GitWorktrees` is the only place that writes with git, and only for the approval of code and for the buttons "Bring to my branch" and "Delete the copy". It never commits on a branch, never pushes, runs none of the repository's hooks. The AI still only looks with git.
+- Bringing back is tried first (`merge-tree`) and then done by `read-tree -m -u`, which refuses the whole of it when a touched file has open changes. All repositories or none. The result stands staged and not committed (owner decision 2026-12-30); a patch is kept in `agent-backup`.
+- Files outside the scope are not picked unless the person ticks them.
+- A copy goes without a warning only when all of its changes are in commits of the person; else the dialog says what is lost, and a patch is kept.
+- `packages` and `node_modules` at the root are junctions to the person's own. They are unlinked before anything is deleted: deleting through a junction deletes the real folder. Never delete a copy any other way than `GitWorktrees`.
+- Files of the scope that have open changes in the person's copy stop the approval: the copy would not have them. Code that was begun in the person's copy is finished there.
+- `AgentIssue.Branches` only says from which commit a copy was made and when it was brought back; whether it is there says the folder.
+- A repository with more than some 40,000 files gets no copy unless the person turns it on ("How to run", `AiRules.AgentSplit`): a copy of 60,800 files took 6.5 minutes, one of 18,600 took 19 seconds.
+- A fresh copy has no `bin`: a project that takes a DLL from the `bin` of another one builds only after that one.
 
 ## Three workflows
 
@@ -90,9 +106,9 @@ Also read: [AI_WORK_PLAN](../AI_WORK_PLAN.md) (section 14 is the current plan, o
 ## Groups, git and Jira
 
 - Which group and stage an issue is in is decided by `agent-work-rules.js` in the browser; change it only together with `tests/js/agent-work-rules.test.js`.
-- Git is only read (`GitReader`: `--no-optional-locks`, no external diff or textconv, merges left out).
+- For looking, git is only read (`GitReader`: `--no-optional-locks`, no external diff or textconv, merges left out).
 - Jira is read by the "Sync" button and when the person applies another query; only the first visit of a folder reads it by itself.
 
 ## Checks
 
-- `Infrastructure/Agents`, `Services/Agents` or `Content/js/agent-work-rules.js` change: `dotnet test tests/ToolboxWeb.Tests/ToolboxWeb.Tests.csproj --filter "FullyQualifiedName~Dossier|FullyQualifiedName~Agent"` and `node --test tests/js/agent-work-rules.test.js` pass. Try it on a real workspace only for reading; writing is tried on a copy.
+- `Infrastructure/Agents`, `Services/Agents` or `Content/js/agent-work-rules.js` change: `dotnet test tests/ToolboxWeb.Tests/ToolboxWeb.Tests.csproj --filter "FullyQualifiedName~Dossier|FullyQualifiedName~Agent|FullyQualifiedName~GitWorktrees"` and `node --test tests/js/agent-work-rules.test.js` pass. Try it on a real workspace only for reading; writing is tried on a copy.

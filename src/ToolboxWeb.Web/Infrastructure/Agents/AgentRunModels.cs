@@ -25,10 +25,19 @@ public static class AgentRunStates
 /// <param name="Folder">The issue's folder; Step 1 may still have to make it.</param>
 /// <param name="Scope">The approved files, for the approval only.</param>
 /// <param name="Sources">The repositories, for the files an issue begins with.</param>
+/// <param name="Whole">Repositories the run builds or writes in without a copy of its own: one run at a time.</param>
 public sealed record AgentRunOrder(
     int Id, string UserId, string Key, string Steps, string Command, string Question, string SessionId, string Root, string Folder, IReadOnlyList<DossierPath> Scope,
-    string Workflow = AgentWorkflow.DocsId, IReadOnlyList<string>? Sources = null)
+    string Workflow = AgentWorkflow.DocsId, IReadOnlyList<string>? Sources = null, IReadOnlyList<string>? Whole = null)
 {
+    private static readonly IReadOnlyDictionary<string, string> NoCopies = new Dictionary<string, string>();
+
+    /// <summary>Repositories that get a copy of their own before the run begins.</summary>
+    public IReadOnlyList<string> Split { get; init; } = [];
+
+    /// <summary>Repository → the issue's own copy of it. Known once the run begins.</summary>
+    public IReadOnlyDictionary<string, string> Copies { get; init; } = NoCopies;
+
     /// <summary>
     /// What Claude Code is given. Docs-as-State counts only a bare command as one and asks for
     /// questions itself; the other workflows take the person's words along.

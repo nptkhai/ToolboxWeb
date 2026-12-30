@@ -9,8 +9,9 @@ namespace ToolboxWeb.Web.Infrastructure.Agents;
 /// <param name="IssueFolder">The issue's own folder; it may not exist before Step 1.</param>
 /// <param name="Files">Full paths of the approved Scope Lock; empty for every step but the approval.</param>
 /// <param name="Temp">Folders for passing work, the agent's own scratch folder among them.</param>
+/// <param name="Copies">Repository → the issue's own copy of it, where its source is worked on.</param>
 /// <param name="Writer">The role that writes the files of the Scope Lock; null lets the main session do it.</param>
-public sealed record AgentRunScope(string Root, string IssueFolder, IReadOnlySet<string> Files, IReadOnlyList<string> Temp, string? Writer = null);
+public sealed record AgentRunScope(string Root, string IssueFolder, IReadOnlySet<string> Files, IReadOnlyList<string> Temp, string? Writer = null, IReadOnlyDictionary<string, string>? Copies = null);
 
 /// <param name="Decision">"deny" refuses, "ask" lets the person decide in Toolkit, "" leaves it to Claude Code's own rules.</param>
 /// <param name="Reason">For the agent: why, and that it should not look for another way.</param>
@@ -49,6 +50,11 @@ public static partial class AgentRunGuard
         {
             case "Write" or "Edit" or "MultiEdit" or "NotebookEdit":
                 var path = Text(input, "file_path") ?? Text(input, "notebook_path") ?? string.Empty;
+                if (scope.Copies?.FirstOrDefault(x => IsIn(Path.Combine(scope.Root, x.Key), path)) is { Value: { } copy })
+                {
+                    return Deny($"Không sửa bản chính của repo. Issue này có bản riêng ở {copy}: sửa tệp tương ứng trong đó.");
+                }
+
                 if (scope.Writer is { } writer && Text(body, "agent_type") != writer && scope.Files.Count > 0 && MayWrite(path, scope) && !MayWrite(path, scope with { Files = NoFiles }))
                 {
                     return Deny($"Chỉ vai {writer} được sửa mã nguồn. Giao việc này cho sub-agent {writer}, không sửa bằng cách khác.");
@@ -84,7 +90,19 @@ public static partial class AgentRunGuard
             return false;
         }
 
-        return FilePathGuard.IsInside(scope.IssueFolder, full) || scope.Files.Contains(full) || scope.Temp.Any(x => FilePathGuard.IsInside(x, full) && !FilePathGuard.IsInside(scope.Root, full));
+        return FilePathGuard.IsInside(scope.IssueFolder, full) || scope.Files.Contains(full) || scope.Temp.Any(x => FilePathGuard.IsInside(x, full) && !FilePathGuard.IsInside(scope.Root, full) && !FilePathGuard.IsInside(scope.Root + GitWorktrees.Suffix, full));
+    }
+
+    private static bool IsIn(string folder, string path)
+    {
+        try
+        {
+            return Path.IsPathFullyQualified(path) && FilePathGuard.IsInside(folder, Path.GetFullPath(path));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     internal static AgentVerdict Command(string command)

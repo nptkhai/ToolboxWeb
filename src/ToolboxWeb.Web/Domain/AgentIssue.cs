@@ -26,6 +26,9 @@ public class AgentIssue
     /// </summary>
     public int? TargetStep { get; set; }
 
+    /// <summary>The issue's own copies of repositories (JSON, a list of Infrastructure.Agents.IssueBranch); null without any.</summary>
+    public string? Branches { get; set; }
+
     /// <summary>The person is done with it, however far the AI came (UTC).</summary>
     public DateTime? ClosedAt { get; set; }
 

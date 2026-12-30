@@ -164,8 +164,8 @@ public sealed class AgentRunGuardTests
             Write("TASK/ABC-3/a.md", "1");
             Write("TASK/prompts/p.md", "1");
             var pictures = new WorkspacePictures(new GitReader());
-            var before = await pictures.TakeAsync(root, default);
-            Assert.Empty(Compare(before, await pictures.TakeAsync(root, default)));
+            var before = await pictures.TakeAsync(root, new Dictionary<string, string>(), default);
+            Assert.Empty(Compare(before, await pictures.TakeAsync(root, new Dictionary<string, string>(), default)));
 
             Write("edu/Forms/Scope.cs", "3");
             Write("edu/Forms/Other.cs", "3");
@@ -184,7 +184,7 @@ public sealed class AgentRunGuardTests
             Write("TASK/ABC-3/b.md", "22");
             File.Delete(At("TASK/prompts/p.md"));
 
-            var changes = Compare(before, await pictures.TakeAsync(root, default));
+            var changes = Compare(before, await pictures.TakeAsync(root, new Dictionary<string, string>(), default));
             Assert.Equal(
             [
                 ("edu", "Forms/Có dấu.cs", "outside", "changed", false), ("edu", "Forms/Dirty.cs", "outside", "changed", false), ("edu", "Forms/Gone.cs", "outside", "deleted", false), ("edu", "Forms/Mới.cs", "outside", "added", false),

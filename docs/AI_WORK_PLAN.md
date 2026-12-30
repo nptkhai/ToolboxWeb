@@ -439,8 +439,8 @@ Phần này thay các phần trước ở những chỗ khác nhau.
 |---|---|
 | 1. Danh sách theo Jira, thanh chạy trên issue | Xong ngày 30/12/2026 |
 | 2. Quy trình 6 và 3 bước, vai trò, chạy cụm | Xong ngày 30/12/2026 |
-| 3. Subtask và chốt xong lên Jira | Code xong ngày 30/12/2026, chờ chủ dự án thử trên Jira thật |
-| 4. Chạy song song và chia nhánh | Chưa làm |
+| 3. Subtask và chốt xong lên Jira | Xong ngày 30/12/2026 |
+| 4. Chạy song song và chia nhánh | Code xong ngày 30/12/2026, chờ chủ dự án thử |
 
 Khác với kế hoạch ở GĐ 2:
 
@@ -465,6 +465,18 @@ GĐ 3, ngoài kế hoạch:
 - Chưa làm: tạo subtask không tự chuyển trạng thái issue cha.
 
 GĐ 3 mới thử với Jira giả: tạo, chia nhỏ, điền giờ, mất kết nối giữa chừng, log giờ, chỉ đổi trạng thái, hủy. Chưa ghi gì lên Jira thật.
+
+GĐ 4, khác với kế hoạch:
+
+- Repo từ khoảng 40.000 tệp mặc định không tách bản riêng, không chỉ `portal_v2`: tạo bản riêng của `web` (60.800 tệp) mất 6,5 phút, của `edu` (18.600 tệp) mất 19 giây. Bật được từng repo ở "Cách chạy".
+- Đưa code về bằng `merge-tree` rồi `read-tree`, không dùng bản vá. Bản vá chỉ để sao lưu.
+- Tệp ngoài phạm vi không tự được đưa về; người dùng phải tick.
+
+Kết quả kiểm GĐ 4:
+
+- `edu` (bản sao của repo thật): build được project `PMT.EMS.EDU.TKB` trong bản riêng, sau khi build `PMT.EMS.Common` trước, vì project này lấy DLL từ `bin` của project kia. AI được dặn việc này.
+- Claude Code thật (model nhỏ, thư mục mẫu): hai issue cùng một repo chạy song song Bước 4 và 5, mỗi issue sửa đúng một tệp trong bản riêng, repo chính không đổi; đưa cả hai về, commit, chương trình chạy đúng.
+- Chưa kiểm: build trong bản riêng của `web`, repo frontend có `node_modules`, issue nhiều repo với Claude thật.
 
 Kết quả kiểm GĐ 1 với Jira thật (chỉ đọc, chạy bằng chính `AgentIssueService`): 155 issue của chủ dự án, khớp với cách đếm độc lập; gồm cả issue còn mở mà subtask của chủ dự án đã xong trong 90 ngày. Một số issue có hàng trăm subtask, nên phần đọc subtask tự chia nhỏ khi Jira không trả hết trong một lần.
 

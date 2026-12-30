@@ -75,9 +75,16 @@
     const jiraOf = (row) => jira.issues[row.key] || (jira.asked.includes(row.key) ? GONE : null);
     // state.files: the issues that have files, all of them. state.rows: what is listed.
     const merge = () => { if (state.files) state.rows = rules.mergeRows(state.files, jira.listed, Object.fromEntries(jira.listed.map((key) => [key, jira.issues[key]?.summary])), issues.choices, prefs.workflow, Boolean(jira.jql)); };
+    const branches = window.ToolboxAgentWorkBranches.create({
+        config, request, runner: () => state.runner, isBusy: (row) => Boolean(openRun(row)),
+        onChange(moved) { if (moved) state.changes.delete(state.picked); if (state.rows) render(isTyping()); },
+        onRunner(answer) { state.runner = answer; Toolbox.notify(text['Settings.Saved'], 'success'); loadLive(); }
+    });
+    /** The copies are read again after a run and after a change of the files. */
+    const branchStamp = (row) => { const last = state.live.runs.find((x) => x.key === row.key); return `${row.changedAt}|${last ? last.id + last.state : ''}`; };
     const jiraPart = config.jiraBase ? window.ToolboxAgentWorkJira.create({ config, jiraOf, titleOf: (row) => titleOf(row), madeOf: (key) => prefs.made?.[key], onMade, markDone, onWritten }) : null;
     const issues = window.ToolboxAgentWorkIssues.create({
-        config, prefs, savePrefs, request, jiraOf, mover: () => jiraPart?.mover, runner: () => state.runner, liveOf: (row) => liveOf(row), canRun: (row) => canRun(row), startRun: (body) => startRun(body),
+        config, prefs, savePrefs, request, jiraOf, mover: () => jiraPart?.mover, runner: () => state.runner, liveOf: (row) => liveOf(row), canRun: (row) => canRun(row), startRun: (body, quiet) => startRun(body, quiet),
         onChange(force) { merge(); render(!force && issues.isBusy()); },
         onFrom() { syncJira(true); }
     });
@@ -283,7 +290,7 @@
         const seen = all('[data-aw-tick]:checked').length;
         const box = el('ticked');
         box.hidden = !count;
-        box.innerHTML = count ? `<span role="status">${t('Ticked', count)}${seen < count ? ` ${t('Ticked.Hidden', count - seen)}` : ''}</span><span class="tbx-toolbar-spacer"></span>${button('settleticked', t('Settle'), 'check')}${button('untick', t('Ticked.Clear'), 'x')}` : '';
+        box.innerHTML = count ? `<span role="status">${t('Ticked', count)}${seen < count ? ` ${t('Ticked.Hidden', count - seen)}` : ''}</span><span class="tbx-toolbar-spacer"></span>${button('runticked', t('Ticked.Run'), 'play', 'primary')}${button('settleticked', t('Settle'), 'check')}${button('untick', t('Ticked.Clear'), 'x')}` : '';
     }
 
     function renderBoard() {
@@ -329,7 +336,7 @@
         // A script to run and questions can wait at the same time.
         const script = row.workflow === 'three' && rules.stateAt(row, 'plan') === 'blocked' && state.detail?.row.key === row.key && state.detail.checks.length ? `<p class="mt-2 mb-1">${t('Now.resultText')}</p>${scriptsHtml(row)}${attachHtml(row)}` : '';
         switch (reason) {
-            case 'queued': return block('muted', 'clock', t('Now.queued', step), state.live.paused ? t('Queue.Paused.' + state.live.paused) : t('Now.queuedText', state.live.runs.filter((x) => rules.isOpenRun(x) && x.id < run.id).length), stop);
+            case 'queued': return block('muted', 'clock', t('Now.queued', step), state.live.paused ? t('Queue.Paused.' + state.live.paused) : t('Now.queuedText', state.live.runs.filter((x) => rules.isOpenRun(x) && x.id < run.id).length, state.runner?.parallel || 1), stop);
             case 'outside': return block('danger', 'triangle-alert', t('Now.outside', rules.strayChanges(run).length), t('Now.outsideText', run.steps), jump('ai', t('Now.outsideShow'), 'eye', 'primary') + button('seenrun:' + run.id, t('Run.Seen'), 'check'));
             case 'ask': return block('warning', 'message-square-text', t('Now.ask'), `${live.said ? rich(live.said) + '<br>' : ''}<span class="aw-muted">${t('Now.askText')}</span>`, jump('ai', t('Tab.ai'), 'activity'));
             case 'permission': return block('warning', 'shield-check', t('Now.permission', live.reason || ''), `${live.said ? `<code class="aw-inline">${esc(live.said)}</code><br>` : ''}<span class="aw-muted">${t('Now.permissionText')}</span>`, jump('ai', t('Tab.ai'), 'activity'));
@@ -791,6 +798,7 @@
         const changes = run.report?.changes || [];
         const inScope = changes.filter((x) => x.place === 'scope');
         const others = changes.filter((x) => x.place === 'other');
+        const unsure = changes.filter((x) => x.place === 'unsure');
         const list = (items) => `<ul class="aw-stray">${items.map((x) => `<li><span class="aw-file">${esc([x.repo, x.path].filter(Boolean).join('/') || x.repo)}</span>${pill(x.change === 'changed' || x.change === 'added' ? 'neutral' : 'danger', t('Stray.' + x.change))}${x.named ? pill('warning', t('Stray.Named')) : ''}</li>`).join('')}</ul>`;
         const took = run.startedAt && run.endedAt ? ` · ${esc(durationOf(Math.max(1000, new Date(run.endedAt) - new Date(run.startedAt))))}` : '';
         return `<section class="aw-run"><header class="aw-run-head">${icon('play', 14)}<h4 class="aw-h4">${t('Run.Title', orderName(run.steps))}</h4>${run.byItself ? `<span class="aw-flow">${t('Run.ByItself')}</span>` : ''}${pill(RUN_TONE[run.state], t('RunState.' + run.state))}<span class="aw-muted">${esc(Toolbox.format.dateTime(run.startedAt || run.queuedAt))}${took}</span></header>
@@ -800,6 +808,7 @@
                 ${run.report?.unread.length ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('Stray.Unread', run.report.unread.join(', '))}</span></p>` : ''}
                 ${inScope.length ? `<details class="aw-more"><summary>${t('Stray.ScopeList', inScope.length)}</summary><div>${list(inScope)}</div></details>` : ''}
                 ${others.length ? `<details class="aw-more"><summary>${t('Stray.Others', others.length)}</summary><div>${list(others)}</div></details>` : ''}
+                ${unsure.length ? `<details class="aw-more"><summary>${t('Stray.Unsure', unsure.length)}</summary><div><p class="aw-muted">${t('Stray.UnsureText')}</p>${list(unsure)}</div></details>` : ''}
                 ${run.report?.denied.length ? `<details class="aw-more"><summary>${t('Run.Denied', run.report.denied.length)}</summary><div><ul class="aw-stray">${run.report.denied.map((x) => `<li><span class="aw-file">${esc(x)}</span></li>`).join('')}</ul></div></details>` : ''}
                 ${run.answer ? `<details class="aw-more"${open ? '' : ' open'} data-aw-answer-of="${run.id}"><summary>${t(open ? 'Run.AnswerNow' : 'Run.Answer')}</summary><div class="aw-doc fx-md" data-aw-run-answer="${run.id}"></div></details>` : ''}
                 ${open ? '' : `<div class="aw-answers">${stray.length && !prefs.seenRuns.includes(run.id) ? button('seenrun:' + run.id, t('Run.Seen'), 'check') : ''}${run.report?.backup ? button('backup:' + run.id, t('Run.Backup'), 'folder-open') : ''}${button('resume:' + run.id, t('Run.Resume'), 'copy')}</div>`}
@@ -929,6 +938,7 @@
             <ol class="aw-stepper" aria-label="${t('Stepper')}">${(rules.shownOf(row, at, liveOf(row))?.map((s) => ({ ...s, name: t(`Step.${row.workflow}.${s.label}`) })) || rules.stagesOf(row, at, liveOf(row)).map((s, n) => ({ ...s, label: n + 1, name: t('Stage.' + s.id) }))).map((s) => `<li class="aw-stage is-${s.state}${s.now ? ' is-now' : ''}${s.now || s.state === 'done' ? ' is-reached' : ''}"${s.now ? ' aria-current="step"' : ''}><span class="aw-stage-dot">${s.state === 'done' ? icon('check', 14) : s.state === 'err' ? icon('x', 14) : s.label}</span><span class="aw-stage-name">${s.name}</span><span class="aw-stage-by">${t('By.' + s.by)}</span></li>`).join('')}</ol>
             ${groupOf(row) === 'closed' || openRun(row) ? '' : issues.barHtml(row)}
             ${nowHtml(row, detail?.dossier)}
+            ${branches.html(row, branchStamp(row))}
             ${groupOf(row) === 'closed' ? '' : issues.proposalHtml(row, detail?.dossier)}
             ${rules.isLater(at) && !row.isNew && (row.lastFailed || row.mineFailed) ? `<p class="aw-warn">${icon('triangle-alert')}<span>${t('OldFail')}</span></p>` : ''}
             ${row.problems.length && reasonOf(row) !== 'unread' ? `<p class="aw-warn aw-problems">${icon('triangle-alert')}<span>${row.problems.map((x) => t('Problem.' + x)).join('<br>')}</span></p>` : ''}
@@ -1134,6 +1144,20 @@
         }
     }
 
+    async function runTicked() {
+        const rows = state.rows.filter((x) => state.ticked.has(x.key));
+        const list = issues.startable(rows.filter((x) => !openRun(x)));
+        const rest = rows.filter((x) => !list.some((y) => y.row === x)).map((x) => x.key);
+        if (!list.length) { Toolbox.notify(text['Ticked.RunNone'], 'warning'); return; }
+        const steps = list.map(({ row, order, count }) => fmt(text[count > 1 ? 'Ticked.RunSteps' : 'Ticked.RunStep'], row.key, order, count)).join('; ');
+        const message = fmt(text['Ticked.RunText'], steps) + (rest.length ? ' ' + fmt(text['Ticked.RunRest'], rest.join(', ')) : '');
+        if (!await Toolbox.confirm({ title: fmt(text['Ticked.RunTitle'], list.length), message, okText: text['Ticked.Run'], tone: 'primary' })) return;
+        const count = await issues.startAll(list);
+        if (count) Toolbox.notify(fmt(text['Ticked.RunDone'], count), 'success');
+        list.slice(0, count).forEach(({ row }) => state.ticked.delete(row.key));
+        render();
+    }
+
     async function settle(rows) {
         if (jiraPart) jiraPart.openSettle(rows);
         else if (await Toolbox.confirm({ title: rows.length > 1 ? fmt(text['Settle.TitleMany'], rows.length) : fmt(text['Settle.Title'], rows[0].key), message: text['Settle.Message'], okText: text.Settle, tone: 'primary' })) await markDone(rows.map((x) => x.key));
@@ -1189,6 +1213,8 @@
         else if (verb === 'hide') { prefs.hidden[row.key] = row.changedAt; savePrefs(); render(); }
         else if (verb === 'unhide') { delete prefs.hidden[row.key]; savePrefs(); render(); }
         else if (verb === 'settle' || verb === 'settleticked') await settle(verb === 'settle' ? [row] : state.rows.filter((x) => state.ticked.has(x.key)));
+        else if (verb === 'runticked') await runTicked();
+        else if (verb.startsWith('branch')) await branches.act(verb, row, value);
         else if (verb === 'untick') { state.ticked.clear(); renderList(); }
         else if (verb === 'make') jiraPart?.openSubtasks(row, state.detail.dossier);
         else if (verb === 'reopen') await issues.choose(row, { closedAt: null });
@@ -1216,6 +1242,7 @@
         else if (on('[data-aw-sync]')) syncJira();
         else if (on('[data-aw-from]')) issues.openFrom();
         else if (on('[data-aw-folder]')) openSetup();
+        else if (on('[data-aw-settings]')) branches.openSettings();
         else if (on('[data-aw-hook]')) openHook();
         else if ((target = on('[data-aw-act]'))) act(target.dataset.awAct);
     });
@@ -1320,11 +1347,11 @@
     // With its whole path: the installer of Claude Code does not always add it to PATH. For PowerShell.
     const claudeCommand = (rest) => (state.runner?.program.path ? `& "${state.runner.program.path}" ${rest}` : `claude ${rest}`);
 
-    async function startRun(body) {
+    async function startRun(body, quiet) {
         if (state.runner && !state.runner.program.isReady) { openOrder('program', null); return false; }
         try {
             await request('Run', body);
-            Toolbox.notify(fmt(text['Run.Started'], body.key, orderName(body.steps)), 'success');
+            if (!quiet) Toolbox.notify(fmt(text['Run.Started'], body.key, orderName(body.steps)), 'success');
             await loadLive();
             return true;
         } catch (error) {
@@ -1716,6 +1743,7 @@
         palette.add({ id: 'aw-compare', label: text['Cmd.Compare'], icon: 'git-compare', keywords: 'so sanh hai quy trinh compare', run: () => setView('compare') });
         palette.add({ id: 'aw-sync', label: text['Cmd.Sync'], icon: 'refresh-cw', keywords: 'dong bo jira sync', run: () => syncJira() });
         palette.add({ id: 'aw-hook', label: text['Cmd.Hook'], icon: 'plug', keywords: 'noi claude code hook connect theo doi ai', run: openHook });
+        palette.add({ id: 'aw-settings', label: text['Settings.Title'], icon: 'settings', keywords: 'cach chay song song nhanh repo parallel branch', run: () => branches.openSettings() });
         palette.add({ id: 'aw-folder', label: text['Cmd.Folder'], icon: 'folder', keywords: 'thu muc lam viec folder workspace', run: openSetup });
     }
 

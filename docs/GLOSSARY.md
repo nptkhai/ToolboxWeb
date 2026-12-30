@@ -108,6 +108,7 @@ Giữ nguyên: AI, model, token, prompt, MCP (tên chung của lĩnh vực).
 | Extra prompt | Prompt thêm |
 | Batch (of steps) | Cụm |
 | Role (sub-agent trong code) | Vai |
+| Copy of an issue (worktree trong code) | Bản riêng |
 | Ask the AI back | Hỏi lại AI |
 | Say what to change | Góp ý, cho AI sửa lại |
 | Ready to go on | Sẵn sàng bước tiếp |

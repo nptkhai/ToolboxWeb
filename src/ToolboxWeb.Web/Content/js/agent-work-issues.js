@@ -119,6 +119,23 @@
             onChange(true);
         }
 
+        /** Which of the ticked issues can go on by themselves, each with what its bar says. */
+        const startable = (rows) => rows.map((row) => ({ row, bar: barOf(row) })).filter(({ row, bar }) => bar
+            && !(row.isNew && runner() && !runner().workflows.includes(row.workflow)) && !(bar.step === 1 && row.workflow === 'docs' && !row.sources.length))
+            .map(({ row, bar }) => ({ row, order: bar.order, count: countOf(row, bar) }));
+
+        async function startAll(list) {
+            let count = 0;
+            for (const { row, order, count: steps } of list) {
+                const words = takesWords(row, order);
+                const body = { key: row.key, steps: order, sources: row.sources, workflow: row.workflow, question: words ? draftOf(row.key).note.trim() : '', promptId: words ? promptOf(row) : null, count: steps };
+                if (!await startRun(body, true)) break;
+                drafts.delete(row.key);
+                count++;
+            }
+            return count;
+        }
+
         /** The bar is in use: drawing the detail again would close its list or move the caret. */
         const isBusy = () => Boolean(document.querySelector('.aw-bar .dropdown-menu.show') || document.activeElement?.matches?.('[data-aw-bar-note], select[data-aw-bar]'));
 
@@ -301,7 +318,7 @@
             }
         });
 
-        return { choices, load, setTargets, targetOf, choose, barHtml, bind, isBusy, rowHtml, subtasksHtml, proposalHtml, mount, hold, forget, from, fromLabel, openFrom };
+        return { choices, load, setTargets, targetOf, choose, barHtml, startable, startAll, bind, isBusy, rowHtml, subtasksHtml, proposalHtml, mount, hold, forget, from, fromLabel, openFrom };
     }
 
     window.ToolboxAgentWorkIssues = { create };

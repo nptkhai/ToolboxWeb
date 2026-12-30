@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using ToolboxWeb.Web.Constants;
+using ToolboxWeb.Web.Infrastructure.Agents;
 using ToolboxWeb.Web.Infrastructure.Ai;
 using ToolboxWeb.Web.Infrastructure.Hosting;
 using ToolboxWeb.Web.Infrastructure.Jira;
@@ -28,6 +29,7 @@ public class AgentWorkController(
     IAgentIssueService issues,
     IAgentSessionService sessions,
     IAgentRunService runs,
+    IAgentBranchService branches,
     IAgentCompareService compare,
     AgentRunWorker worker,
     IJiraAuthService jiraAuth,
@@ -87,6 +89,37 @@ public class AgentWorkController(
     /// <summary>Whether runs can be started here, and with what.</summary>
     [HttpGet("/AgentWork/Runner")]
     public Task<IActionResult> Runner() => AnswerAsync(async () => await runs.GetRunnerAsync(HttpContext.RequestAborted));
+
+    /// <summary>How many issues at once, and which repositories get a copy per issue.</summary>
+    [HttpPost("/AgentWork/Settings")]
+    public Task<IActionResult> Settings([FromBody] AgentWorkSettingsRequest? request) => AnswerAsync(async () => await runs.SaveSettingsAsync(request, HttpContext.RequestAborted));
+
+    /// <summary>The issue's own copies of repositories.</summary>
+    [HttpGet("/AgentWork/Branches")]
+    public Task<IActionResult> Branches([FromQuery] string? key) => FromGitAsync(async () => await branches.GetAsync(key, HttpContext.RequestAborted));
+
+    /// <summary>Brings the changes of the copies to the branch the person is on, staged and not committed; without "apply" it only tries.</summary>
+    [HttpPost("/AgentWork/Return")]
+    public Task<IActionResult> Return([FromBody] AgentWorkReturnRequest? request) => FromGitAsync(async () => await branches.ReturnAsync(request, HttpContext.RequestAborted));
+
+    [HttpPost("/AgentWork/RemoveBranches")]
+    public Task<IActionResult> RemoveBranches([FromBody] AgentWorkRemoveRequest? request) => FromGitAsync(async () => { await branches.RemoveAsync(request, HttpContext.RequestAborted); return true; });
+
+    [HttpPost("/AgentWork/ShowBranch")]
+    [AllowWhenUnlicensed]
+    public Task<IActionResult> ShowBranch([FromBody] AgentWorkBranchRequest? request) => FromGitAsync(async () => { await branches.ShowAsync(request?.Key, request?.Repo, HttpContext.RequestAborted); return true; });
+
+    private Task<IActionResult> FromGitAsync(Func<Task<object>> read) => AnswerAsync(async () =>
+    {
+        try
+        {
+            return await read();
+        }
+        catch (Exception ex) when (ex is GitWorktreeException or AiException)
+        {
+            throw new AiUserException(localizer["AgentWork.Error.Git"].Value);
+        }
+    });
 
     /// <summary>Puts a step of the workflow into the queue. "4 approve" lets the AI change the approved files.</summary>
     [HttpPost("/AgentWork/Run")]

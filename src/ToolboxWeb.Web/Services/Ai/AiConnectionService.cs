@@ -177,6 +177,8 @@ public sealed partial class AiConnectionService(
         rules.AssistantAuto = saved.AssistantAuto;
         rules.AgentWorkspace = saved.AgentWorkspace;
         rules.AgentNotify = saved.AgentNotify;
+        rules.AgentParallel = saved.AgentParallel;
+        rules.AgentSplit = saved.AgentSplit;
         await SaveRulesAsync(rules, cancellationToken);
     }
 
@@ -475,6 +477,8 @@ public sealed partial class AiConnectionService(
         AssistantAuto = rules.AssistantAuto,
         AgentWorkspace = local ? rules.AgentWorkspace : null,
         AgentNotify = rules.AgentNotify,
+        AgentParallel = Math.Clamp(rules.AgentParallel, 1, AiRules.MaxAgentParallel),
+        AgentSplit = (rules.AgentSplit ?? []).Where(x => x.Key.Length is > 0 and <= 100).Take(200).ToDictionary(),
         Mcp = new McpRules { Enabled = local && rules.Mcp?.Enabled == true, ToolsOff = (rules.Mcp?.ToolsOff ?? []).Where(McpTools.IsKnown).Distinct(StringComparer.Ordinal).ToList() }
     };
 

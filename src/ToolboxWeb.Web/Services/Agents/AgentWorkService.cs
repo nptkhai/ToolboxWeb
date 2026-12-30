@@ -216,9 +216,16 @@ public sealed class AgentWorkService(
 
                 // A path without a repository may be in any of them; git leaves out what it does not know.
                 var files = named.Where(x => x.Repo.Length == 0 || x.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase)).Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxPaths).ToList();
-                var changes = await git.ReadAsync(Path.Combine(root, repo), files, dossier.Key, cancellationToken);
+                // What is open is in the issue's own copy while there is one; what is committed is in the person's.
+                var isOwn = GitWorktrees.Exists(root, dossier.Key, repo);
+                var changes = await git.ReadAsync(Path.Combine(root, repo), isOwn ? [] : files, dossier.Key, cancellationToken);
+                if (isOwn)
+                {
+                    changes = changes with { Files = (await git.ReadAsync(GitWorktrees.FolderOf(root, dossier.Key, repo), files, dossier.Key, cancellationToken)).Files };
+                }
+
                 AgentWorkChange Change(GitFile file) => new(file, dossier.Scope.Count == 0 ? null : dossier.Scope.Any(x => IsSame(x, repo, file.Path)), shared.FirstOrDefault(x => IsSame(new DossierPath(x.Repo, x.Path, DossierPath.File), repo, file.Path))?.Keys ?? []);
-                return new AgentWorkRepo(repo, changes.Branch, changes.Files.Select(Change).ToList(), changes.Commits.Select(x => new AgentWorkCommit(x.Hash, x.At, x.Subject, x.Files.Select(Change).ToList())).ToList());
+                return new AgentWorkRepo(repo, changes.Branch, changes.Files.Select(Change).ToList(), changes.Commits.Select(x => new AgentWorkCommit(x.Hash, x.At, x.Subject, x.Files.Select(Change).ToList())).ToList(), isOwn);
             }));
         }
         catch (AiException)

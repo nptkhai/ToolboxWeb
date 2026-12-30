@@ -40,7 +40,8 @@ public static class AgentRoles
         : [];
 
     /// <summary>What --agents gets for an order: the roles its step works with; null for none.</summary>
-    public static string? Json(string root, AgentWorkflow flow, string order)
+    /// <param name="words">What every role is told besides.</param>
+    public static string? Json(string root, AgentWorkflow flow, string order, string? words = null)
     {
         var agents = new JsonObject();
         foreach (var role in All.Where(x => For(flow, flow.StepOf(order)).Contains(x.Name)))
@@ -48,7 +49,7 @@ public static class AgentRoles
             agents[role.Name] = new JsonObject
             {
                 ["description"] = role.Description,
-                ["prompt"] = AgentTemplates.TextOf(root, $@"{AgentWorkspace.TaskFolder}\{Folder}\{role.Name}.md"),
+                ["prompt"] = AgentTemplates.TextOf(root, $@"{AgentWorkspace.TaskFolder}\{Folder}\{role.Name}.md") + (words is null ? string.Empty : "\n\n" + words),
                 ["disallowedTools"] = new JsonArray([.. (role.ReadsOnly ? NoWriting : NoAgents).Select(x => JsonValue.Create(x))]),
                 // The main session waits for the slip: nobody is left at work when it ends.
                 ["background"] = false

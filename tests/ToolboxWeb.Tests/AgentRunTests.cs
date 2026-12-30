@@ -69,7 +69,7 @@ public sealed class AgentRunTests : IAsyncLifetime
         services.AddSingleton<IAiCliPrograms>(new Programs());
         services.AddSingleton<AgentWorkspace>().AddSingleton<DossierStore>().AddSingleton<IGitReader, GitReader>().AddSingleton<AgentHookSetup>().AddSingleton<AgentLive>().AddSingleton<IAgentNotifier>(_notices);
         services.AddSingleton<AgentRunProgram>().AddSingleton<WorkspacePictures>().AddSingleton<AgentRunBackup>().AddSingleton<AgentRunWorker>().AddSingleton<IDeviceOwnerService>(new Owner());
-        services.AddScoped<IAgentSessionService, AgentSessionService>().AddScoped<IAgentRunService, AgentRunService>();
+        services.AddScoped<IAgentSessionService, AgentSessionService>().AddScoped<IAgentRunService, AgentRunService>().AddSingleton<GitWorktrees>().AddScoped<IAgentBranchService, AgentBranchService>();
         services.AddScoped<IAgentWorkService>(x => new AgentWorkService(x.GetRequiredService<IAiConnectionService>(), TestAccess.Desktop(), x.GetRequiredService<AgentWorkspace>(), x.GetRequiredService<DossierStore>(), x.GetRequiredService<AgentHookSetup>(), x.GetRequiredService<IGitReader>(), new TestTexts<ToolboxWeb.Web.SharedResource>()));
         _app = builder.Build();
         _app.UseMiddleware<AgentRunGateMiddleware>();
@@ -80,7 +80,7 @@ public sealed class AgentRunTests : IAsyncLifetime
             var db = x.GetRequiredService<ApplicationDbContext>();
             await db.Database.MigrateAsync();
             await db.Database.ExecuteSqlAsync($"""INSERT INTO "AspNetUsers" ("Id", "UserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount") VALUES ('an', 'an', 0, 0, 0, 0, 0)""");
-            await x.GetRequiredService<IAiConnectionService>().SaveRulesAsync(new AiRules { AgentWorkspace = Work });
+            await x.GetRequiredService<IAiConnectionService>().SaveRulesAsync(new AiRules { AgentWorkspace = Work, AgentParallel = 1, AgentSplit = new() { ["app"] = false } });
             return 0;
         });
     }
@@ -340,6 +340,85 @@ public sealed class AgentRunTests : IAsyncLifetime
         var row = await InAsync(x => x.GetRequiredService<ApplicationDbContext>().AgentRuns.AsNoTracking().SingleAsync());
         Assert.InRange(row.WaitedSeconds, 1, 30);
         Assert.Equal(0.25, row.Cost);
+    }
+
+    private Task SettleAsync(int parallel, bool split) => InAsync(async x => await x.GetRequiredService<IAgentRunService>().SaveSettingsAsync(new AgentWorkSettingsRequest { Parallel = parallel, Split = split ? ["app"] : [] }));
+
+    private Task<T> BranchesAsync<T>(Func<IAgentBranchService, Task<T>> work) => InAsync(x => work(x.GetRequiredService<IAgentBranchService>()));
+
+    [Fact]
+    public async Task Code_is_written_in_a_copy_of_its_own_and_comes_back_when_the_person_says_so()
+    {
+        await SettleAsync(2, split: true);
+        var copy = Path.Combine(Work + ".wt", "ABC-2", "app");
+        object Edit(string path) => new { tool = "Edit", input = new { file_path = path }, writes = path, text = "ai" };
+        Play(Edit(Path.GetFullPath(Path.Combine(Work, "app/Forms/A.cs"))), Edit(Path.Combine(copy, "Forms", "A.cs")), Edit(Path.Combine(copy, "Forms", "B.cs")),
+            new { tool = "Bash", input = new { command = "python x.py" }, writes = Path.Combine(copy, "Forms", "New.cs"), text = "new" },
+            // The person goes on in their own copy meanwhile.
+            new { tool = "Bash", input = new { command = "dir" }, writes = Path.Combine(Work, "app", "Forms", "B.cs"), text = "mine" });
+        var run = await OverAsync(await StartAsync("ABC-2", "4 approve"));
+        Assert.Equal((AgentRunStates.Done, "app ABC-2 Bước 4 approve\nEdit: deny\nEdit: \nEdit: deny\nBash: \nBash:"), (run.State, run.Answer));
+        Assert.Equal(("1", "ai"), (File.ReadAllText(Path.Combine(Work, "app/Forms/A.cs")), File.ReadAllText(Path.Combine(copy, "Forms", "A.cs"))));
+        Assert.Equal([("Forms/A.cs", "scope"), ("Forms/New.cs", "outside"), ("Forms/B.cs", "unsure")], run.Report!.Changes.Select(x => (x.Path, x.Place)));
+        Assert.Equal("1", File.ReadAllText(Path.Combine(run.Report.Backup, "source", "app", "Forms", "A.cs")));
+
+        // What the page shows as open is what stands in the copy.
+        var shown = (await InAsync(x => x.GetRequiredService<IAgentWorkService>().GetChangesAsync("ABC-2"))).Single();
+        Assert.Equal((true, "Forms/A.cs"), (shown.IsOwn, shown.Files.Single().File.Path));
+
+        var tried = await BranchesAsync(x => x.ReturnAsync(new AgentWorkReturnRequest { Key = "ABC-2" }));
+        Assert.Equal((false, null, "main"), (tried.Done, tried.Repos.Single().Problem, tried.Repos.Single().Into));
+        Assert.Equal([("Forms/A.cs", true), ("Forms/New.cs", false)], tried.Repos.Single().Changes.Select(x => (x.Path, x.InScope)));
+        Assert.Equal(["Forms/A.cs"], tried.Repos.Single().Picked);
+        Assert.Equal("1", File.ReadAllText(Path.Combine(Work, "app/Forms/A.cs")));
+        Assert.Equal("AgentWork.Error.Branch.NotCommitted(app)", (await Assert.ThrowsAsync<AiUserException>(() => BranchesAsync(async x => { await x.RemoveAsync(new AgentWorkRemoveRequest { Key = "ABC-2" }); return 0; }))).Message);
+
+        Assert.True((await BranchesAsync(x => x.ReturnAsync(new AgentWorkReturnRequest { Key = "ABC-2", Apply = true }))).Done);
+        Assert.Equal(("ai", "mine"), (File.ReadAllText(Path.Combine(Work, "app/Forms/A.cs")), File.ReadAllText(Path.Combine(Work, "app/Forms/B.cs"))));
+        var waiting = (await BranchesAsync(x => x.GetAsync("ABC-2"))).Single();
+        Assert.Equal(("main", false, 1), (waiting.ReturnedTo, waiting.IsNewer, waiting.NotCommitted.Count));
+        foreach (var args in new[] { new[] { "commit", "-q", "-m", "ABC-2 fix", "--", "Forms/A.cs" } })
+        {
+            using var git = Process.Start(new ProcessStartInfo("git", ["-c", "user.name=x", "-c", "user.email=x@example.local", .. args]) { WorkingDirectory = Path.Combine(Work, "app") })!;
+            await git.WaitForExitAsync();
+        }
+
+        Assert.Empty((await BranchesAsync(x => x.GetAsync("ABC-2"))).Single().NotCommitted);
+        await BranchesAsync(async x => { await x.RemoveAsync(new AgentWorkRemoveRequest { Key = "ABC-2" }); return 0; });
+        Assert.False(Directory.Exists(Work + ".wt"));
+        Assert.Empty(await BranchesAsync(x => x.GetAsync("ABC-2")));
+    }
+
+    [Fact]
+    public async Task Files_the_person_is_changing_are_not_copied_without_a_word()
+    {
+        await SettleAsync(2, split: true);
+        Write("app/Forms/A.cs", "open");
+        Assert.Equal(@"AgentWork.Error.Run.Dirty(app\Forms\A.cs)", (await Assert.ThrowsAsync<AiUserException>(() => StartAsync("ABC-2", "4 approve"))).Message);
+    }
+
+    [Fact]
+    public async Task Two_issues_run_at_once_but_not_in_one_working_copy()
+    {
+        await SettleAsync(2, split: false);
+        Issue("ABC-3", locked: true);
+        Play(new { tool = "sleep" });
+        var first = await StartAsync("ABC-2", "4 approve");
+        await UntilAsync(first, x => x.Answer == "sleeping");
+        // Both would write in the person's own copy of "app": the second waits, one that only reads does not.
+        var second = await StartAsync("ABC-3", "4 approve");
+        var third = await StartAsync("ABC-1", "3 confirm");
+        await UntilAsync(third, x => x.Answer == "sleeping");
+        Assert.Equal(AgentRunStates.Queued, (await RunAsync(second)).State);
+        var fourth = await StartAsync("ABC-9", "1", null, "app");
+        await Task.Delay(300);
+        Assert.Equal(AgentRunStates.Queued, (await RunAsync(fourth)).State);
+        Play();
+        await InAsync(async x => { await x.GetRequiredService<IAgentRunService>().StopAsync(first); return 0; });
+        Assert.Equal(AgentRunStates.Stopped, (await OverAsync(first)).State);
+        Assert.Equal((AgentRunStates.Done, AgentRunStates.Running), ((await OverAsync(second)).State, (await RunAsync(third)).State));
+        await InAsync(async x => { await x.GetRequiredService<IAgentRunService>().StopAsync(null); return 0; });
+        await UntilIdleAsync();
     }
 
     [Fact]

@@ -220,6 +220,13 @@ public static partial class AgentSignalReader
             return Cut(relative == "." ? string.Empty : relative, MaxText);
         }
 
+        if (IsInside(path, root + GitWorktrees.Suffix))
+        {
+            // The issue's own copy reads like the repository: "edu\Forms\A.cs" without the issue before it.
+            var parts = Path.GetRelativePath(root + GitWorktrees.Suffix, Path.GetFullPath(path)).Split(Path.DirectorySeparatorChar, 2);
+            return Cut(parts.Length > 1 ? parts[1] : string.Empty, MaxText);
+        }
+
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return Cut(home.Length > 0 && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) ? "~" + path[home.Length..] : path, MaxText);
     }

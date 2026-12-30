@@ -110,6 +110,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AgentRunBackup>();
         services.AddSingleton<AgentRunWorker>();
         services.AddScoped<IAgentRunService, AgentRunService>();
+        services.AddSingleton<GitWorktrees>();
+        services.AddScoped<IAgentBranchService, AgentBranchService>();
         services.AddScoped<IAgentCompareService, AgentCompareService>();
 
         services.AddOptions<SqlSchemaOptions>().BindConfiguration("SchemaCompare");

@@ -50,11 +50,24 @@ public sealed class AgentRunProgram(IAiCliPrograms programs, IConfiguration conf
     internal static IReadOnlyList<string> Arguments(AgentRunOrder order, string settingsFile, string serverFile, string? model = null, string? agentsFile = null) =>
     [
         .. model is null ? Array.Empty<string>() : ["--model", model],
+        .. order.Copies.Values.SelectMany(x => new[] { "--add-dir", x }), .. CopiesText(order) is { } words ? ["--append-system-prompt", words] : Array.Empty<string>(),
         "-p", "--session-id", order.SessionId, "--name", $"Toolkit: {order.Key} Bước {order.Steps}",
         "--permission-mode", "auto", "--permission-prompt-tool", $"mcp__{Server}__{AskTool}",
         "--settings", settingsFile, "--mcp-config", serverFile, .. agentsFile is null ? Array.Empty<string>() : ["--agents", agentsFile], "--disallowedTools", Unwanted,
         "--output-format", "stream-json", "--verbose"
     ];
+
+    /// <summary>Tells the AI where the source of this issue is; null when it is where it always was.</summary>
+    internal static string? CopiesText(AgentRunOrder order) => order.Copies.Count == 0 ? null : $"""
+        Issue {order.Key} có bản làm việc riêng cho mã nguồn, trên nhánh {GitWorktrees.BranchOf(order.Key)}:
+        {string.Join('\n', order.Copies.Select(x => $"- repo `{x.Key}` → `{x.Value}`"))}
+        - Đường dẫn `repo\...` trong hồ sơ, Scope Lock và prompt chỉ tệp tương ứng trong bản riêng. Đọc, sửa, build, chạy test và chạy `git status`, `git diff` ở bản riêng. Không sửa repo chính.
+        - Trong hồ sơ vẫn ghi đường dẫn theo repo như cũ, không ghi đường dẫn bản riêng.
+        - Bản riêng chưa có kết quả build cũ. Thiếu DLL trong thư mục bin của project khác thì build project đó trước, theo tham chiếu trong tệp project; đó không phải lỗi của code.
+        - `packages` và `node_modules` dùng chung với repo chính: không cài, không xóa gì trong đó.
+        - CodeGraph và công cụ tìm kiếm theo chỉ mục chỉ biết repo chính; đọc lại tệp trong bản riêng trước khi sửa.
+        - Khi giao việc cho sub-agent, ghi rõ đường dẫn bản riêng. Người dùng tự đưa code về nhánh đang làm bằng Toolkit.
+        """;
 
     /// <summary>The guard sees every tool call and must answer; the other events are only told.</summary>
     internal static string Settings(string address, string token)

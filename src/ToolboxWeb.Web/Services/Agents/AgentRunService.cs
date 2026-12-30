@@ -8,6 +8,7 @@ using ToolboxWeb.Web.Infrastructure.Ai;
 using ToolboxWeb.Web.Services.Ai;
 using ToolboxWeb.Web.Services.Files;
 using ToolboxWeb.Web.ViewModels.Agents;
+using ToolboxWeb.Web.ViewModels.Ai;
 
 namespace ToolboxWeb.Web.Services.Agents;
 
@@ -28,6 +29,8 @@ public interface IAgentRunService
 
     void Resume();
 
+    Task<AgentWorkRunner> SaveSettingsAsync(AgentWorkSettingsRequest? request, CancellationToken cancellationToken = default);
+
     /// <summary>Shows the folder with the files as they were before the run.</summary>
     Task ShowBackupAsync(int id, CancellationToken cancellationToken = default);
 }
@@ -39,6 +42,9 @@ public sealed class AgentRunService(
     AgentWorkspace workspace,
     AgentRunWorker worker,
     AgentRunProgram program,
+    IAiConnectionService rules,
+    IAgentBranchService branches,
+    IGitReader git,
     IStringLocalizer<SharedResource> localizer) : IAgentRunService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -50,7 +56,57 @@ public sealed class AgentRunService(
     public async Task<AgentWorkRunner> GetRunnerAsync(CancellationToken cancellationToken = default)
     {
         var root = await RootAsync(cancellationToken);
-        return new AgentWorkRunner(await program.FindAsync(cancellationToken), AgentWorkspace.PlacesOf(root).Repos.ToList(), worker.Paused, AgentWorkspace.WorkflowsOf(root));
+        var chosen = await rules.GetRulesAsync(cancellationToken);
+        var repos = AgentWorkspace.PlacesOf(root).Repos.ToList();
+        return new AgentWorkRunner(await program.FindAsync(cancellationToken), repos, worker.Paused, AgentWorkspace.WorkflowsOf(root), chosen.AgentParallel,
+            repos.Select(x => new AgentWorkSplit(x, IsSplit(chosen, root, x), GitWorktrees.IsHuge(Path.Combine(root, x)))).ToList());
+    }
+
+    public async Task<AgentWorkRunner> SaveSettingsAsync(AgentWorkSettingsRequest? request, CancellationToken cancellationToken = default)
+    {
+        var root = await RootAsync(cancellationToken);
+        var saved = await rules.GetRulesAsync(cancellationToken);
+        saved.AgentParallel = Math.Clamp(request?.Parallel ?? 0, 1, AiRules.MaxAgentParallel);
+        saved.AgentSplit = AgentWorkspace.PlacesOf(root).Repos.ToDictionary(x => x, x => request?.Split?.Contains(x, StringComparer.OrdinalIgnoreCase) == true);
+        await rules.SaveRulesAsync(saved, cancellationToken);
+        worker.SetParallel(saved.AgentParallel);
+        return await GetRunnerAsync(cancellationToken);
+    }
+
+    private static bool IsSplit(AiRules rules, string root, string repo) => rules.AgentSplit.TryGetValue(repo, out var split) ? split : !GitWorktrees.IsHuge(Path.Combine(root, repo));
+
+    /// <summary>
+    /// Where a run works on source: the repositories it needs a copy of first, and those it uses as
+    /// they are. Code that was begun in the person's own copy is finished there.
+    /// </summary>
+    private async Task<(List<string> Split, List<string> Whole)> PlacesAsync(string root, Dossier? dossier, AgentWorkflow flow, string steps, IReadOnlyList<DossierPath> scope, IReadOnlyList<string> sources, CancellationToken cancellationToken)
+    {
+        if (dossier is null || flow.StepOf(steps) < flow.Code)
+        {
+            return ([], []);
+        }
+
+        var isCode = steps == flow.Approve;
+        var copies = await branches.CopiesAsync(currentUser.UserId, root, dossier.Key, cancellationToken);
+        var repos = (isCode ? scope.Select(x => x.Repo) : sources).Distinct(StringComparer.OrdinalIgnoreCase).Where(x => !copies.ContainsKey(x)).ToList();
+        var chosen = await rules.GetRulesAsync(cancellationToken);
+        var split = new List<string>();
+        foreach (var repo in isCode ? repos.Where(x => IsSplit(chosen, root, x)) : [])
+        {
+            var open = (await git.StatusAsync(Path.Combine(root, repo), cancellationToken))?.Files.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+            var files = scope.Where(x => x.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase) && open.Contains(x.Path.Replace('\\', '/'))).Select(x => $@"{repo}\{x.Path}").ToList();
+            if (files.Count == 0)
+            {
+                split.Add(repo);
+            }
+            else if (dossier.StateOf(flow.Code) != DossierStates.Done)
+            {
+                // The copy would begin without them, and they would be in the way of its changes later.
+                throw Fail("AgentWork.Error.Run.Dirty", string.Join(", ", files.Take(5)) + (files.Count > 5 ? "…" : string.Empty));
+            }
+        }
+
+        return (split, repos.Except(split).ToList());
     }
 
     public async Task<IReadOnlyList<AgentWorkRun>> GetRunsAsync(CancellationToken cancellationToken = default)
@@ -126,13 +182,15 @@ public sealed class AgentRunService(
 
         var scope = steps == flow.Approve ? ScopeOf(entry!.Dossier) : [];
         var sources = picked.Count > 0 ? picked : entry?.Dossier.Sources ?? [];
+        var (split, whole) = await PlacesAsync(root, entry?.Dossier, flow, steps, scope, sources, cancellationToken);
+        worker.SetParallel((await rules.GetRulesAsync(cancellationToken)).AgentParallel);
         var command = flow.Command(sources, key, steps);
         var target = await TargetAsync(key, flow, steps, request?.Count ?? 0, cancellationToken);
         var run = new AgentRun { UserId = currentUser.UserId, IssueKey = key, Workflow = flow.Id, Steps = steps, Command = command, State = AgentRunStates.Queued, SessionId = Guid.NewGuid().ToString(), QueuedAt = DateTime.UtcNow, Follow = target is not null };
         db.AgentRuns.Add(run);
         await db.SaveChangesAsync(cancellationToken);
         var folder = entry?.Folder ?? Path.Combine(root, AgentWorkspace.TaskFolder, AgentWorkspace.IssuesFolder, key[..key.LastIndexOf('-')], key);
-        worker.Enqueue(new AgentRunOrder(run.Id, run.UserId, key, steps, command, question, run.SessionId, root, folder, scope, flow.Id, sources));
+        worker.Enqueue(new AgentRunOrder(run.Id, run.UserId, key, steps, command, question, run.SessionId, root, folder, scope, flow.Id, sources, whole) { Split = split });
         return run.Id;
     }
 

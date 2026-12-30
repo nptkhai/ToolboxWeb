@@ -11,10 +11,11 @@ using ToolboxWeb.Web.Infrastructure.Ai.Cli;
 namespace ToolboxWeb.Web.Services.Agents;
 
 /// <summary>
-/// Runs the AI for the person, one order after the other (docs/AI_WORK_PLAN.md, stage 3): copies the
-/// files, looks at the whole work folder, starts Claude Code with a guard that answers every tool
-/// call, passes its questions to the page, and looks at the folder again afterwards. One at a time
-/// also means that two issues never write code in one working copy.
+/// Runs the AI for the person (docs/AI_WORK_PLAN.md, stage 3): copies the files, looks at the whole
+/// work folder, starts Claude Code with a guard that answers every tool call, passes its questions
+/// to the page, and looks at the folder again afterwards. A few issues at a time, each with copies of
+/// the repositories it changes (<see cref="IAgentBranchService"/>); a repository that is used without
+/// a copy belongs to one run at a time, and so does an issue.
 /// </summary>
 public sealed partial class AgentRunWorker(
     IServiceScopeFactory scopes,
@@ -33,8 +34,8 @@ public sealed partial class AgentRunWorker(
     private readonly object _lock = new();
     private readonly List<AgentRunOrder> _waiting = [];
     private readonly Dictionary<int, string> _answers = [];
-    private Active? _current;
-    private Task _work = Task.CompletedTask;
+    private readonly List<Active> _active = [];
+    private int _parallel = 1;
     private bool _closing;
 
     /// <summary>Why nothing more is started: "rate_limit", "authentication_failed"…; null while the queue moves.</summary>
@@ -43,7 +44,11 @@ public sealed partial class AgentRunWorker(
     /// <summary>One run while it is not over.</summary>
     internal sealed class Active(AgentRunOrder order)
     {
-        public AgentRunOrder Order { get; } = order;
+        public AgentRunOrder Order { get; private set; } = order;
+        public Task Work { get; set; } = Task.CompletedTask;
+
+        /// <summary>Another run was at work at some time during this one.</summary>
+        public bool IsShared { get; set; }
         public string Token { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         public CancellationTokenSource Stop { get; } = new();
         public string State { get; set; } = AgentRunStates.Preparing;
@@ -56,9 +61,17 @@ public sealed partial class AgentRunWorker(
         /// <summary>Since when the person is waited for; the time before that is in <see cref="Waited"/>.</summary>
         public long? AskedAt { get; set; }
         public TimeSpan Waited { get; set; }
-        public AgentRunScope Scope { get; } = new(order.Root, order.Folder,
-            order.Scope.Where(x => x.Repo.Length > 0).Select(x => Path.GetFullPath(Path.Combine(order.Root, x.Repo, x.Path))).ToHashSet(StringComparer.OrdinalIgnoreCase),
-            [Path.GetTempPath()], AgentWorkflow.Of(order.Workflow).HasRoles ? AgentRoles.Dev : null);
+        public AgentRunScope Scope { get; private set; } = ScopeOf(order);
+
+        public void WorkIn(IReadOnlyDictionary<string, string> copies)
+        {
+            Order = Order with { Copies = copies };
+            Scope = ScopeOf(Order);
+        }
+
+        private static AgentRunScope ScopeOf(AgentRunOrder order) => new(order.Root, order.Folder,
+            order.Scope.Where(x => x.Repo.Length > 0).Select(x => Path.GetFullPath(Path.Combine(order.Copies.GetValueOrDefault(x.Repo) ?? Path.Combine(order.Root, x.Repo), x.Path))).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            [Path.GetTempPath()], AgentWorkflow.Of(order.Workflow).HasRoles ? AgentRoles.Dev : null, order.Copies);
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -82,14 +95,16 @@ public sealed partial class AgentRunWorker(
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        Task work;
         lock (_lock)
         {
             _closing = true;
             _waiting.Clear();
-            _current?.Stop.Cancel();
+            _active.ForEach(x => x.Stop.Cancel());
+            work = Task.WhenAll(_active.Select(x => x.Work));
         }
 
-        await Task.WhenAny(_work, Task.Delay(TimeSpan.FromSeconds(5), cancellationToken));
+        await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(5), cancellationToken));
     }
 
     // ------------------------------------------------------------------ what the page asks for
@@ -109,8 +124,29 @@ public sealed partial class AgentRunWorker(
     {
         lock (_lock)
         {
-            return _current?.Order.Key == key || _waiting.Any(x => x.Key == key);
+            return _active.Any(x => x.Order.Key == key) || _waiting.Any(x => x.Key == key);
         }
+    }
+
+    /// <summary>A run works in the person's own copy of this repository now.</summary>
+    public bool IsWritingIn(string repo)
+    {
+        lock (_lock)
+        {
+            return _active.Any(x => x.Order.Whole?.Contains(repo, StringComparer.OrdinalIgnoreCase) == true);
+        }
+    }
+
+    /// <summary>How many issues are worked on at once; fewer than now lets the running ones end.</summary>
+    public void SetParallel(int count)
+    {
+        lock (_lock)
+        {
+            _parallel = count;
+            StartNext();
+        }
+
+        live.Heard();
     }
 
     /// <summary>Ends a run, or takes it out of the queue. Null stops everything.</summary>
@@ -121,10 +157,7 @@ public sealed partial class AgentRunWorker(
         {
             dropped = _waiting.Where(x => id is null || x.Id == id).ToList();
             _waiting.RemoveAll(dropped.Contains);
-            if (_current is { } current && (id is null || current.Order.Id == id))
-            {
-                current.Stop.Cancel();
-            }
+            _active.Where(x => id is null || x.Order.Id == id).ToList().ForEach(x => x.Stop.Cancel());
         }
 
         foreach (var order in dropped)
@@ -152,7 +185,7 @@ public sealed partial class AgentRunWorker(
         TaskCompletionSource<AgentRunReply>? waiting;
         lock (_lock)
         {
-            waiting = _current?.Order.Id == run ? _current.Requests.FirstOrDefault(x => x.Request.Id == request).Reply : null;
+            waiting = _active.FirstOrDefault(x => x.Order.Id == run)?.Requests.FirstOrDefault(x => x.Request.Id == request).Reply;
         }
 
         return waiting?.TrySetResult(reply) == true;
@@ -163,7 +196,7 @@ public sealed partial class AgentRunWorker(
         lock (_lock)
         {
             return _waiting.Select(x => new AgentRunLive(x.Id, AgentRunStates.Queued, null, string.Empty))
-                .Concat(_current is { } now ? [new AgentRunLive(now.Order.Id, now.State, now.Requests.FirstOrDefault().Request, now.Output.Answer)] : [])
+                .Concat(_active.Select(x => new AgentRunLive(x.Order.Id, x.State, x.Requests.FirstOrDefault().Request, x.Output.Answer)))
                 .Concat(_answers.Select(x => new AgentRunLive(x.Key, AgentRunStates.Done, null, x.Value)))
                 .ToList();
         }
@@ -176,7 +209,7 @@ public sealed partial class AgentRunWorker(
     {
         lock (_lock)
         {
-            return token is not null && _current is { State: AgentRunStates.Running } now && CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(now.Token), System.Text.Encoding.UTF8.GetBytes(token)) ? now : null;
+            return token is null ? null : _active.FirstOrDefault(x => x.State == AgentRunStates.Running && CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(x.Token), System.Text.Encoding.UTF8.GetBytes(token)));
         }
     }
 
@@ -282,14 +315,29 @@ public sealed partial class AgentRunWorker(
     // Under the lock.
     private void StartNext()
     {
-        if (_closing || _current is not null || Paused is not null || _waiting.Count == 0)
+        // One that has to wait for an issue or a repository lets the others pass.
+        while (!_closing && Paused is null && _active.Count < _parallel && _waiting.FirstOrDefault(x => !_active.Any(y => IsInTheWay(y.Order, x))) is { } order)
         {
-            return;
-        }
+            _waiting.Remove(order);
+            var run = new Active(order);
+            _active.Add(run);
+            if (_active.Count > 1)
+            {
+                _active.ForEach(x => x.IsShared = true);
+            }
 
-        var run = _current = new Active(_waiting[0]);
-        _waiting.RemoveAt(0);
-        _work = Task.Run(() => RunAsync(run));
+            run.Work = Task.Run(() => RunAsync(run));
+        }
+    }
+
+    private static bool IsInTheWay(AgentRunOrder running, AgentRunOrder next) =>
+        running.Key == next.Key || (running.Whole ?? []).Intersect(next.Whole ?? [], StringComparer.OrdinalIgnoreCase).Any();
+
+    /// <summary>The issue's own copies: those there are, and those this order needs.</summary>
+    private async Task OpenCopiesAsync(Active run)
+    {
+        using var scope = scopes.CreateScope();
+        run.WorkIn(await scope.ServiceProvider.GetRequiredService<IAgentBranchService>().OpenAsync(run.Order.UserId, run.Order.Root, run.Order.Key, run.Order.Split, run.Stop.Token));
     }
 
     private async Task RunAsync(Active run)
@@ -308,13 +356,15 @@ public sealed partial class AgentRunWorker(
                 return;
             }
 
+            await OpenCopiesAsync(run);
+            order = run.Order;
             copies = backup.Take(order);
             if (order.Steps == "1")
             {
                 AgentTemplates.StartIssue(order.Root, order.Folder, AgentWorkflow.Of(order.Workflow), order.Key, order.Sources ?? []);
             }
 
-            before = await pictures.TakeAsync(order.Root, run.Stop.Token);
+            before = await pictures.TakeAsync(order.Root, order.Copies, run.Stop.Token);
             live.RunSessions[order.SessionId] = 0;
             await EnterAsync(run, AgentRunStates.Running);
             var output = await ExecuteAsync(run, claude.Path!);
@@ -323,6 +373,11 @@ public sealed partial class AgentRunWorker(
         catch (OperationCanceledException)
         {
             (state, reason) = (AgentRunStates.Stopped, _closing ? "closed" : null);
+        }
+        catch (GitWorktreeException ex)
+        {
+            logger.LogWarning(ex, "A copy of a repository could not be made for a run.");
+            reason = "branch";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AiException)
         {
@@ -344,7 +399,7 @@ public sealed partial class AgentRunWorker(
         using var folder = new CliFolder();
         var settings = folder.Write("settings.json", AgentRunProgram.Settings(hooks.Address, run.Token));
         var server = folder.Write("server.json", AgentRunProgram.ServerSettings(hooks.Address, run.Token));
-        var agents = AgentRoles.Json(run.Order.Root, AgentWorkflow.Of(run.Order.Workflow), run.Order.Steps) is { } roles ? folder.Write("agents.json", roles) : null;
+        var agents = AgentRoles.Json(run.Order.Root, AgentWorkflow.Of(run.Order.Workflow), run.Order.Steps, AgentRunProgram.CopiesText(run.Order)) is { } roles ? folder.Write("agents.json", roles) : null;
         return await CliProcess.RunAsync(path, AgentRunProgram.Arguments(run.Order, settings, server, program.Model, agents), run.Order.Input, run.Order.Root, line =>
         {
             var answer = run.Output.Answer;
@@ -399,9 +454,9 @@ public sealed partial class AgentRunWorker(
             if (before is not null && !_closing)
             {
                 await EnterAsync(run, AgentRunStates.Checking);
-                var after = await pictures.TakeAsync(order.Root, CancellationToken.None);
-                var changes = WorkspacePictures.Compare(before, after, order.Scope, Path.GetRelativePath(order.Root, order.Folder), run.Commands);
-                report = new AgentRunReport(changes.Where(x => x.Place != "issue").ToList(), run.Denied, copies, after.Repos.Where(x => x.Value is null).Select(x => x.Key).ToList());
+                var after = await pictures.TakeAsync(order.Root, order.Copies, CancellationToken.None);
+                var changes = WorkspacePictures.Compare(before, after, order.Scope, Path.GetRelativePath(order.Root, order.Folder), run.Commands, run.IsShared);
+                report = new AgentRunReport(changes.Where(x => x.Place != "issue").ToList(), run.Denied, copies, after.Repos.Concat(after.Copies).Where(x => x.Value is null).Select(x => x.Key).ToList());
             }
 
             await SaveAsync(order.Id, x =>
@@ -423,7 +478,7 @@ public sealed partial class AgentRunWorker(
             {
                 // The next one would meet the same wall.
                 Paused = reason is "rate_limit" or "authentication_failed" or "billing_error" or "program" ? reason : Paused;
-                _current = null;
+                _active.Remove(run);
                 if (next is not null)
                 {
                     // Before the others: an issue is brought to where the person is needed before the next one starts.
@@ -483,7 +538,7 @@ public sealed partial class AgentRunWorker(
         };
         db.AgentRuns.Add(run);
         await db.SaveChangesAsync();
-        return (new AgentRunOrder(run.Id, run.UserId, run.IssueKey, steps, run.Command, string.Empty, run.SessionId, order.Root, entry.Folder, [], flow.Id, entry.Dossier.Sources), false);
+        return (new AgentRunOrder(run.Id, run.UserId, run.IssueKey, steps, run.Command, string.Empty, run.SessionId, order.Root, entry.Folder, [], flow.Id, entry.Dossier.Sources, order.Whole), false);
     }
 
     private async Task EnterAsync(Active run, string state)
